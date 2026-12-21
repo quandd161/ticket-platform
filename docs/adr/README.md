@@ -9,3 +9,4 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0002](0002-redis-and-kafka.md) | Redis và Kafka (Redpanda): dùng vào lúc nào, cho việc gì | Accepted |
 | [0003](0003-seat-hold-strategy.md) | Cách giữ ghế (seat hold) | Accepted |
 | [0004](0004-stack-java25-gradle-jdbc.md) | Java 25, Gradle Kotlin DSL, JdbcClient thay vì JPA | Accepted |
+| [0005](0005-ga-stock-conditional-update.md) | Trừ kho vé đứng bằng conditional UPDATE (v2) | Accepted |

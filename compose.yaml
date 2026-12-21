@@ -83,6 +83,7 @@ services:
     build: .
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticketing
+      TICKETING_INVENTORY_GA_STRATEGY: ${GA_STRATEGY:-V2_CONDITIONAL_UPDATE}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
     ports: ["127.0.0.1:8080:8080"]
     cpus: 2

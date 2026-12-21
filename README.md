@@ -33,7 +33,14 @@ docker compose --profile loadtest run --rm -e BASE_URL=http://app:8080 \
   -e TICKETS=1000 -e REQUESTS=5000 -e VUS=200 k6 run -o experimental-prometheus-rw /scripts/oversell-ga.js
 ```
 
-Kết quả JSON ghi vào `docs/benchmarks/raw/`. Kiểm tra invariant bằng SQL:
+Kết quả JSON ghi vào `docs/benchmarks/raw/`. So sánh các chiến lược trừ kho (khởi động lại app, warm-up, 3 lần đo,
+thu thêm invariant / pg_stat_statements / Prometheus):
+
+```bash
+TICKETS=60000 REQUESTS=50000 scripts/bench-ga.sh     # STRATEGIES="V1_SELECT_FOR_UPDATE V2_CONDITIONAL_UPDATE" để chọn
+```
+
+Chiến lược app dùng: `ticketing.inventory.ga-strategy` (`GA_STRATEGY=... docker compose --profile app up -d app`). Kiểm tra invariant bằng SQL:
 
 ```bash
 docker compose exec -T postgres psql -U ticketing -d ticketing -v perf=<performanceId> -f - < scripts/check-invariants.sql

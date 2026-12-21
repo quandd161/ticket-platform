@@ -32,8 +32,9 @@ management:
 
 ticketing:
   inventory:
-    # Chiến lược trừ kho vé đứng (GA). P2 sẽ thêm V1_SELECT_FOR_UPDATE, V2_CONDITIONAL_UPDATE, V3_REDIS.
-    ga-strategy: V0_NAIVE
+    # Chiến lược trừ kho vé đứng (GA): V0_NAIVE (cố ý sai), V1_SELECT_FOR_UPDATE, V2_CONDITIONAL_UPDATE.
+    # P2 v3 sẽ thêm V3_REDIS. Trong compose đặt bằng biến GA_STRATEGY.
+    ga-strategy: V2_CONDITIONAL_UPDATE
     hold-ttl: 10m
     sweeper:
       interval: 5s

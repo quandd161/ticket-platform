@@ -132,12 +132,21 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 4. **v0 tái hiện oversell**: 1.000 vé, 5.000 user, 200 VU → ~5.000 hold, oversold ~4.000 ở mọi lần chạy.
    Chi tiết + phân tích: `docs/benchmarks/2026-12-21-p1-v0-oversell.md`.
 
+### Đã xong (phiên 2026-12-21, phần 2 — P2 v1/v2)
+
+- `V1_SELECT_FOR_UPDATE`, `V2_CONDITIONAL_UPDATE` (mặc định mới), migration `V2__ga_available_non_negative.sql`.
+- `GaReservationConcurrencyTests`: 300 luồng / 50 vé, v1 & v2 bán đúng 50. Tổng 10 test pass.
+- `scripts/bench-ga.sh` (+ `bench_enrich.py`, `bench_summary.py`): restart app theo chiến lược, warm-up, 3 lần đo, gộp
+  invariant / pg_stat_statements / checkpoint / Prometheus.
+- Kết quả: `docs/benchmarks/2026-12-21-p2-v1-v2.md`, ADR-0005. Tóm tắt: v1, v2 đúng; khi còn vé v1 ≈ v2 ≈ 1.000 hold/s
+  (trần do giữ lock dòng nóng tới commit); khi hết vé v2 nhanh hơn ~13%, chờ lock ít hơn ~2,7×.
+
 ### Việc tiếp theo
 
-1. Thư mục chưa phải git repo — `git init` + commit đầu tiên (hỏi user).
-2. Ổn định phép đo trước khi so chiến lược (xem mục "Việc rút ra" trong benchmark v0): warm-up, ≥ 3 lần, theo dõi checkpoint.
-3. P2: v1 `SELECT … FOR UPDATE`, v2 `UPDATE … WHERE available >= :q RETURNING` (+ migration `CHECK (available >= 0)`),
-   mỗi bản một class `GaReservationStrategy`, benchmark cùng kịch bản và ghi vào `docs/benchmarks/`.
-4. Hoàn thiện P1 còn thiếu: module `campaign` (sale_phase, giới hạn/user qua `user_purchase`), `order` (checkout từ hold,
+1. P2 v2b — khoá muộn: INSERT hold trước, UPDATE kho ngay trước commit (đo lại kịch bản A).
+2. P2 v2c — chia `ga_inventory` thành bucket (HANDOFF §9: gom vé lẻ / thử bucket khác).
+3. P2 v3 — Redis Lua + Kafka (Redpanda) + worker ghi DB + đối soát (ADR-0002); so với v2b/v2c.
+4. Giảm nhiễu đo: theo dõi autovacuum; lần đo đầu sau warm-up thường chậm nhất — chưa rõ nguyên nhân.
+5. Hoàn thiện P1 còn thiếu: module `campaign` (sale_phase, giới hạn/user qua `user_purchase`), `order` (checkout từ hold,
    state machine CAS), `payment` (mock gateway + webhook idempotent + reconciler), API `GET /api/events` danh sách.
-5. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.
+6. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.

@@ -14,7 +14,9 @@ const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
 const TICKETS = parseInt(__ENV.TICKETS || '1000');
 const REQUESTS = parseInt(__ENV.REQUESTS || '5000');
 const VUS = parseInt(__ENV.VUS || '200');
-const STRATEGY = __ENV.STRATEGY || 'V0_NAIVE'; // chỉ để ghi nhãn kết quả; chiến lược thật cấu hình ở app
+const STRATEGY = __ENV.STRATEGY || 'unknown'; // chỉ để ghi nhãn kết quả; chiến lược thật cấu hình ở app
+const OUT = __ENV.OUT || `oversell-ga-${STRATEGY}-${Date.now()}.json`; // tên file trong /results
+const SAVE = (__ENV.SAVE || '1') !== '0'; // SAVE=0 cho lượt warm-up
 
 const holdsCreated = new Counter('holds_created');
 const holdsSoldOut = new Counter('holds_sold_out');
@@ -74,11 +76,11 @@ export function handleSummary(data) {
   const verdict = `\n=== ${STRATEGY}: tickets=${TICKETS} requests=${REQUESTS} vus=${VUS} → created=${created} sold_out=${soldOut} overloaded=${overloaded} errors=${errors} | OVERSOLD=${oversold} ===\n`;
   const result = {
     strategy: STRATEGY, tickets: TICKETS, requests: REQUESTS, vus: VUS,
+    performanceId: data.setup_data ? data.setup_data.performanceId : null,
     holdsCreated: created, soldOut, overloaded, errors, oversold,
     finishedAt: new Date().toISOString(), metrics: data.metrics,
   };
-  return {
-    stdout: textSummary(data, { indent: ' ', enableColors: true }) + verdict,
-    [`/results/oversell-ga-${STRATEGY}-${Date.now()}.json`]: JSON.stringify(result, null, 2),
-  };
+  const out = { stdout: textSummary(data, { indent: ' ', enableColors: true }) + verdict };
+  if (SAVE) out[`/results/${OUT}`] = JSON.stringify(result, null, 2);
+  return out;
 }

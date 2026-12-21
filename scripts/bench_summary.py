@@ -1,0 +1,29 @@
+"""In bảng markdown tổng hợp một batch benchmark: median theo chiến lược + từng lần chạy."""
+import json
+import pathlib
+import statistics
+import sys
+
+batch = pathlib.Path(sys.argv[1])
+rows = [json.load(open(f)) for f in sorted(batch.glob("*.json"))]
+by = {}
+for r in rows:
+    by.setdefault(r["strategy"], []).append(r)
+
+print(f"\n### Batch {batch.name}: tickets={rows[0]['tickets']} requests={rows[0]['requests']} vus={rows[0]['vus']}\n")
+print("| Chiến lược | Lần | Hold tạo | Oversold | 409 hết vé | 503 | Lỗi khác | req/s | p50 ms | p95 ms | p99 ms | Hikari pending max | commit/s | checkpoint | Invariant |")
+print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+for s, runs in by.items():
+    for i, r in enumerate(runs, 1):
+        h, p = r["http"], r["prometheus"]
+        print(f"| {s} | {i} | {r['holdsCreated']} | {r['oversold']} | {r['soldOut']} | {r['overloaded']} | {r['errors']} "
+              f"| {h['rps']} | {h['p50_ms']:.0f} | {h['p95_ms']:.0f} | {h['p99_ms']:.0f} | {p['hikari_pending_max']} "
+              f"| {p['pg_commits_per_s']} | {r['postgres_checkpoints_during_run']} | {'OK' if r['invariants']['ok'] else 'SAI'} |")
+
+print("\n**Median theo chiến lược**\n")
+print("| Chiến lược | Oversold | req/s | p50 ms | p95 ms | p99 ms |")
+print("|---|---|---|---|---|---|")
+for s, runs in by.items():
+    med = lambda f: statistics.median(f(r) for r in runs)
+    print(f"| {s} | {med(lambda r: r['oversold']):.0f} | {med(lambda r: r['http']['rps']):.0f} | {med(lambda r: r['http']['p50_ms']):.0f} "
+          f"| {med(lambda r: r['http']['p95_ms']):.0f} | {med(lambda r: r['http']['p99_ms']):.0f} |")
