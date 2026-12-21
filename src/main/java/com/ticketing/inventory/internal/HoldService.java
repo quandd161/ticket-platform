@@ -60,15 +60,24 @@ class HoldService {
             throw BusinessException.invalid("ga_inventory " + gaInventoryId + " does not belong to performance " + performanceId);
         }
 
+        if (gaStrategy.definitelySoldOut(gaInventoryId, quantity)) {
+            meters.counter("ticketing.hold.requests", "outcome", "sold-out", "strategy", gaStrategy.kind().name())
+                    .increment();
+            throw new BusinessException(HttpStatus.CONFLICT, "sold-out", "Not enough tickets left");
+        }
+
         Instant now = clock.instant();
         Hold hold = new Hold(Ids.uuidV7(), performanceId, userId, Hold.Status.ACTIVE, idempotencyKey,
                 now.plus(props.holdTtl()), now, List.of(new Hold.Item(null, gaInventoryId, quantity)));
         try {
             tx.executeWithoutResult(status -> {
-                if (!gaStrategy.reserve(gaInventoryId, quantity)) {
-                    throw new BusinessException(HttpStatus.CONFLICT, "sold-out", "Not enough tickets left");
+                if (gaStrategy.lockLate()) {
+                    repo.insertHold(hold);   // không đụng dòng nóng
+                    reserveOrThrow(gaInventoryId, quantity); // lấy lock ngay trước COMMIT; hết vé → rollback cả hold
+                } else {
+                    reserveOrThrow(gaInventoryId, quantity);
+                    repo.insertHold(hold);
                 }
-                repo.insertHold(hold);
             });
         } catch (BusinessException e) {
             meters.counter("ticketing.hold.requests", "outcome", e.type(), "strategy", gaStrategy.kind().name())
@@ -81,6 +90,12 @@ class HoldService {
         }
         meters.counter("ticketing.hold.requests", "outcome", "created", "strategy", gaStrategy.kind().name()).increment();
         return new HoldResult(hold, false);
+    }
+
+    private void reserveOrThrow(long gaInventoryId, int quantity) {
+        if (!gaStrategy.reserve(gaInventoryId, quantity)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "sold-out", "Not enough tickets left");
+        }
     }
 
     Hold get(UUID holdId, long userId) {

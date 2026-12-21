@@ -20,6 +20,8 @@ BATCH=${BATCH:-$(date +%Y%m%d-%H%M%S)}
 OUT_DIR="docs/benchmarks/raw/$BATCH"
 mkdir -p "$OUT_DIR"
 
+echo "infra up..."
+docker compose up -d --wait postgres prometheus postgres-exporter grafana >/dev/null 2>&1
 echo "build app image..."
 ./gradlew bootJar -q && docker compose --profile app build -q app
 

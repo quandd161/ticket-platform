@@ -141,12 +141,20 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Kết quả: `docs/benchmarks/2026-12-21-p2-v1-v2.md`, ADR-0005. Tóm tắt: v1, v2 đúng; khi còn vé v1 ≈ v2 ≈ 1.000 hold/s
   (trần do giữ lock dòng nóng tới commit); khi hết vé v2 nhanh hơn ~13%, chờ lock ít hơn ~2,7×.
 
+### Đã xong (phiên 2026-12-21, phần 3 — P2 v2b)
+
+- `V2B_LOCK_LATE` (INSERT hold trước, trừ kho là câu cuối trước COMMIT) và `V2B_LOCK_LATE_PRECHECK`
+  (thêm `SELECT available` không lock ngoài transaction để từ chối nhanh) — **mặc định mới** (ADR-0006).
+- `HoldServiceConcurrencyTests`: toàn luồng tạo hold dưới tranh chấp, không để lại hold rác khi rollback. Tổng 17 test pass.
+- Kết quả: `docs/benchmarks/2026-12-21-p2-v2b-lock-late.md`. Median req/s — A (còn vé): v2 1.114, v2b 1.827, v2b+precheck 1.591;
+  B (90% hết vé): v2 4.717, v2b 1.693, v2b+precheck 6.950.
+- Hạ tầng: `restart: unless-stopped`; `bench-ga.sh` tự bật hạ tầng (máy từng khởi động lại giữa phiên làm mất Prometheus).
+
 ### Việc tiếp theo
 
-1. P2 v2b — khoá muộn: INSERT hold trước, UPDATE kho ngay trước commit (đo lại kịch bản A).
-2. P2 v2c — chia `ga_inventory` thành bucket (HANDOFF §9: gom vé lẻ / thử bucket khác).
-3. P2 v3 — Redis Lua + Kafka (Redpanda) + worker ghi DB + đối soát (ADR-0002); so với v2b/v2c.
-4. Giảm nhiễu đo: theo dõi autovacuum; lần đo đầu sau warm-up thường chậm nhất — chưa rõ nguyên nhân.
-5. Hoàn thiện P1 còn thiếu: module `campaign` (sale_phase, giới hạn/user qua `user_purchase`), `order` (checkout từ hold,
+1. P2 v2c — chia `ga_inventory` thành bucket trên nền v2b+precheck (HANDOFF §9: vé lẻ còn ở bucket khác → thử bucket khác / gom lại).
+2. P2 v3 — Redis Lua + Kafka (Redpanda) + worker ghi DB + đối soát (ADR-0002); so với v2c.
+3. Thí nghiệm tuỳ chọn: `synchronous_commit=off` để thấy sàn fsync (không làm mặc định).
+4. Hoàn thiện P1 còn thiếu: module `campaign` (sale_phase, giới hạn/user qua `user_purchase`), `order` (checkout từ hold,
    state machine CAS), `payment` (mock gateway + webhook idempotent + reconciler), API `GET /api/events` danh sách.
-6. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.
+5. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.

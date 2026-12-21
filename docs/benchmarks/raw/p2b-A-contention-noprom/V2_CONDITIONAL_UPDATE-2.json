@@ -1,0 +1,65 @@
+{
+  "strategy": "V2_CONDITIONAL_UPDATE",
+  "tickets": 60000,
+  "requests": 50000,
+  "vus": 200,
+  "performanceId": 42,
+  "holdsCreated": 50000,
+  "soldOut": 0,
+  "overloaded": 0,
+  "errors": 0,
+  "oversold": 0,
+  "finishedAt": "2026-12-21T10:27:54.800Z",
+  "http": {
+    "rps": 901.7,
+    "p50_ms": 179.7,
+    "p95_ms": 524.5,
+    "p99_ms": 909.5,
+    "max_ms": 2143.3,
+    "duration_s": 59
+  },
+  "invariants": {
+    "performanceId": 42,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 42,
+        "total": 60000,
+        "available": 10000,
+        "held": 50000,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0
+  },
+  "pg_stat_statements": [
+    {
+      "calls": 50000,
+      "mean_ms": 20.54,
+      "max_ms": 369.9,
+      "query": "UPDATE ga_inventory SET available = available - $1, version = version + 1 WHERE id = $2 AND availabl"
+    },
+    {
+      "calls": 50000,
+      "mean_ms": 0.12,
+      "max_ms": 1.0,
+      "query": "INSERT INTO hold_item (hold_id, seat_id, ga_inventory_id, quantity) VALUES ($1, $2, $3, $4)"
+    },
+    {
+      "calls": 50000,
+      "mean_ms": 0.03,
+      "max_ms": 0.5,
+      "query": "SELECT performance_id FROM ga_inventory WHERE id = $1"
+    }
+  ],
+  "postgres_checkpoints_during_run": 0,
+  "prometheus": {
+    "app_cpu_avg": null,
+    "hikari_pending_max": null,
+    "hikari_acquire_avg_s": null,
+    "pg_commits_per_s": null,
+    "pg_rollbacks_per_s": null
+  }
+}

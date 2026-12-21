@@ -1,6 +1,6 @@
 # ADR-0005: Trừ kho vé đứng bằng conditional UPDATE (v2)
 
-- Trạng thái: Accepted — 2026-12-21
+- Trạng thái: Accepted — 2026-12-21. Phần chọn mặc định được thay bởi [ADR-0006](0006-ga-lock-late-precheck.md) (khoá muộn + precheck, vẫn dùng câu UPDATE này).
 - Dữ liệu: [benchmark P2 v1 vs v2](../benchmarks/2026-12-21-p2-v1-v2.md)
 
 ## Bối cảnh

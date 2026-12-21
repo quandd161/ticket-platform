@@ -6,6 +6,7 @@ name: ticketing
 
 services:
   postgres:
+    restart: unless-stopped
     image: postgres:18-alpine
     environment:
       POSTGRES_DB: ticketing
@@ -29,6 +30,7 @@ services:
       retries: 20
 
   redis:
+    restart: unless-stopped
     image: redis:8-alpine
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
     ports: ["127.0.0.1:56379:6379"]
@@ -36,6 +38,7 @@ services:
     mem_limit: 512m
 
   redpanda:
+    restart: unless-stopped
     image: docker.redpanda.com/redpandadata/redpanda:latest
     command:
       - redpanda
@@ -50,12 +53,14 @@ services:
     mem_limit: 1500m
 
   postgres-exporter:
+    restart: unless-stopped
     image: quay.io/prometheuscommunity/postgres-exporter:latest
     environment:
       DATA_SOURCE_NAME: postgresql://ticketing:ticketing@postgres:5432/ticketing?sslmode=disable
     depends_on: [postgres]
 
   prometheus:
+    restart: unless-stopped
     image: prom/prometheus:latest
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -67,6 +72,7 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
 
   grafana:
+    restart: unless-stopped
     image: grafana/grafana:latest
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
@@ -83,7 +89,7 @@ services:
     build: .
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticketing
-      TICKETING_INVENTORY_GA_STRATEGY: ${GA_STRATEGY:-V2_CONDITIONAL_UPDATE}
+      TICKETING_INVENTORY_GA_STRATEGY: ${GA_STRATEGY:-V2B_LOCK_LATE_PRECHECK}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
     ports: ["127.0.0.1:8080:8080"]
     cpus: 2

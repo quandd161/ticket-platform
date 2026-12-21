@@ -13,7 +13,11 @@ public record InventoryProperties(GaStrategy gaStrategy, Duration holdTtl, Sweep
         /** Khoá dòng bằng SELECT ... FOR UPDATE, kiểm tra trong Java, rồi trừ. Đúng, 2 round-trip. */
         V1_SELECT_FOR_UPDATE,
         /** Một câu UPDATE ... WHERE available >= :q — kiểm tra và trừ nguyên tử. Đúng, 1 round-trip. */
-        V2_CONDITIONAL_UPDATE
+        V2_CONDITIONAL_UPDATE,
+        /** Như v2 nhưng trừ kho là câu cuối trước COMMIT → giữ lock dòng nóng ngắn nhất có thể. */
+        V2B_LOCK_LATE,
+        /** v2b + đọc available (không lock, ngoài transaction) để từ chối ngay khi chắc chắn hết vé. */
+        V2B_LOCK_LATE_PRECHECK
     }
 
     public record Sweeper(Duration interval, int batchSize) {
