@@ -1,0 +1,115 @@
+package com.ticketing.catalog.internal;
+
+import java.sql.Timestamp;
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import com.ticketing.catalog.internal.CatalogDtos.EventView;
+import com.ticketing.catalog.internal.CatalogDtos.PerformanceSummary;
+import com.ticketing.catalog.internal.CatalogDtos.PriceZoneView;
+import com.ticketing.catalog.internal.CatalogDtos.SectionKind;
+import com.ticketing.catalog.internal.CatalogDtos.SectionView;
+
+@Repository
+class CatalogRepository {
+
+    private final JdbcClient jdbc;
+
+    CatalogRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    long insertVenue(String name, String city) {
+        return jdbc.sql("INSERT INTO venue (name, city) VALUES (?, ?) RETURNING id")
+                .params(name, city).query(Long.class).single();
+    }
+
+    long insertSection(long venueId, String code, String name, SectionKind kind, int capacity) {
+        return jdbc.sql("INSERT INTO section (venue_id, code, name, kind, capacity) VALUES (?, ?, ?, ?, ?) RETURNING id")
+                .params(venueId, code, name, kind.name(), capacity).query(Long.class).single();
+    }
+
+    /** Sinh ghế bằng một câu SQL (50k ghế không cần 50k round-trip). Hàng A, B, ... AA. */
+    void generateSeats(long sectionId, int rows, int seatsPerRow) {
+        jdbc.sql("""
+                INSERT INTO seat (section_id, row_label, seat_number, x, y)
+                SELECT ?, CASE WHEN r <= 26 THEN chr(64 + r) ELSE chr(64 + (r - 1) / 26) || chr(65 + (r - 1) % 26) END,
+                       n, n * 10, r * 10
+                FROM generate_series(1, ?) r, generate_series(1, ?) n""")
+                .params(sectionId, rows, seatsPerRow).update();
+    }
+
+    List<SectionView> sections(long venueId) {
+        return jdbc.sql("SELECT id, code, name, kind, capacity FROM section WHERE venue_id = ? ORDER BY id")
+                .param(venueId)
+                .query((rs, i) -> new SectionView(rs.getLong(1), rs.getString(2), rs.getString(3),
+                        SectionKind.valueOf(rs.getString(4)), rs.getInt(5)))
+                .list();
+    }
+
+    long[] seatIds(long sectionId) {
+        return jdbc.sql("SELECT id FROM seat WHERE section_id = ? ORDER BY id")
+                .param(sectionId).query(Long.class).list()
+                .stream().mapToLong(Long::longValue).toArray();
+    }
+
+    boolean venueExists(long id) {
+        return jdbc.sql("SELECT count(*) FROM venue WHERE id = ?").param(id).query(Long.class).single() > 0;
+    }
+
+    long insertEvent(String name, String description, String organizer) {
+        return jdbc.sql("INSERT INTO event (name, description, organizer, status) VALUES (?, ?, ?, 'PUBLISHED') RETURNING id")
+                .params(name, description, organizer).query(Long.class).single();
+    }
+
+    Optional<EventView> event(long id) {
+        return jdbc.sql("SELECT id, name, description, organizer, status FROM event WHERE id = ?")
+                .param(id)
+                .query((rs, i) -> new EventView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5), List.of()))
+                .optional()
+                .map(e -> new EventView(e.id(), e.name(), e.description(), e.organizer(), e.status(),
+                        performancesOf(e.id())));
+    }
+
+    private List<PerformanceSummary> performancesOf(long eventId) {
+        return jdbc.sql("SELECT id, venue_id, starts_at, status FROM performance WHERE event_id = ? ORDER BY starts_at")
+                .param(eventId)
+                .query((rs, i) -> new PerformanceSummary(rs.getLong(1), rs.getLong(2),
+                        rs.getTimestamp(3).toInstant(), rs.getString(4)))
+                .list();
+    }
+
+    long insertPerformance(long eventId, long venueId, java.time.Instant startsAt) {
+        return jdbc.sql("INSERT INTO performance (event_id, venue_id, starts_at, status) VALUES (?, ?, ?, 'ON_SALE') RETURNING id")
+                .params(eventId, venueId, Timestamp.from(startsAt)).query(Long.class).single();
+    }
+
+    long insertPriceZone(long performanceId, String code, String name, long price) {
+        return jdbc.sql("INSERT INTO price_zone (performance_id, code, name, price) VALUES (?, ?, ?, ?) RETURNING id")
+                .params(performanceId, code, name, price).query(Long.class).single();
+    }
+
+    Optional<PerformanceSummary> performance(long id) {
+        return jdbc.sql("SELECT id, venue_id, starts_at, status FROM performance WHERE id = ?")
+                .param(id)
+                .query((rs, i) -> new PerformanceSummary(rs.getLong(1), rs.getLong(2),
+                        rs.getTimestamp(3).toInstant(), rs.getString(4)))
+                .optional();
+    }
+
+    long eventOfPerformance(long performanceId) {
+        return jdbc.sql("SELECT event_id FROM performance WHERE id = ?").param(performanceId).query(Long.class).single();
+    }
+
+    List<PriceZoneView> priceZones(long performanceId) {
+        return jdbc.sql("SELECT id, code, name, price, currency FROM price_zone WHERE performance_id = ? ORDER BY id")
+                .param(performanceId)
+                .query((rs, i) -> new PriceZoneView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4),
+                        rs.getString(5)))
+                .list();
+    }
+}

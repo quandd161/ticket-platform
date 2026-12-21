@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: ticketing-platform
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: jdbc:postgresql://localhost:55432/ticketing
+    username: ticketing
+    password: ticketing
+    hikari:
+      # Với virtual threads, pool DB là giới hạn đồng thời thật sự. Ghi giá trị này vào mọi benchmark.
+      maximum-pool-size: 20
+      connection-timeout: 5000
+  flyway:
+    locations: classpath:db/migration
+
+server:
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus, modulith
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+    tags:
+      application: ${spring.application.name}
+
+ticketing:
+  inventory:
+    # Chiến lược trừ kho vé đứng (GA). P2 sẽ thêm V1_SELECT_FOR_UPDATE, V2_CONDITIONAL_UPDATE, V3_REDIS.
+    ga-strategy: V0_NAIVE
+    hold-ttl: 10m
+    sweeper:
+      interval: 5s
+      batch-size: 500
+
+logging:
+  level:
+    com.ticketing: INFO

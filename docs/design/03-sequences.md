@@ -1,0 +1,129 @@
+# 03 — Sequence diagrams
+
+> Trạng thái: **draft v1** (2026-12-21). Mô tả bản P1/P3 (monolith, DB là nguồn sự thật).
+> Bản Redis/Kafka (P2 v3) và saga (P5) sẽ thêm ở tài liệu riêng khi tới giai đoạn đó.
+
+## 1. Mua vé có ghế (happy path)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant API as API (monolith)
+    participant CAT as catalog
+    participant CMP as campaign
+    participant INV as inventory
+    participant ORD as order
+    participant PAY as payment
+    participant GW as Mock gateway
+    participant DB as PostgreSQL
+
+    U->>API: GET /performances/{id}/seat-map
+    API->>CAT: layout (cache)
+    U->>API: GET /performances/{id}/availability
+    API->>INV: ghế không trống
+    U->>API: POST /performances/{id}/holds {seatIds} + Idempotency-Key
+    API->>CMP: đợt bán đang mở? (theo now() server)
+    API->>DB: BEGIN
+    API->>CMP: UPDATE user_purchase SET quantity = quantity + n WHERE quantity + n <= limit
+    API->>INV: UPDATE seat_inventory SET status='HELD', hold_id=:h<br/>WHERE perf=:p AND seat_id IN (:ids) AND status='AVAILABLE'
+    alt số dòng cập nhật == số ghế yêu cầu
+        API->>DB: INSERT hold, hold_item; COMMIT
+        API-->>U: 201 {holdId, expiresAt = now()+10'}
+    else thiếu ghế
+        API->>DB: ROLLBACK (all-or-nothing)
+        API-->>U: 409 seat-unavailable
+    end
+
+    U->>API: POST /holds/{holdId}/checkout + Idempotency-Key
+    API->>ORD: tạo đơn RESERVED (hold_id UNIQUE), expires_at <= hold.expires_at
+    ORD->>PAY: initiate(order)
+    PAY->>GW: POST /mock-gateway/payments
+    GW-->>PAY: providerTxnId, redirectUrl
+    PAY->>DB: INSERT payment INITIATED
+    ORD->>DB: CAS RESERVED → PAYMENT_PROCESSING
+    API-->>U: 201 {orderId, redirectUrl}
+
+    U->>GW: trả tiền (redirectUrl)
+    GW->>API: POST /payments/webhooks/mock {eventId, SUCCEEDED}
+    API->>PAY: xem luồng 2
+    U->>API: GET /orders/{id} (poll)
+    API-->>U: PAID → TICKET_ISSUED
+```
+
+Điểm chính:
+
+- Một câu `UPDATE ... WHERE status='AVAILABLE'` vừa kiểm tra vừa ghi → không có khoảng hở
+  giữa đọc và ghi (khác với v0 ngây thơ). So `rowsUpdated` với số ghế để quyết định.
+- Thứ tự khoá: luôn cập nhật ghế theo `seat_id` tăng dần để hai hold chồng nhau không
+  deadlock (Postgres khoá dòng theo thứ tự quét; `IN (...)` qua PK index đi theo thứ tự tăng).
+- Bộ đếm `user_purchase` cập nhật trong cùng transaction → invariant #2.
+
+## 2. Thanh toán: webhook trùng / trễ / mất
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GW as Mock gateway
+    participant PAY as payment
+    participant ORD as order
+    participant INV as inventory
+    participant DB as PostgreSQL
+    participant REC as Reconciler (job)
+
+    GW->>PAY: webhook {eventId=e1, SUCCEEDED}
+    PAY->>PAY: verify HMAC, amount
+    PAY->>DB: INSERT payment_webhook_event (e1) ON CONFLICT DO NOTHING
+    alt event mới
+        PAY->>DB: BEGIN
+        PAY->>DB: UPDATE payment SET status='SUCCEEDED' WHERE id=:p AND status='INITIATED'
+        PAY->>ORD: markPaid(order)
+        ORD->>DB: CAS PAYMENT_PROCESSING → PAID
+        alt CAS thành công
+            ORD->>INV: confirm(hold): seat HELD → SOLD, hold → CONVERTED
+            PAY->>DB: COMMIT
+        else đơn đã EXPIRED (webhook đến sau khi hết hạn)
+            PAY->>DB: COMMIT payment SUCCEEDED, đánh dấu cần hoàn tiền
+            Note over PAY: Thử giữ lại ghế nếu còn AVAILABLE,<br/>nếu không → refund tự động
+        end
+        PAY-->>GW: 200
+    else event trùng
+        PAY-->>GW: 200 (không làm gì)
+    end
+
+    Note over REC: Webhook mất: mỗi phút quét payment INITIATED > 2'<br/>→ GET /mock-gateway/payments/{txn} → áp kết quả như webhook
+    REC->>GW: tra cứu trạng thái
+    REC->>PAY: applyResult(...) (cùng code path, cùng CAS)
+```
+
+## 3. Hết hạn hold / đơn
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SW as Sweeper (@Scheduled, mỗi 5s)
+    participant INV as inventory
+    participant ORD as order
+    participant CMP as campaign
+    participant DB as PostgreSQL
+
+    SW->>DB: SELECT id FROM hold WHERE status='ACTIVE' AND expires_at < now()<br/>ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED
+    loop mỗi hold (một transaction / hold)
+        SW->>DB: CAS hold ACTIVE → EXPIRED (0 dòng → bỏ qua, đã có người xử lý)
+        SW->>ORD: đơn gắn với hold (nếu có): CAS RESERVED|PAYMENT_PROCESSING → EXPIRED
+        alt đơn đang PAYMENT_PROCESSING và payment còn INITIATED
+            Note over SW: Gia hạn ân hạn (grace 2') để tránh nhả ghế<br/>trong khi tiền đang về — sau grace mới expire
+        end
+        SW->>INV: UPDATE seat_inventory SET status='AVAILABLE', hold_id=NULL<br/>WHERE hold_id=:h AND status='HELD'
+        SW->>INV: GA: UPDATE ga_inventory SET available = available + :q
+        SW->>CMP: UPDATE user_purchase SET quantity = quantity - :n
+    end
+```
+
+- Cài đặt thực tế (`HoldSweeper`): xử lý theo **lô** 500 hold / transaction — một câu `UPDATE hold ... RETURNING id`
+  thay cho CAS từng hold, rồi trả kho bằng một câu `UPDATE ... FROM (SELECT ... GROUP BY)`. Ngữ nghĩa giống sơ đồ, ít round-trip hơn.
+- `FOR UPDATE SKIP LOCKED` cho phép chạy nhiều instance sweeper song song không giẫm nhau.
+- Tất cả bước cho một hold trong một transaction; CAS hold ở đầu đảm bảo chạy lặp không trả
+  kho hai lần (hold không còn ACTIVE → không làm gì). User huỷ hold (`DELETE /holds/{id}`) đi
+  cùng code path, chỉ khác trạng thái đích `RELEASED`.
+- P2 v3 thêm Redis TTL làm cơ chế thứ hai; sweeper DB vẫn là lưới an toàn (HANDOFF §9).

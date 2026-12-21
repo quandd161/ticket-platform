@@ -1,0 +1,44 @@
+-- Kiểm tra invariant sau load test (HANDOFF §6). Chạy:
+--   docker compose exec -T postgres psql -U ticketing -d ticketing -v perf=<performanceId> -f - < scripts/check-invariants.sql
+-- Mỗi truy vấn trả về 0 dòng = OK. Có dòng = vi phạm.
+
+\echo '--- #1a GA: total == available + held + sold, available >= 0'
+SELECT g.id AS ga_inventory_id, g.total, g.available,
+       coalesce(sum(hi.quantity) FILTER (WHERE h.status = 'ACTIVE'), 0)    AS held,
+       coalesce(sum(hi.quantity) FILTER (WHERE h.status = 'CONVERTED'), 0) AS sold,
+       coalesce(sum(hi.quantity) FILTER (WHERE h.status IN ('ACTIVE', 'CONVERTED')), 0) - g.total AS oversold
+FROM ga_inventory g
+LEFT JOIN hold_item hi ON hi.ga_inventory_id = g.id
+LEFT JOIN hold h ON h.id = hi.hold_id
+WHERE g.performance_id = :perf
+GROUP BY g.id
+HAVING g.available < 0
+    OR g.total <> g.available + coalesce(sum(hi.quantity) FILTER (WHERE h.status IN ('ACTIVE', 'CONVERTED')), 0);
+
+\echo '--- #1b Ghế: HELD phải có hold ACTIVE tương ứng chứa đúng ghế đó'
+SELECT si.seat_id, si.hold_id, h.status
+FROM seat_inventory si
+LEFT JOIN hold h ON h.id = si.hold_id
+WHERE si.performance_id = :perf AND si.status = 'HELD'
+  AND (h.id IS NULL OR h.status <> 'ACTIVE'
+       OR NOT EXISTS (SELECT 1 FROM hold_item hi WHERE hi.hold_id = h.id AND hi.seat_id = si.seat_id));
+
+\echo '--- #1b Ghế: một ghế không nằm trong hai hold ACTIVE/CONVERTED'
+SELECT hi.seat_id, count(*) AS holds
+FROM hold_item hi JOIN hold h ON h.id = hi.hold_id
+WHERE h.performance_id = :perf AND hi.seat_id IS NOT NULL AND h.status IN ('ACTIVE', 'CONVERTED')
+GROUP BY hi.seat_id HAVING count(*) > 1;
+
+\echo '--- #2 Không có hai hold cùng (user, idempotency_key) — được UNIQUE chặn; kiểm tra giới hạn/user khi có sale_phase'
+SELECT up.user_id, up.sale_phase_id, up.quantity, sp.per_user_limit
+FROM user_purchase up JOIN sale_phase sp ON sp.id = up.sale_phase_id
+WHERE sp.performance_id = :perf AND up.quantity > sp.per_user_limit;
+
+\echo '--- #3 Hold quá hạn > 30s vẫn ACTIVE (sweeper chậm/hỏng)'
+SELECT id, user_id, expires_at FROM hold
+WHERE performance_id = :perf AND status = 'ACTIVE' AND expires_at < now() - interval '30 seconds';
+
+\echo '--- #4 Đơn có > 1 payment SUCCEEDED (partial unique index đã chặn; kiểm tra phòng hờ)'
+SELECT p.order_id, count(*) FROM payment p JOIN orders o ON o.id = p.order_id
+WHERE o.performance_id = :perf AND p.status = 'SUCCEEDED'
+GROUP BY p.order_id HAVING count(*) > 1;

@@ -1,0 +1,143 @@
+# HANDOFF — Ticketing Platform (dự án học system design & performance)
+
+> File này để tiếp tục công việc ở một phiên Claude mới. Đọc hết trước khi làm.
+> Ngôn ngữ trao đổi với user: **tiếng Việt** (thuật ngữ kỹ thuật giữ tiếng Anh).
+
+## 0. Mục tiêu dự án
+
+User muốn một dự án cá nhân để **học thiết kế hệ thống, tối ưu performance, distributed systems**.
+Nghiệp vụ phải đủ hoàn chỉnh/thực tế nhưng **giá trị chính là kỹ thuật**: mỗi bước phải
+đo được (benchmark trước/sau) và ghi lại quyết định (ADR).
+
+Đề bài đã chốt: **Nền tảng bán vé sự kiện (concert/thể thao) có cơ chế flash sale**,
+tham khảo Ticketmaster, Ticketbox, BookMyShow, Queue-it, Taobao Double 11 / Shopee Flash Sale.
+
+## 1. Quyết định đã chốt
+
+| Quyết định | Giá trị |
+|---|---|
+| Domain | Bán vé sự kiện + flash sale (không làm e-commerce catalog/giỏ hàng/vận chuyển) |
+| Vé có ghế (P3: seat map, seat hold TTL, best available) | **CÓ làm** |
+| Kiến trúc khởi đầu | Modular monolith (Spring Modulith), tách service nóng ở P5 |
+| Stack | Java 25 (virtual threads), Spring Boot, PostgreSQL, Redis, Kafka (Redpanda khi chạy local), Docker Compose |
+| Đo lường | k6 (hoặc Gatling), Prometheus + Grafana, OpenTelemetry, async-profiler / JFR, toxiproxy cho chaos |
+| Nguyên tắc | Tiến hoá có chủ đích: làm bản ngây thơ → đo thấy hỏng → sửa → đo lại; mỗi version có `docs/` ghi số liệu + lý do |
+
+## 2. Đã chốt ở phiên 2026-12-21
+
+| Mục | Quyết định |
+|---|---|
+| Tên repo / package | `ticketing-platform`, package `com.ticketing` |
+| Build tool | Gradle Kotlin DSL (wrapper 9.9.4) |
+| Java | **25** (thay cho 21 — có sẵn trên máy; ADR-0004) |
+| Framework | Spring Boot 4.2.1, Spring Modulith 2.2.0, `JdbcClient` (không JPA), Flyway |
+| UI | Không có ở P1; thử API bằng `http/*.http` + k6 |
+| Load test | Cùng máy, k6 chạy trong container; app/Postgres giới hạn CPU/RAM trong `compose.yaml` |
+| Auth P1 | Header `X-User-Id` (Identity làm ở P4) |
+
+Còn mở: chạy load test trên máy riêng hay không (máy hiện tại dùng chung với stack công việc → số đo dao động lớn).
+
+## 3. Tham khảo từ hệ thống thật
+
+| Hệ thống | Bài học |
+|---|---|
+| Ticketmaster – sự cố Taylor Swift Eras Tour (2022) | Theo số Ticketmaster công bố: ~3,5 tỉ request, ~14 triệu user (gồm bot). → virtual queue, Verified Fan (đăng ký + bốc thăm), kiểm soát tốc độ cho vào |
+| Ticketmaster / BookMyShow | Seat map, giữ ghế có TTL (8–10 phút), best available, luật không để ghế lẻ |
+| Queue-it | Ai đến trước giờ mở bán thì xếp ngẫu nhiên, sau đó FIFO; hiển thị vị trí/ETA; token vào cửa |
+| Taobao Double 11 / Shopee | Seckill tách riêng hệ thống, trừ kho trước ở cache, giảm tải đỉnh bằng queue, giới hạn mua/user, voucher số lượng có hạn |
+| VNPay / MoMo | Thanh toán bất đồng bộ: callback trễ / trùng / mất → idempotency + đối soát |
+
+## 4. Bounded contexts
+
+| # | Module | Nghiệp vụ | Bài học kỹ thuật |
+|---|---|---|---|
+| 1 | Identity & Anti-bot | Đăng ký, đăng nhập, xác minh SĐT, chấm điểm rủi ro theo thiết bị | JWT/session, rate limit user/IP, chặn bot |
+| 2 | Event Catalog | Venue, seat map, event, suất diễn, hạng vé, khu giá | Read-heavy: cache nhiều tầng, CDN, Elasticsearch, cache invalidation |
+| 3 | Sale Campaign | Presale (mã fan club), Verified Fan (đăng ký + bốc thăm), general sale, giới hạn vé/người | Bốc thăm công bằng quy mô lớn, state machine theo thời gian, đồng bộ đồng hồ |
+| 4 | Virtual Waiting Room | Phòng chờ, vị trí, ETA, token vào cửa | Hàng đợi phân tán, admission control, SSE/WebSocket hàng triệu kết nối |
+| 5 | **Inventory & Seat Hold** ⭐ | Vé không chỗ ngồi (theo số lượng) + vé có ghế (chọn ghế, hold TTL, best available) | Lõi performance: contention, Redis Lua, chia kho thành bucket, khoá theo ghế |
+| 6 | Order & Checkout | Đếm ngược giữ ghế, áp voucher, state machine đơn | Idempotency, saga, outbox |
+| 7 | Payment (mock gateway) | Giả lập cổng: độ trễ, lỗi, webhook trùng/trễ, timeout | Retry + backoff, circuit breaker, đối soát |
+| 8 | Promotion | Voucher số lượng có hạn | Kho nóng thứ hai, chống dùng mã hai lần |
+| 9 | Ticket Issuance & Check-in | Vé QR có chữ ký số, gửi email; quét ở cổng, chạy được khi offline | Ký số, check-in idempotent, tải đỉnh lúc vào cửa, đồng bộ offline |
+| 10 | Notification | Nhắc giờ mở bán, xác nhận đơn, báo vé được trả lại | Gửi hàng loạt, priority queue, giới hạn tốc độ gửi tới provider |
+| 11 | Resale / Transfer *(mở rộng)* | Chuyển nhượng, chợ bán lại có trần giá | Chuyển quyền sở hữu nguyên tử, chống gian lận |
+| 12 | Organizer Dashboard | Doanh thu, vé bán real-time | Kafka Streams/Flink, CDC (Debezium), CQRS |
+
+## 5. State machine cốt lõi
+
+**Ghế:** `AVAILABLE → HELD (TTL 10') → SOLD`; `HELD → AVAILABLE` (hết hạn / huỷ); `SOLD → AVAILABLE` (hoàn vé / bán lại).
+
+**Đơn:** `PENDING → RESERVED → PAYMENT_PROCESSING → PAID → TICKET_ISSUED`;
+nhánh phụ: `EXPIRED`, `CANCELLED`, `PAYMENT_FAILED`, `REFUNDED`.
+
+Mọi chuyển trạng thái phải idempotent và chịu được xử lý lặp lại.
+
+## 6. Invariant bắt buộc (kiểm tra sau mỗi lần load test)
+
+1. Không oversell: `số vé đã bán + số đang giữ + số còn lại == tổng kho ban đầu`; một ghế không bao giờ thuộc hai đơn.
+2. Mỗi user không vượt giới hạn mua của đợt bán; request trùng không tạo đơn trùng (unique `(user_id, sale_id, ...)` + idempotency key).
+3. Hold/đơn hết hạn thanh toán phải trả vé lại kho.
+4. Không có đơn nào được ghi nhận thanh toán hai lần.
+5. Redis và DB khớp nhau sau đối soát.
+
+## 7. Lộ trình
+
+| Giai đoạn | Nội dung | Ước lượng |
+|---|---|---|
+| **P1 Nghiệp vụ lõi** | Catalog, vé không chỗ ngồi, đơn, mock payment, UI tối giản | 3–4 tuần |
+| **P2 Tiến hoá hiệu năng** | v0 ngây thơ (SELECT rồi UPDATE → tái hiện oversell) → v1 `SELECT … FOR UPDATE` → v2 `UPDATE … WHERE stock > 0` → v3 Redis Lua + Kafka + worker ghi DB; benchmark mỗi bước | 3–4 tuần |
+| **P3 Vé có ghế** | Seat map, hold TTL, best available, cập nhật trạng thái ghế real-time cho người đang xem | 3 tuần |
+| **P4 Đợt bán & phòng chờ** | Presale, Verified Fan bốc thăm, virtual queue, chống bot | 3 tuần |
+| **P5 Tách service** | Tách Inventory + Queue, saga/outbox, Kafka, đối soát | 3 tuần |
+| **P6 Sau khi bán** | Vé QR, check-in offline, notification, voucher | 3 tuần |
+| **P7 Vận hành** | Dashboard real-time (CDC + stream), chaos test, tối ưu chi phí | 2–3 tuần |
+| Mở rộng | Resale, dynamic pricing, multi-region | tuỳ chọn |
+
+P1–P3 xong đã đủ làm dự án CV; phần sau là cộng thêm.
+
+## 8. Kịch bản load test mục tiêu
+
+1. **Mở bán tour lớn:** 50.000 vé có ghế, 500.000 user ảo vào phòng chờ trong 60 giây.
+2. **Tranh ghế:** 10.000 user cùng giữ 200 ghế VIP.
+3. **Bão callback thanh toán:** webhook trùng / trễ 30 giây → không đơn nào thanh toán hai lần.
+4. **Giờ mở cổng:** 40.000 lượt quét trong 30 phút, 10% máy quét offline.
+5. **Chaos:** tắt Redis primary, tắt worker giữa chừng → invariant vẫn đúng.
+
+Số liệu cần ghi: throughput, p50/p95/p99, tỉ lệ lỗi, CPU, connection pool, số query DB/giây.
+Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập khi đỉnh, DB không bị dồn.
+
+## 9. Các điểm dễ sai cần thiết kế từ đầu
+
+- Redis trừ kho OK nhưng gửi Kafka lỗi → vé "mất". Cần outbox / bù trừ / job đối soát.
+- Consumer nhận trùng message → unique constraint ở DB + consumer idempotent.
+- Lệch đồng hồ giữa server → giờ mở bán lấy theo server, không tin client.
+- Chia kho thành bucket → còn vé lẻ ở bucket này khi bucket khác hết → gom lại hoặc thử bucket khác.
+- Seat hold hết hạn: dùng TTL Redis + sweeper ở DB, không dựa vào một cơ chế duy nhất.
+
+## 10. Tiến độ
+
+### Đã xong (phiên 2026-12-21)
+
+1. Chốt §2.
+2. Design doc: `docs/design/01-data-model.md`, `02-api.md`, `03-sequences.md`; ADR 0001–0004 trong `docs/adr/`.
+3. Repo khung P1:
+   - `compose.yaml`: Postgres 18 (pg_stat_statements), Redis 8, Redpanda, postgres-exporter, Prometheus, Grafana;
+     profile `app` (app trong container 2 CPU/1 GB), profile `loadtest` (k6). Cổng host 5xxxx (6379 trên máy đã bị chiếm).
+   - Flyway `V1__initial_schema.sql`: toàn bộ bảng theo data model.
+   - Module `shared`, `catalog` (admin tạo venue/event/suất + khởi tạo kho; API đọc), `inventory`
+     (hold vé đứng với chiến lược cắm được `GaReservationStrategy`, huỷ hold, sweeper theo lô, `GET /api/admin/invariants/{perfId}`).
+   - Test: `ModularityTests` (Modulith verify), `GaHoldIntegrationTests` (idempotency, sold-out, sweeper) — 6/6 pass.
+   - `k6/oversell-ga.js`, `scripts/check-invariants.sql`, dashboard Grafana "Ticketing — Overview".
+4. **v0 tái hiện oversell**: 1.000 vé, 5.000 user, 200 VU → ~5.000 hold, oversold ~4.000 ở mọi lần chạy.
+   Chi tiết + phân tích: `docs/benchmarks/2026-12-21-p1-v0-oversell.md`.
+
+### Việc tiếp theo
+
+1. Thư mục chưa phải git repo — `git init` + commit đầu tiên (hỏi user).
+2. Ổn định phép đo trước khi so chiến lược (xem mục "Việc rút ra" trong benchmark v0): warm-up, ≥ 3 lần, theo dõi checkpoint.
+3. P2: v1 `SELECT … FOR UPDATE`, v2 `UPDATE … WHERE available >= :q RETURNING` (+ migration `CHECK (available >= 0)`),
+   mỗi bản một class `GaReservationStrategy`, benchmark cùng kịch bản và ghi vào `docs/benchmarks/`.
+4. Hoàn thiện P1 còn thiếu: module `campaign` (sale_phase, giới hạn/user qua `user_purchase`), `order` (checkout từ hold,
+   state machine CAS), `payment` (mock gateway + webhook idempotent + reconciler), API `GET /api/events` danh sách.
+5. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.

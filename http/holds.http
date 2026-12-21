@@ -1,0 +1,41 @@
+### Tạo venue có khu đứng 100 chỗ và khu ghế 10x20
+POST http://localhost:8080/api/admin/venues
+Content-Type: application/json
+
+{ "name": "Phú Thọ Arena", "city": "HCM",
+  "sections": [
+    { "code": "GA",  "name": "Standing", "kind": "GA", "capacity": 100 },
+    { "code": "VIP", "name": "VIP",      "kind": "SEATED", "rows": 10, "seatsPerRow": 20 } ] }
+
+### Tạo event
+POST http://localhost:8080/api/admin/events
+Content-Type: application/json
+
+{ "name": "Concert thử", "organizer": "Me" }
+
+### Tạo suất diễn (thay eventId/venueId)
+POST http://localhost:8080/api/admin/performances
+Content-Type: application/json
+
+{ "eventId": 1, "venueId": 1, "startsAt": "2027-03-01T13:00:00Z",
+  "priceZones": [
+    { "code": "GA",  "name": "Vé đứng", "price": 800000,  "sectionCodes": ["GA"] },
+    { "code": "VIP", "name": "VIP",     "price": 3000000, "sectionCodes": ["VIP"] } ] }
+
+### Giữ 2 vé đứng
+POST http://localhost:8080/api/performances/1/holds
+Content-Type: application/json
+X-User-Id: 42
+Idempotency-Key: demo-1
+
+{ "gaInventoryId": 1, "quantity": 2 }
+
+### Kho còn lại
+GET http://localhost:8080/api/performances/1/availability
+
+### Huỷ hold (thay holdId)
+DELETE http://localhost:8080/api/holds/REPLACE_ME
+X-User-Id: 42
+
+### Kiểm tra invariant
+GET http://localhost:8080/api/admin/invariants/1

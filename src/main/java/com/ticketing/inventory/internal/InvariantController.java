@@ -1,0 +1,55 @@
+package com.ticketing.inventory.internal;
+
+import java.util.List;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Kiểm tra invariant #1 (không oversell) và #3 (hold quá hạn đã trả kho) cho một suất diễn.
+ * Cùng logic với scripts/check-invariants.sql. Chỉ dùng cho dev/load test.
+ */
+@RestController
+class InvariantController {
+
+    private final JdbcClient jdbc;
+
+    InvariantController(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    record GaCheck(long gaInventoryId, int total, int available, int held, int sold, int oversold, boolean ok) {
+    }
+
+    record Report(long performanceId, boolean ok, List<GaCheck> ga, long overdueActiveHolds) {
+    }
+
+    @GetMapping("/api/admin/invariants/{performanceId}")
+    Report check(@PathVariable long performanceId) {
+        List<GaCheck> ga = jdbc.sql("""
+                SELECT g.id, g.total, g.available,
+                       coalesce(sum(hi.quantity) FILTER (WHERE h.status = 'ACTIVE'), 0)::int    AS held,
+                       coalesce(sum(hi.quantity) FILTER (WHERE h.status = 'CONVERTED'), 0)::int AS sold
+                FROM ga_inventory g
+                LEFT JOIN hold_item hi ON hi.ga_inventory_id = g.id
+                LEFT JOIN hold h ON h.id = hi.hold_id
+                WHERE g.performance_id = ?
+                GROUP BY g.id ORDER BY g.id""")
+                .param(performanceId)
+                .query((rs, i) -> {
+                    int total = rs.getInt(2), available = rs.getInt(3), held = rs.getInt(4), sold = rs.getInt(5);
+                    int oversold = Math.max(0, held + sold - total);
+                    boolean ok = available >= 0 && total == available + held + sold;
+                    return new GaCheck(rs.getLong(1), total, available, held, sold, oversold, ok);
+                })
+                .list();
+        long overdue = jdbc.sql("""
+                SELECT count(*) FROM hold
+                WHERE performance_id = ? AND status = 'ACTIVE' AND expires_at < now() - interval '30 seconds'""")
+                .param(performanceId).query(Long.class).single();
+        boolean ok = ga.stream().allMatch(GaCheck::ok) && overdue == 0;
+        return new Report(performanceId, ok, ga, overdue);
+    }
+}

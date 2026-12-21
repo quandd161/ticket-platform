@@ -1,0 +1,108 @@
+# Hạ tầng local. Giới hạn CPU/RAM để benchmark công bằng & lặp lại được (ghi lại trong docs/benchmarks).
+# Chạy hạ tầng:        docker compose up -d
+# Chạy cả app (image): docker compose --profile app up -d --build
+# Load test:           docker compose --profile loadtest run --rm k6 run /scripts/<file>.js
+name: ticketing
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ticketing
+      POSTGRES_USER: ticketing
+      POSTGRES_PASSWORD: ticketing
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./infra/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports: ["127.0.0.1:55432:5432"]
+    cpus: 2
+    mem_limit: 2g
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticketing -d ticketing"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    ports: ["127.0.0.1:56379:6379"]
+    cpus: 1
+    mem_limit: 512m
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=1G
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:59092
+    ports: ["127.0.0.1:59092:19092"]
+    cpus: 1
+    mem_limit: 1500m
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:latest
+    environment:
+      DATA_SOURCE_NAME: postgresql://ticketing:ticketing@postgres:5432/ticketing?sslmode=disable
+    depends_on: [postgres]
+
+  prometheus:
+    image: prom/prometheus:latest
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.enable-remote-write-receiver   # k6 đẩy metrics vào đây
+      - --enable-feature=native-histograms
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["127.0.0.1:59090:9090"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:53000:3000"]
+    depends_on: [prometheus]
+
+  app:
+    profiles: ["app"]
+    build: .
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticketing
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    ports: ["127.0.0.1:8080:8080"]
+    cpus: 2
+    mem_limit: 1g
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  k6:
+    profiles: ["loadtest"]
+    image: grafana/k6:latest
+    user: "${UID:-1000}:${GID:-1000}"   # để ghi được file kết quả vào docs/benchmarks/raw
+    environment:
+      BASE_URL: ${BASE_URL:-http://host.docker.internal:8080}
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM: "true"
+    volumes:
+      - ./k6:/scripts:ro
+      - ./docs/benchmarks/raw:/results
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    cpus: 2
+
+volumes:
+  pgdata:

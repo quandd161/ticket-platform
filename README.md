@@ -1,0 +1,53 @@
+# Ticketing Platform
+
+Dự án học system design / performance: nền tảng bán vé sự kiện có flash sale.
+Bối cảnh, lộ trình, quyết định: [HANDOFF.md](HANDOFF.md). Thiết kế: [docs/design](docs/design). ADR: [docs/adr](docs/adr).
+Kết quả đo: [docs/benchmarks](docs/benchmarks).
+
+## Chạy nhanh
+
+Yêu cầu: JDK 25, Docker (Compose v2+).
+
+```bash
+docker compose up -d                       # Postgres, Redis, Redpanda, Prometheus, Grafana
+./gradlew bootRun                          # app trên host, cổng 8080 (Postgres ở localhost:55432)
+# hoặc chạy app trong container có giới hạn CPU/RAM (dùng khi benchmark):
+./gradlew bootJar && docker compose --profile app up -d --build app
+
+./gradlew test                             # unit + integration (Testcontainers) + kiểm tra ranh giới module
+```
+
+| Dịch vụ | Địa chỉ |
+|---|---|
+| App | http://localhost:8080 (thử API bằng [http/holds.http](http/holds.http)) |
+| Grafana | http://localhost:53000 → dashboard "Ticketing — Overview" |
+| Prometheus | http://localhost:59090 |
+| Postgres | `localhost:55432`, db/user/pass `ticketing` |
+| Redis | `localhost:56379` |
+| Redpanda (Kafka API) | `localhost:59092` |
+
+## Load test
+
+```bash
+docker compose --profile loadtest run --rm -e BASE_URL=http://app:8080 \
+  -e TICKETS=1000 -e REQUESTS=5000 -e VUS=200 k6 run -o experimental-prometheus-rw /scripts/oversell-ga.js
+```
+
+Kết quả JSON ghi vào `docs/benchmarks/raw/`. Kiểm tra invariant bằng SQL:
+
+```bash
+docker compose exec -T postgres psql -U ticketing -d ticketing -v perf=<performanceId> -f - < scripts/check-invariants.sql
+```
+
+## Cấu trúc
+
+```
+src/main/java/com/ticketing/
+  shared/      ID (UUIDv7), lỗi nghiệp vụ → problem+json, Clock
+  catalog/     venue, section, seat, event, performance, price zone
+  inventory/   kho ghế / vé đứng, hold, sweeper, chiến lược trừ kho (v0 → v3)
+src/main/resources/db/migration/   Flyway
+k6/            kịch bản load test
+infra/         cấu hình Postgres, Prometheus, Grafana
+scripts/       SQL kiểm tra invariant
+```

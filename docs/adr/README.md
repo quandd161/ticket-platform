@@ -1,0 +1,11 @@
+# Architecture Decision Records
+
+Mẫu: Bối cảnh → Quyết định → Phương án đã cân nhắc → Hệ quả → Cách kiểm chứng (đo gì).
+Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
+
+| ADR | Tiêu đề | Trạng thái |
+|---|---|---|
+| [0001](0001-modular-monolith.md) | Modular monolith với Spring Modulith | Accepted |
+| [0002](0002-redis-and-kafka.md) | Redis và Kafka (Redpanda): dùng vào lúc nào, cho việc gì | Accepted |
+| [0003](0003-seat-hold-strategy.md) | Cách giữ ghế (seat hold) | Accepted |
+| [0004](0004-stack-java25-gradle-jdbc.md) | Java 25, Gradle Kotlin DSL, JdbcClient thay vì JPA | Accepted |

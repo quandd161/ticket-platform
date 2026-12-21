@@ -1,0 +1,179 @@
+# 01 — Data model
+
+> Trạng thái: **draft v1** (2026-12-21). Áp dụng cho P1–P3. Các thay đổi sau P3 ghi bằng ADR.
+> DB: PostgreSQL. Tiền lưu `BIGINT` theo đơn vị nhỏ nhất (VND → đồng), không dùng float.
+> Thời gian lưu `TIMESTAMPTZ`, luôn lấy từ server/DB (`now()`), không tin client.
+
+## 1. Tổng quan theo module
+
+```mermaid
+erDiagram
+    VENUE ||--o{ SECTION : has
+    SECTION ||--o{ SEAT : has
+    EVENT ||--o{ PERFORMANCE : has
+    VENUE ||--o{ PERFORMANCE : hosts
+    PERFORMANCE ||--o{ PRICE_ZONE : defines
+    PERFORMANCE ||--o{ SALE_PHASE : sells_in
+    PERFORMANCE ||--o{ SEAT_INVENTORY : "1 dòng / ghế"
+    PERFORMANCE ||--o{ GA_INVENTORY : "1 dòng / khu đứng"
+    PRICE_ZONE ||--o{ SEAT_INVENTORY : prices
+    PRICE_ZONE ||--o{ GA_INVENTORY : prices
+    HOLD ||--o{ HOLD_ITEM : contains
+    HOLD ||--o| ORDERS : "checkout"
+    ORDERS ||--o{ ORDER_ITEM : contains
+    ORDERS ||--o{ PAYMENT : paid_by
+    ORDER_ITEM ||--o{ TICKET : issues
+```
+
+| Module (package) | Bảng sở hữu | Ghi chú |
+|---|---|---|
+| `catalog` | `venue`, `section`, `seat`, `event`, `performance`, `price_zone` | Read-heavy, gần như bất biến sau khi publish |
+| `campaign` | `sale_phase`, `user_purchase` | P1 chỉ có GENERAL; presale/verified fan ở P4 |
+| `inventory` ⭐ | `seat_inventory`, `ga_inventory`, `hold`, `hold_item` | Lõi contention |
+| `order` | `orders`, `order_item` | State machine đơn |
+| `payment` | `payment`, `payment_webhook_event` | Idempotent theo `provider_event_id` |
+| `ticketing` | `ticket` | P6 |
+| `shared` | `outbox_event` | Transactional outbox (dùng từ P2 v3 / P5) |
+
+**Quy tắc ranh giới module:** module chỉ ghi vào bảng của mình. Đọc chéo qua API Java của
+module khác (Spring Modulith kiểm tra). Không có foreign key chéo module trỏ vào bảng *nóng*
+(`seat_inventory`, `ga_inventory`) để P5 tách service không phải gỡ FK — chỉ giữ FK trong
+cùng module. FK chéo module tới bảng tĩnh của `catalog` được phép trong P1–P4.
+
+## 2. Catalog
+
+```sql
+venue        (id BIGSERIAL PK, name TEXT, city TEXT, created_at)
+section      (id BIGSERIAL PK, venue_id FK, code TEXT, name TEXT,
+              kind TEXT CHECK (kind IN ('SEATED','GA')),   -- GA = khu đứng, vé theo số lượng
+              capacity INT,                                 -- với GA: sức chứa; SEATED: = số ghế
+              UNIQUE (venue_id, code))
+seat         (id BIGSERIAL PK, section_id FK, row_label TEXT, seat_number INT,
+              x INT, y INT,                                 -- toạ độ vẽ seat map
+              UNIQUE (section_id, row_label, seat_number))
+event        (id BIGSERIAL PK, name TEXT, description TEXT, organizer TEXT,
+              status TEXT CHECK (status IN ('DRAFT','PUBLISHED','CANCELLED')))
+performance  (id BIGSERIAL PK, event_id FK, venue_id FK, starts_at TIMESTAMPTZ,
+              status TEXT CHECK (status IN ('SCHEDULED','ON_SALE','SOLD_OUT','ENDED','CANCELLED')))
+price_zone   (id BIGSERIAL PK, performance_id FK, code TEXT, name TEXT,
+              price BIGINT CHECK (price >= 0), currency CHAR(3) DEFAULT 'VND',
+              UNIQUE (performance_id, code))
+```
+
+- Layout ghế (`section`, `seat`) thuộc **venue**, dùng lại cho nhiều suất diễn.
+- Giá thuộc **performance**: cùng ghế, suất khác có thể giá khác. Ghế → khu giá được gán
+  trong `seat_inventory.price_zone_id`.
+
+## 3. Campaign
+
+```sql
+sale_phase   (id BIGSERIAL PK, performance_id FK, kind TEXT CHECK (kind IN ('PRESALE','VERIFIED_FAN','GENERAL')),
+              starts_at TIMESTAMPTZ, ends_at TIMESTAMPTZ,
+              per_user_limit INT CHECK (per_user_limit > 0),
+              access_code_hash TEXT NULL,                    -- PRESALE
+              CHECK (ends_at > starts_at))
+user_purchase(user_id BIGINT, sale_phase_id BIGINT, quantity INT CHECK (quantity >= 0),
+              PRIMARY KEY (user_id, sale_phase_id))          -- bộ đếm cho invariant #2
+```
+
+`user_purchase.quantity` = tổng vé user đang giữ + đã mua trong đợt. Tăng khi tạo hold
+(`UPDATE ... SET quantity = quantity + :n WHERE quantity + :n <= :limit`), giảm khi hold
+hết hạn/huỷ. Một câu UPDATE có điều kiện → không cần lock riêng.
+
+## 4. Inventory ⭐
+
+```sql
+seat_inventory (performance_id BIGINT, seat_id BIGINT, price_zone_id BIGINT,
+                status TEXT CHECK (status IN ('AVAILABLE','HELD','SOLD','BLOCKED')),
+                hold_id UUID NULL, order_id UUID NULL,
+                version INT NOT NULL DEFAULT 0,
+                updated_at TIMESTAMPTZ,
+                PRIMARY KEY (performance_id, seat_id),
+                CHECK ((status = 'HELD') = (hold_id IS NOT NULL)))
+
+ga_inventory   (id BIGSERIAL PK, performance_id BIGINT, section_id BIGINT, price_zone_id BIGINT,
+                total INT CHECK (total >= 0),
+                available INT,          -- KHÔNG có CHECK (available >= 0) ở v0 để tái hiện oversell
+                version INT NOT NULL DEFAULT 0,
+                UNIQUE (performance_id, section_id))
+
+hold           (id UUID PK, performance_id BIGINT, user_id BIGINT, sale_phase_id BIGINT,
+                status TEXT CHECK (status IN ('ACTIVE','CONVERTED','EXPIRED','RELEASED')),
+                idempotency_key TEXT, expires_at TIMESTAMPTZ, created_at TIMESTAMPTZ,
+                UNIQUE (user_id, idempotency_key))
+                -- index (status, expires_at) WHERE status = 'ACTIVE'  → sweeper
+
+hold_item      (id BIGSERIAL PK, hold_id UUID FK,
+                seat_id BIGINT NULL,             -- vé có ghế
+                ga_inventory_id BIGINT NULL,     -- vé đứng
+                quantity INT CHECK (quantity > 0),
+                CHECK ((seat_id IS NULL) <> (ga_inventory_id IS NULL)))
+```
+
+Lựa chọn thiết kế:
+
+- **Một dòng / ghế / suất** trong `seat_inventory` thay vì sinh dòng khi bán: trạng thái ghế
+  luôn tồn tại, hold ghế = một `UPDATE ... WHERE status='AVAILABLE'`, đếm invariant dễ.
+  50.000 ghế × N suất là nhỏ với Postgres.
+- `hold` là khoá tạm trên kho (thuộc `inventory`); `orders` là ý định mua (thuộc `order`).
+  Tách ra vì vòng đời khác nhau: hold có thể hết hạn khi chưa có đơn; ở P5 inventory thành
+  service riêng.
+- `ga_inventory.available` là counter → điểm nóng nhất (một dòng bị hàng nghìn request
+  cùng ghi). Đây là chỗ P2 trình diễn v0 → v3; ở v2+ thêm `CHECK (available >= 0)`.
+- UUID cho `hold`/`orders` vì client/worker có thể sinh trước (idempotent, P2 v3 khi ghi
+  DB bất đồng bộ). Dùng UUIDv7 (có thứ tự thời gian) để tránh phân mảnh B-tree.
+
+## 5. Order
+
+```sql
+orders     (id UUID PK, user_id BIGINT, performance_id BIGINT, sale_phase_id BIGINT,
+            hold_id UUID UNIQUE,                 -- một hold → tối đa một đơn
+            status TEXT CHECK (status IN ('PENDING','RESERVED','PAYMENT_PROCESSING','PAID',
+                                          'TICKET_ISSUED','EXPIRED','CANCELLED','PAYMENT_FAILED','REFUNDED')),
+            total_amount BIGINT, currency CHAR(3),
+            idempotency_key TEXT, expires_at TIMESTAMPTZ,
+            version INT NOT NULL DEFAULT 0, created_at, updated_at,
+            UNIQUE (user_id, idempotency_key))
+order_item (id BIGSERIAL PK, order_id UUID FK, seat_id BIGINT NULL, ga_inventory_id BIGINT NULL,
+            price_zone_id BIGINT, unit_price BIGINT, quantity INT)
+```
+
+Chuyển trạng thái luôn bằng **compare-and-set**:
+`UPDATE orders SET status=:to, version=version+1 WHERE id=:id AND status=:from` — 0 dòng
+cập nhật = đã có người xử lý trước (idempotent, an toàn khi webhook trùng).
+
+## 6. Payment
+
+```sql
+payment               (id UUID PK, order_id UUID, provider TEXT, provider_txn_id TEXT,
+                       amount BIGINT, status TEXT CHECK (status IN ('INITIATED','SUCCEEDED','FAILED','REFUNDED')),
+                       created_at, updated_at,
+                       UNIQUE (provider, provider_txn_id))
+                       -- partial unique: một đơn chỉ có một payment SUCCEEDED (invariant #4)
+                       -- CREATE UNIQUE INDEX ON payment(order_id) WHERE status = 'SUCCEEDED'
+payment_webhook_event (provider TEXT, provider_event_id TEXT, payload JSONB,
+                       received_at TIMESTAMPTZ, processed_at TIMESTAMPTZ NULL,
+                       PRIMARY KEY (provider, provider_event_id))   -- khử trùng webhook
+```
+
+## 7. Ticket (P6) & Outbox
+
+```sql
+ticket       (id UUID PK, order_item_id BIGINT, performance_id BIGINT, seat_id BIGINT NULL,
+              code TEXT UNIQUE, signature TEXT,
+              status TEXT CHECK (status IN ('ISSUED','CHECKED_IN','VOID')))
+              -- CREATE UNIQUE INDEX ON ticket(performance_id, seat_id) WHERE status <> 'VOID' AND seat_id IS NOT NULL
+outbox_event (id UUID PK, aggregate_type TEXT, aggregate_id TEXT, event_type TEXT,
+              payload JSONB, created_at TIMESTAMPTZ, published_at TIMESTAMPTZ NULL)
+```
+
+## 8. Invariant → ràng buộc / câu kiểm tra
+
+| # | Invariant | Chặn bằng constraint | Kiểm tra sau load test (`scripts/check-invariants.sql`) |
+|---|---|---|---|
+| 1a | GA không oversell | `CHECK (available >= 0)` (từ v2) | `total = available + Σ hold_item.quantity (hold ACTIVE/CONVERTED)` và `available >= 0` |
+| 1b | Ghế không thuộc 2 đơn | PK `seat_inventory` + partial unique `ticket` | Ghế SOLD có đúng 1 `order_item` trong đơn PAID |
+| 2 | Giới hạn/user, không trùng đơn | `user_purchase` + `UNIQUE(user_id, idempotency_key)` | `Σ quantity theo (user, phase) <= per_user_limit` |
+| 3 | Hết hạn trả kho | sweeper + Redis TTL | Không còn hold ACTIVE có `expires_at < now() - grace` |
+| 4 | Không thanh toán 2 lần | partial unique `payment(order_id) WHERE SUCCEEDED` | Đếm payment SUCCEEDED theo order > 1 |
+| 5 | Redis = DB | — | Job đối soát (P2 v3) |

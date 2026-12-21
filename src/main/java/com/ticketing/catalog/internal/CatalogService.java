@@ -1,0 +1,106 @@
+package com.ticketing.catalog.internal;
+
+import java.time.Clock;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ticketing.catalog.internal.CatalogDtos.CreateEvent;
+import com.ticketing.catalog.internal.CatalogDtos.CreatePerformance;
+import com.ticketing.catalog.internal.CatalogDtos.CreateVenue;
+import com.ticketing.catalog.internal.CatalogDtos.EventView;
+import com.ticketing.catalog.internal.CatalogDtos.PerformanceView;
+import com.ticketing.catalog.internal.CatalogDtos.PriceZoneSpec;
+import com.ticketing.catalog.internal.CatalogDtos.SectionKind;
+import com.ticketing.catalog.internal.CatalogDtos.SectionSpec;
+import com.ticketing.catalog.internal.CatalogDtos.SectionView;
+import com.ticketing.catalog.internal.CatalogDtos.VenueView;
+import com.ticketing.inventory.InventoryApi;
+import com.ticketing.shared.BusinessException;
+
+@Service
+class CatalogService {
+
+    private final CatalogRepository repo;
+    private final InventoryApi inventory;
+    private final Clock clock;
+
+    CatalogService(CatalogRepository repo, InventoryApi inventory, Clock clock) {
+        this.repo = repo;
+        this.inventory = inventory;
+        this.clock = clock;
+    }
+
+    @Transactional
+    VenueView createVenue(CreateVenue req) {
+        if (req.sections() == null || req.sections().isEmpty()) {
+            throw BusinessException.invalid("venue needs at least one section");
+        }
+        long venueId = repo.insertVenue(req.name(), req.city());
+        for (SectionSpec s : req.sections()) {
+            if (s.kind() == SectionKind.GA) {
+                if (s.capacity() == null || s.capacity() < 0) {
+                    throw BusinessException.invalid("GA section " + s.code() + " needs capacity >= 0");
+                }
+                repo.insertSection(venueId, s.code(), s.name(), s.kind(), s.capacity());
+            } else {
+                if (s.rows() == null || s.seatsPerRow() == null || s.rows() <= 0 || s.seatsPerRow() <= 0) {
+                    throw BusinessException.invalid("SEATED section " + s.code() + " needs rows and seatsPerRow > 0");
+                }
+                long sectionId = repo.insertSection(venueId, s.code(), s.name(), s.kind(), s.rows() * s.seatsPerRow());
+                repo.generateSeats(sectionId, s.rows(), s.seatsPerRow());
+            }
+        }
+        return new VenueView(venueId, req.name(), req.city(), repo.sections(venueId));
+    }
+
+    long createEvent(CreateEvent req) {
+        return repo.insertEvent(req.name(), req.description(), req.organizer());
+    }
+
+    EventView event(long id) {
+        return repo.event(id).orElseThrow(() -> BusinessException.notFound("event", id));
+    }
+
+    /** Tạo suất diễn + khu giá + khởi tạo kho (ghế / vé đứng) trong một transaction. */
+    @Transactional
+    PerformanceView createPerformance(CreatePerformance req) {
+        repo.event(req.eventId()).orElseThrow(() -> BusinessException.notFound("event", req.eventId()));
+        if (!repo.venueExists(req.venueId())) {
+            throw BusinessException.notFound("venue", req.venueId());
+        }
+        Map<String, SectionView> sectionsByCode = new HashMap<>();
+        repo.sections(req.venueId()).forEach(s -> sectionsByCode.put(s.code(), s));
+
+        long performanceId = repo.insertPerformance(req.eventId(), req.venueId(), req.startsAt());
+        Set<String> assigned = new HashSet<>();
+        for (PriceZoneSpec z : req.priceZones()) {
+            long zoneId = repo.insertPriceZone(performanceId, z.code(), z.name(), z.price());
+            for (String code : z.sectionCodes()) {
+                SectionView section = sectionsByCode.get(code);
+                if (section == null) {
+                    throw BusinessException.invalid("unknown section " + code);
+                }
+                if (!assigned.add(code)) {
+                    throw BusinessException.invalid("section " + code + " assigned to more than one price zone");
+                }
+                if (section.kind() == SectionKind.GA) {
+                    inventory.initializeGa(performanceId, section.id(), zoneId, section.capacity());
+                } else {
+                    inventory.initializeSeats(performanceId, zoneId, repo.seatIds(section.id()));
+                }
+            }
+        }
+        return performance(performanceId);
+    }
+
+    PerformanceView performance(long id) {
+        var p = repo.performance(id).orElseThrow(() -> BusinessException.notFound("performance", id));
+        return new PerformanceView(p.id(), repo.eventOfPerformance(id), p.venueId(), p.startsAt(), p.status(),
+                repo.priceZones(id), inventory.gaAvailability(id), clock.instant());
+    }
+}
