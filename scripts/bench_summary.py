@@ -5,12 +5,17 @@ import statistics
 import sys
 
 batch = pathlib.Path(sys.argv[1])
-rows = [json.load(open(f)) for f in sorted(batch.glob("*.json"))]
+rows = [json.load(open(f)) for f in sorted(batch.glob("*.json")) if f.name != "machine.json"]
 by = {}
 for r in rows:
     by.setdefault(r["strategy"], []).append(r)
 
 print(f"\n### Batch {batch.name}: tickets={rows[0]['tickets']} requests={rows[0]['requests']} vus={rows[0]['vus']}\n")
+machine_file = batch / "machine.json"
+if machine_file.exists():
+    mc = json.load(open(machine_file))
+    print(f"Máy: **{mc['label']}** — {mc['cpu_model']}, {mc['cpus']} CPU, {mc['mem_gb']} GB RAM, {mc['os']}, "
+          f"Docker {mc['docker']}, commit `{mc['git_commit']}`{' (có thay đổi chưa commit)' if mc['git_dirty'] else ''}\n")
 print("| Chiến lược | Lần | Hold tạo | Oversold | 409 hết vé | 503 | Lỗi khác | req/s | p50 ms | p95 ms | p99 ms | Hikari pending max | commit/s | checkpoint | Invariant |")
 print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 for s, runs in by.items():

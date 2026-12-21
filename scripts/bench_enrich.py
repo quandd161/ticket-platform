@@ -1,10 +1,11 @@
 """Gộp invariant, pg_stat_statements, checkpoint và metric Prometheus vào file kết quả k6, bỏ phần metrics thô."""
 import json
+import os
 import sys
 import urllib.parse
 import urllib.request
 
-PROM = "http://localhost:59090/api/v1/query"
+PROM = f"http://localhost:{os.environ.get('PROMETHEUS_PORT', '59090')}/api/v1/query"
 
 
 def prom(expr, at):

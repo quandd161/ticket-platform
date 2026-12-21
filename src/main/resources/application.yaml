@@ -1,11 +1,14 @@
 spring:
   application:
     name: ticketing-platform
+  config:
+    # Cấu hình riêng từng máy (cổng...). Xem .env.example.
+    import: optional:file:.env[.properties]
   threads:
     virtual:
       enabled: true
   datasource:
-    url: jdbc:postgresql://localhost:55432/ticketing
+    url: jdbc:postgresql://localhost:${POSTGRES_PORT:55432}/ticketing
     username: ticketing
     password: ticketing
     hikari:
@@ -16,6 +19,7 @@ spring:
     locations: classpath:db/migration
 
 server:
+  port: ${APP_PORT:8080}
   shutdown: graceful
 
 management:

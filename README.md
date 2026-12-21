@@ -6,9 +6,10 @@ Kết quả đo: [docs/benchmarks](docs/benchmarks).
 
 ## Chạy nhanh
 
-Yêu cầu: JDK 25, Docker (Compose v2+).
+Yêu cầu: Docker (Compose v2+) và một JDK bất kỳ để chạy Gradle (Gradle tự tải JDK 25 nếu máy chưa có).
 
 ```bash
+cp .env.example .env                       # lần đầu trên mỗi máy: chỉnh cổng nếu bị chiếm, đặt MACHINE_LABEL
 docker compose up -d                       # Postgres, Redis, Redpanda, Prometheus, Grafana
 ./gradlew bootRun                          # app trên host, cổng 8080 (Postgres ở localhost:55432)
 # hoặc chạy app trong container có giới hạn CPU/RAM (dùng khi benchmark):
@@ -16,6 +17,8 @@ docker compose up -d                       # Postgres, Redis, Redpanda, Promethe
 
 ./gradlew test                             # unit + integration (Testcontainers) + kiểm tra ranh giới module
 ```
+
+Cổng mặc định dưới đây; đổi trong `.env` (`APP_PORT`, `POSTGRES_PORT`, ...).
 
 | Dịch vụ | Địa chỉ |
 |---|---|
@@ -58,3 +61,11 @@ k6/            kịch bản load test
 infra/         cấu hình Postgres, Prometheus, Grafana
 scripts/       SQL kiểm tra invariant
 ```
+
+## Làm việc trên nhiều máy / nhiều session
+
+- Repo là nguồn ngữ cảnh duy nhất: [CLAUDE.md](CLAUDE.md) (Claude Code tự nạp) + [HANDOFF.md](HANDOFF.md) §10 (tiến độ).
+- Đầu phiên `git pull`; cuối phiên cập nhật HANDOFF §10, commit, push. Hai máy làm song song → mỗi máy một nhánh.
+- `.env` là cấu hình riêng từng máy, không commit. Dữ liệu Postgres là dữ liệu dùng một lần: Flyway dựng lại schema,
+  load test tự tạo dữ liệu.
+- Kết quả benchmark ghi kèm `machine.json`; không so số giữa các máy khác nhau.

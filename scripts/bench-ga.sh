@@ -9,6 +9,9 @@
 # Kết quả: docs/benchmarks/raw/<BATCH>/<strategy>-<run>.json, rồi in bảng tổng hợp.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+set -a; [ -f .env ] && . ./.env; set +a   # cổng, MACHINE_LABEL theo từng máy
+APP_PORT=${APP_PORT:-8080}
+export PROMETHEUS_PORT=${PROMETHEUS_PORT:-59090}
 
 STRATEGIES=${STRATEGIES:-"V0_NAIVE V1_SELECT_FOR_UPDATE V2_CONDITIONAL_UPDATE"}
 RUNS=${RUNS:-3}
@@ -20,6 +23,8 @@ BATCH=${BATCH:-$(date +%Y%m%d-%H%M%S)}
 OUT_DIR="docs/benchmarks/raw/$BATCH"
 mkdir -p "$OUT_DIR"
 
+python3 scripts/bench_machine.py > "$OUT_DIR/machine.json"
+echo "machine: $(python3 -c "import json;d=json.load(open('$OUT_DIR/machine.json'));print(d['label'], '|', d['cpu_model'], '|', d['cpus'], 'CPU |', d['mem_gb'], 'GB')")"
 echo "infra up..."
 docker compose up -d --wait postgres prometheus postgres-exporter grafana >/dev/null 2>&1
 echo "build app image..."
@@ -38,7 +43,7 @@ for s in $STRATEGIES; do
   echo "##### $s"
   GA_STRATEGY=$s docker compose --profile app up -d app >/dev/null 2>&1
   for i in $(seq 1 60); do
-    curl -sf localhost:8080/actuator/health >/dev/null && \
+    curl -sf localhost:$APP_PORT/actuator/health >/dev/null && \
       docker compose exec -T app sh -c 'env | grep -q "GA_STRATEGY='"$s"'"' && break
     sleep 2
   done
@@ -55,7 +60,7 @@ for s in $STRATEGIES; do
     ckpt_after=$(psql -c "select num_timed + num_requested from pg_stat_checkpointer")
     sleep 6 # cho Prometheus scrape lần cuối
     perf=$(python3 -c "import json;print(json.load(open('$OUT_DIR/$file'))['performanceId'])")
-    curl -s "localhost:8080/api/admin/invariants/$perf" > "$OUT_DIR/.inv.json"
+    curl -s "localhost:$APP_PORT/api/admin/invariants/$perf" > "$OUT_DIR/.inv.json"
     psql -c "select coalesce(json_agg(t), '[]') from (
                select calls, round(mean_exec_time::numeric, 2) as mean_ms, round(max_exec_time::numeric, 1) as max_ms,
                       left(regexp_replace(query, '\s+', ' ', 'g'), 100) as query

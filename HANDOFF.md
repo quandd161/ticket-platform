@@ -150,6 +150,12 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
   B (90% hết vé): v2 4.717, v2b 1.693, v2b+precheck 6.950.
 - Hạ tầng: `restart: unless-stopped`; `bench-ga.sh` tự bật hạ tầng (máy từng khởi động lại giữa phiên làm mất Prometheus).
 
+### Làm việc nhiều máy (2026-12-21)
+
+- `CLAUDE.md` (Claude Code tự nạp mỗi session): quy trình đầu/cuối phiên, quy ước, bẫy đã gặp.
+- `.env` riêng từng máy (cổng, `MACHINE_LABEL`), mẫu ở `.env.example`; app trên host, compose và bench script đều đọc.
+- Gradle tự tải JDK 25 (foojay resolver). Mỗi batch benchmark có `machine.json`.
+
 ### Việc tiếp theo
 
 1. P2 v2c — chia `ga_inventory` thành bucket trên nền v2b+precheck (HANDOFF §9: vé lẻ còn ở bucket khác → thử bucket khác / gom lại).

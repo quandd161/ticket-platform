@@ -1,0 +1,44 @@
+# CLAUDE.md
+
+Dự án cá nhân để học system design / performance: bán vé sự kiện có flash sale. User làm trên nhiều máy và nhiều
+session; **repo này là nguồn ngữ cảnh duy nhất** (memory/session của Claude không đi theo giữa các máy).
+
+## Đầu và cuối mỗi phiên
+
+- **Đầu phiên:** `git pull`, đọc `HANDOFF.md` §10 (tiến độ + việc tiếp theo). Đọc thêm phần khác của HANDOFF khi cần.
+- **Cuối phiên** (hoặc sau một mốc lớn): cập nhật `HANDOFF.md` §10, rồi hỏi user trước khi commit/push.
+- Quyết định kiến trúc → ADR trong `docs/adr/`. Kết quả đo → `docs/benchmarks/` (báo cáo `.md` + `raw/<batch>/`).
+
+## Giao tiếp
+
+- Trả lời user bằng **tiếng Việt**, giữ thuật ngữ kỹ thuật tiếng Anh. Tài liệu trong repo cũng viết tiếng Việt.
+- Mỗi bước tối ưu phải **đo được**: làm → đo → ghi số liệu + lý do. Báo cả kết quả xấu và điều chưa giải thích được.
+
+## Lệnh thường dùng
+
+```bash
+cp .env.example .env              # lần đầu trên máy mới: chỉnh cổng, MACHINE_LABEL
+docker compose up -d              # hạ tầng
+./gradlew test                    # cần Docker (Testcontainers); Gradle tự tải JDK 25 nếu thiếu
+./gradlew bootRun                 # app trên host
+TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark chiến lược trừ kho
+```
+
+## Quy ước code
+
+- Spring Boot 4 / Java 25 / Spring Modulith. Module = package top-level dưới `com.ticketing`; phần riêng tư trong
+  `internal/`. Module khác chỉ dùng type public ở package gốc (`ModularityTests` kiểm tra).
+- Truy cập DB bằng `JdbcClient` + SQL viết tay, không JPA (ADR-0004). Tham số mảng dùng `SqlArrayValue`.
+- Chuyển trạng thái bằng compare-and-set (`UPDATE ... WHERE status = :from`), mọi thao tác phải idempotent.
+- Chiến lược trừ kho vé đứng: interface `GaReservationStrategy`, chọn bằng `ticketing.inventory.ga-strategy`.
+  Mặc định `V2B_LOCK_LATE_PRECHECK` (ADR-0006): trừ kho phải là **câu cuối trước COMMIT**.
+
+## Bẫy đã gặp
+
+- **Benchmark chỉ so trong cùng một batch, trên cùng một máy.** Số đo dao động ±20–30% giữa các phiên; mỗi batch có
+  `machine.json`. Lần chạy < 15s thì số Prometheus (scrape 5s) không tin được.
+- **Idempotency-Key phải khác nhau giữa các lần chạy / lượt test**, nếu không server trả lại hold cũ (replay) và kết quả sai.
+- Counter Micrometer tên kết thúc bằng `.created` bị Prometheus bỏ hậu tố → dùng tag `outcome` thay vì đặt tên như vậy.
+- Máy có thể khởi động lại giữa phiên: kiểm tra `docker compose ps` trước khi đo (`bench-ga.sh` tự `up -d`).
+- Kiểm tra invariant (`/api/admin/invariants/{perfId}`, `scripts/check-invariants.sql`) sau mọi load test; số hold
+  không vượt số vé chưa chắc đã đúng (v0 làm kho "phình").
