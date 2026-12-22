@@ -19,9 +19,9 @@ import com.ticketing.shared.BusinessException;
 @RestController
 class HoldController {
 
-    private final HoldService holds;
+    private final Holds holds;
 
-    HoldController(HoldService holds) {
+    HoldController(Holds holds) {
         this.holds = holds;
     }
 

@@ -15,6 +15,21 @@ spring:
       # Với virtual threads, pool DB là giới hạn đồng thời thật sự. Ghi giá trị này vào mọi benchmark.
       maximum-pool-size: 20
       connection-timeout: 5000
+  data:
+    redis:   # chỉ v3 dùng
+      host: localhost
+      port: ${REDIS_PORT:56379}
+      timeout: 2s
+  kafka:   # chỉ v3 dùng
+    bootstrap-servers: localhost:${REDPANDA_PORT:59092}
+    producer:
+      acks: all
+      properties:
+        linger.ms: 5
+    consumer:
+      group-id: inventory-ledger
+      auto-offset-reset: earliest   # group mới phải đọc cả event cũ, nếu không sẽ mất hold
+      max-poll-records: 1000
   flyway:
     locations: classpath:db/migration
 
@@ -37,11 +52,14 @@ management:
 ticketing:
   inventory:
     # Chiến lược trừ kho vé đứng (GA): V0_NAIVE (cố ý sai), V1_SELECT_FOR_UPDATE, V2_CONDITIONAL_UPDATE,
-    # V2B_LOCK_LATE, V2B_LOCK_LATE_PRECHECK (mặc định, ADR-0006), V2C_BUCKETED. Trong compose đặt bằng biến GA_STRATEGY.
+    # V2B_LOCK_LATE, V2B_LOCK_LATE_PRECHECK (mặc định, ADR-0006), V2C_BUCKETED,
+    # V3_REDIS_KAFKA (cần Redis + Redpanda). Trong compose đặt bằng biến GA_STRATEGY.
     ga-strategy: V2B_LOCK_LATE_PRECHECK
     # Số bucket cho kho vé đứng tạo mới khi ga-strategy = V2C_BUCKETED (các chiến lược khác luôn dùng 1 dòng).
     # Trong compose đặt bằng biến GA_BUCKETS.
     ga-buckets: 16
+    # v3: chu kỳ đối soát Redis ↔ DB
+    reconcile-interval: 60s
     hold-ttl: 10m
     sweeper:
       interval: 5s

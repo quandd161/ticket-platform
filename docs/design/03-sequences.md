@@ -1,7 +1,7 @@
 # 03 — Sequence diagrams
 
 > Trạng thái: **draft v1** (2026-12-21). Mô tả bản P1/P3 (monolith, DB là nguồn sự thật).
-> Bản Redis/Kafka (P2 v3) và saga (P5) sẽ thêm ở tài liệu riêng khi tới giai đoạn đó.
+> Bản Redis/Kafka (P2 v3): xem ADR-0008. Saga (P5) sẽ thêm ở tài liệu riêng khi tới giai đoạn đó.
 
 ## 1. Mua vé có ghế (happy path)
 

@@ -1,0 +1,65 @@
+{
+  "strategy": "V3_REDIS_KAFKA",
+  "tickets": 10000,
+  "requests": 120000,
+  "vus": 200,
+  "performanceId": 180,
+  "holdsCreated": 10000,
+  "soldOut": 110000,
+  "overloaded": 0,
+  "errors": 0,
+  "oversold": 0,
+  "finishedAt": "2026-12-22T04:08:32.422Z",
+  "http": {
+    "rps": 10157.8,
+    "p50_ms": 14.2,
+    "p95_ms": 55.2,
+    "p99_ms": 82.2,
+    "max_ms": 136.5,
+    "duration_s": 12
+  },
+  "invariants": {
+    "performanceId": 180,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 180,
+        "total": 10000,
+        "available": 0,
+        "held": 10000,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0,
+    "redis": [
+      {
+        "gaInventoryId": 180,
+        "redisAvailable": 0,
+        "dbAvailable": 0,
+        "unsettled": 0,
+        "ok": true
+      }
+    ]
+  },
+  "pg_stat_statements": [],
+  "db": {
+    "calls": 10272,
+    "exec_ms": 921,
+    "calls_per_request": 0.09,
+    "exec_ms_per_request": 0.008
+  },
+  "ledger_drain_s": 0.1,
+  "postgres_checkpoints_during_run": 0,
+  "prometheus": {
+    "app_cpu_avg": 0.873,
+    "hikari_pending_max": 0.0,
+    "hikari_acquire_avg_s": NaN,
+    "pg_commits_per_s": 10.3,
+    "pg_rollbacks_per_s": 0.0,
+    "retries_bucket_empty": null,
+    "retries_deadlock": null,
+    "bucket_lock_all": null
+  }
+}

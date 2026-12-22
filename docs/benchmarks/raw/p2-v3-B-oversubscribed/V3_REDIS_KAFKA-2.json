@@ -1,0 +1,78 @@
+{
+  "strategy": "V3_REDIS_KAFKA",
+  "tickets": 10000,
+  "requests": 120000,
+  "vus": 200,
+  "performanceId": 204,
+  "holdsCreated": 10000,
+  "soldOut": 110000,
+  "overloaded": 0,
+  "errors": 0,
+  "oversold": 0,
+  "finishedAt": "2026-12-22T04:28:17.899Z",
+  "http": {
+    "rps": 10663.0,
+    "p50_ms": 13.2,
+    "p95_ms": 54.5,
+    "p99_ms": 81.4,
+    "max_ms": 370.2,
+    "duration_s": 12
+  },
+  "invariants": {
+    "performanceId": 204,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 204,
+        "total": 10000,
+        "available": 0,
+        "held": 10000,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0,
+    "redis": [
+      {
+        "gaInventoryId": 204,
+        "redisAvailable": 0,
+        "dbAvailable": 0,
+        "unsettled": 0,
+        "ok": true
+      }
+    ]
+  },
+  "pg_stat_statements": [
+    {
+      "calls": 1349,
+      "mean_ms": 0.07,
+      "max_ms": 0.5,
+      "query": "UPDATE ga_inventory g SET available = g.available + s.qty, version = g.version + 1 FROM (SELECT ga_i"
+    },
+    {
+      "calls": 1349,
+      "mean_ms": 0.02,
+      "max_ms": 0.1,
+      "query": "SELECT b.bucket_no FROM ga_inventory_bucket b WHERE (b.ga_inventory_id, b.bucket_no) IN (SELECT ga_i"
+    }
+  ],
+  "db": {
+    "calls": 17004,
+    "exec_ms": 1179,
+    "calls_per_request": 0.14,
+    "exec_ms_per_request": 0.01
+  },
+  "ledger_drain_s": 0.1,
+  "postgres_checkpoints_during_run": 0,
+  "prometheus": {
+    "app_cpu_avg": 0.825,
+    "hikari_pending_max": 0.0,
+    "hikari_acquire_avg_s": 0.0,
+    "pg_commits_per_s": 141.2,
+    "pg_rollbacks_per_s": 0.0,
+    "retries_bucket_empty": null,
+    "retries_deadlock": null,
+    "bucket_lock_all": null
+  }
+}

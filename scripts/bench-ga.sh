@@ -5,6 +5,7 @@
 #   TICKETS=60000 REQUESTS=50000 scripts/bench-ga.sh      # kịch bản A: tranh ghi thuần (luôn còn vé)
 #   TICKETS=1000 REQUESTS=5000 scripts/bench-ga.sh        # kịch bản B: bán vượt cung (80% bị từ chối)
 #   STRATEGIES="V2B_LOCK_LATE_PRECHECK V2C_BUCKETED:4 V2C_BUCKETED:16" scripts/bench-ga.sh   # v2c: <chiến lược>:<số bucket>
+#   STRATEGIES="V2B_LOCK_LATE_PRECHECK V3_REDIS_KAFKA" scripts/bench-ga.sh   # v3: tự chờ DB bắt kịp rồi kiểm tra invariant
 #   POSTGRES_CPUS=4 scripts/bench-ga.sh                   # nới CPU của Postgres (mặc định 2; ghi vào machine.json)
 # Lần chạy nên dài >= 30s để số Prometheus (scrape 5s) có nghĩa.
 # Mỗi chiến lược: khởi động lại app (JVM sạch) → warm-up (không lưu) → RUNS lần đo.
@@ -29,7 +30,7 @@ mkdir -p "$OUT_DIR"
 python3 scripts/bench_machine.py > "$OUT_DIR/machine.json"
 echo "machine: $(python3 -c "import json;d=json.load(open('$OUT_DIR/machine.json'));print(d['label'], '|', d['cpu_model'], '|', d['cpus'], 'CPU |', d['mem_gb'], 'GB')")"
 echo "infra up..."
-docker compose up -d --wait postgres prometheus postgres-exporter grafana >/dev/null 2>&1
+docker compose up -d --wait postgres redis redpanda prometheus postgres-exporter grafana >/dev/null 2>&1
 echo "build app image..."
 ./gradlew bootJar -q && docker compose --profile app build -q app
 
@@ -71,19 +72,26 @@ for spec in $STRATEGIES; do
     ckpt_before=$(psql -c "select num_timed + num_requested from pg_stat_checkpointer")
     t0=$(date +%s)
     k6run "$s" "$file" -e TICKETS="$TICKETS" -e REQUESTS="$REQUESTS" -e VUS="$VUS"
-    t1=$(date +%s)
+    t1=$(date +%s); t1_exact=$(date +%s.%N)
+    # v3 trả 201 trước khi ghi DB: chờ DB bắt kịp rồi mới kiểm tra invariant (chiến lược khác: xong ngay)
+    perf=$(python3 -c "import json;print(json.load(open('$OUT_DIR/$file'))['performanceId'])")
+    for i in $(seq 1 240); do
+      curl -s "localhost:$APP_PORT/api/admin/invariants/$perf" > "$OUT_DIR/.inv.json"
+      python3 -c "import json,sys;sys.exit(any(r['unsettled'] for r in json.load(open('$OUT_DIR/.inv.json'))['redis']))" && break
+      sleep 0.5
+    done
+    drain_s=$(python3 -c "import time;print(round(time.time()-$t1_exact,1))")
+    psql -c "select json_build_object('calls', sum(calls), 'exec_ms', round(sum(total_exec_time)::numeric)) from pg_stat_statements" > "$OUT_DIR/.db.json"
     ckpt_after=$(psql -c "select num_timed + num_requested from pg_stat_checkpointer")
     sleep 6 # cho Prometheus scrape lần cuối
-    perf=$(python3 -c "import json;print(json.load(open('$OUT_DIR/$file'))['performanceId'])")
-    curl -s "localhost:$APP_PORT/api/admin/invariants/$perf" > "$OUT_DIR/.inv.json"
     psql -c "select coalesce(json_agg(t), '[]') from (
                select calls, round(mean_exec_time::numeric, 2) as mean_ms, round(max_exec_time::numeric, 1) as max_ms,
                       left(regexp_replace(query, '\s+', ' ', 'g'), 100) as query
                from pg_stat_statements where query ilike '%ga_inventory%' and calls > 100
                order by total_exec_time desc limit 5) t" > "$OUT_DIR/.pgss.json"
     python3 scripts/bench_enrich.py "$OUT_DIR/$file" "$OUT_DIR/.inv.json" "$OUT_DIR/.pgss.json" \
-      "$((ckpt_after - ckpt_before))" "$t0" "$t1"
+      "$((ckpt_after - ckpt_before))" "$t0" "$t1" "$OUT_DIR/.db.json" "$drain_s"
   done
 done
-rm -f "$OUT_DIR"/.inv.json "$OUT_DIR"/.pgss.json
+rm -f "$OUT_DIR"/.inv.json "$OUT_DIR"/.pgss.json "$OUT_DIR"/.db.json
 python3 scripts/bench_summary.py "$OUT_DIR"

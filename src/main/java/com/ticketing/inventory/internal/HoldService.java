@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -19,8 +20,10 @@ import com.ticketing.shared.Ids;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
+/** v0–v2c: giữ vé trực tiếp trong một transaction Postgres. */
 @Service
-class HoldService {
+@ConditionalOnExpression("'${ticketing.inventory.ga-strategy}' != 'V3_REDIS_KAFKA'")
+class HoldService implements Holds {
 
     private static final int MAX_TX_ATTEMPTS = 4;
     /** Số lần chọn một bucket trước khi chuyển sang khoá mọi bucket (v2c). */
@@ -48,10 +51,8 @@ class HoldService {
         this.meters = meters;
     }
 
-    record HoldResult(Hold hold, boolean replayed) {
-    }
-
-    HoldResult holdGa(long userId, long performanceId, String idempotencyKey, long gaInventoryId, int quantity) {
+    @Override
+    public HoldResult holdGa(long userId, long performanceId, String idempotencyKey, long gaInventoryId, int quantity) {
         if (quantity <= 0) {
             throw BusinessException.invalid("quantity must be > 0");
         }
@@ -143,14 +144,15 @@ class HoldService {
         meters.counter("ticketing.hold.tx-retries", "reason", reason, "strategy", gaStrategy.kind().name()).increment();
     }
 
-    Hold get(UUID holdId, long userId) {
+    @Override
+    public Hold get(UUID holdId, long userId) {
         return repo.findHold(holdId)
                 .filter(h -> h.userId() == userId)
                 .orElseThrow(() -> BusinessException.notFound("hold", holdId));
     }
 
-    /** Huỷ hold, trả kho. Idempotent: hold không còn ACTIVE → không làm gì. */
-    void release(UUID holdId, long userId) {
+    @Override
+    public void release(UUID holdId, long userId) {
         get(holdId, userId);
         tx.executeWithoutResult(status -> {
             if (repo.transitionFromActive(holdId, userId, Hold.Status.RELEASED)) {
@@ -160,8 +162,8 @@ class HoldService {
         });
     }
 
-    /** Một lô của sweeper. @return số hold đã hết hạn và được trả kho. */
-    int expireOverdue() {
+    @Override
+    public int expireOverdue() {
         Integer n = tx.execute(status -> {
             List<UUID> ids = repo.expireBatch(clock.instant(), props.sweeper().batchSize());
             if (!ids.isEmpty()) {

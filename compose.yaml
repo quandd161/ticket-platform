@@ -89,6 +89,9 @@ services:
     build: .
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticketing
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       TICKETING_INVENTORY_GA_STRATEGY: ${GA_STRATEGY:-V2B_LOCK_LATE_PRECHECK}
       TICKETING_INVENTORY_GA_BUCKETS: ${GA_BUCKETS:-16}
       TICKETING_INVENTORY_SWEEPER_INTERVAL: ${SWEEPER_INTERVAL:-5s}
@@ -98,6 +101,8 @@ services:
     mem_limit: 1g
     depends_on:
       postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+      redpanda: { condition: service_started }
 
   k6:
     profiles: ["loadtest"]

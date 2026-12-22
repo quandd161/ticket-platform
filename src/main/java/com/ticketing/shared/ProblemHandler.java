@@ -2,9 +2,10 @@ package com.ticketing.shared;
 
 import java.net.URI;
 
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
-import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -24,12 +25,12 @@ class ProblemHandler {
     }
 
     /**
-     * Hết connection DB (Hikari timeout) = quá tải, không phải lỗi logic → 503 để client/k6 phân biệt
+     * Hết connection DB (Hikari timeout), hoặc Redis không trả lời (v3) = quá tải, không phải lỗi logic → 503 để client/k6 phân biệt
      * và (sau này) retry có backoff.
      */
-    @ExceptionHandler({ CannotGetJdbcConnectionException.class, CannotCreateTransactionException.class })
+    @ExceptionHandler({ DataAccessResourceFailureException.class, QueryTimeoutException.class, CannotCreateTransactionException.class })
     ProblemDetail overloaded(RuntimeException e) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Database connection pool exhausted");
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Data store unavailable or connection pool exhausted");
         pd.setType(URI.create(TYPE_PREFIX + "overloaded"));
         pd.setTitle("overloaded");
         return pd;

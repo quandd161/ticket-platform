@@ -27,7 +27,9 @@ public record InventoryProperties(GaStrategy gaStrategy, int gaBuckets, Duration
          * v2b+precheck trên kho chia thành {@code ga-buckets} dòng: chọn ngẫu nhiên một bucket còn vé
          * trước khi mở transaction, rồi chỉ UPDATE đúng dòng đó. Vé lẻ nằm rải ở nhiều bucket được gom lại khi cần.
          */
-        V2C_BUCKETED;
+        V2C_BUCKETED,
+        /** Redis Lua là cổng trừ kho; event qua Kafka, worker ghi Postgres theo lô. Xem {@link RedisHoldService}. */
+        V3_REDIS_KAFKA;
 
         public boolean bucketed() {
             return this == V2C_BUCKETED;

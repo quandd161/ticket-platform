@@ -11,10 +11,10 @@ class HoldSweeper {
 
     private static final Logger log = LoggerFactory.getLogger(HoldSweeper.class);
 
-    private final HoldService holds;
+    private final Holds holds;
     private final InventoryProperties props;
 
-    HoldSweeper(HoldService holds, InventoryProperties props) {
+    HoldSweeper(Holds holds, InventoryProperties props) {
         this.holds = holds;
         this.props = props;
     }

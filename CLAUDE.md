@@ -35,6 +35,8 @@ TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark 
 - Chiến lược trừ kho vé đứng: interface `GaReservationStrategy`, chọn bằng `ticketing.inventory.ga-strategy`.
   Mặc định `V2B_LOCK_LATE_PRECHECK` (ADR-0006): trừ kho phải là **câu cuối trước COMMIT**, và chỉ là
   một `UPDATE` đơn giản. `V2C_BUCKETED` (ADR-0007) chỉ có lợi khi Postgres còn dư CPU.
+- v3 (`V3_REDIS_KAFKA`, ADR-0008): mọi thay đổi kho đi Redis trước rồi thành event; không sửa kho thẳng ở DB khi hold còn
+  trong Redis. Bean chỉ của v3 gắn `@V3Only`; test v3 import `RedisKafkaContainers`.
 
 ## Bẫy đã gặp
 
@@ -43,6 +45,7 @@ TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark 
 - **Idempotency-Key phải khác nhau giữa các lần chạy / lượt test**, nếu không server trả lại hold cũ (replay) và kết quả sai.
 - Container Postgres mặc định giới hạn 2 CPU và đó là trần của benchmark GA; nới bằng `POSTGRES_CPUS=4` (ghi vào `machine.json`).
 - `SELECT ... FOR UPDATE` bỏ qua một dòng sau khi chờ (WHERE không còn đúng) nhưng **vẫn giữ lock dòng đó** → dễ deadlock.
+- Lần đo đầu của mỗi chiến lược thường chậm hơn hẳn dù đã warm-up. Thấy số tụt bất thường thì đo lại cả batch.
 - Counter Micrometer tên kết thúc bằng `.created` bị Prometheus bỏ hậu tố → dùng tag `outcome` thay vì đặt tên như vậy.
 - Máy có thể khởi động lại giữa phiên: kiểm tra `docker compose ps` trước khi đo (`bench-ga.sh` tự `up -d`).
 - Kiểm tra invariant (`/api/admin/invariants/{perfId}`, `scripts/check-invariants.sql`) sau mọi load test; số hold

@@ -1,29 +1,37 @@
 package com.ticketing.inventory.internal;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Kiểm tra invariant #1 (không oversell) và #3 (hold quá hạn đã trả kho) cho một suất diễn.
+ * Kiểm tra invariant #1 (không oversell), #3 (hold quá hạn đã trả kho) và #5 (Redis = DB, v3) cho một suất diễn.
  * Cùng logic với scripts/check-invariants.sql. Chỉ dùng cho dev/load test.
  */
 @RestController
 class InvariantController {
 
     private final JdbcClient jdbc;
+    private final ObjectProvider<RedisStock> redisStock; // chỉ có ở v3
 
-    InvariantController(JdbcClient jdbc) {
+    InvariantController(JdbcClient jdbc, ObjectProvider<RedisStock> redisStock) {
         this.jdbc = jdbc;
+        this.redisStock = redisStock;
+    }
+
+    /** Invariant #5. {@code unsettled > 0}: DB chưa bắt kịp, chưa kết luận được. */
+    record RedisCheck(long gaInventoryId, int redisAvailable, int dbAvailable, int unsettled, boolean ok) {
     }
 
     record GaCheck(long gaInventoryId, int total, int available, int held, int sold, int oversold, boolean ok) {
     }
 
-    record Report(long performanceId, boolean ok, List<GaCheck> ga, long overdueActiveHolds) {
+    record Report(long performanceId, boolean ok, List<GaCheck> ga, long overdueActiveHolds, List<RedisCheck> redis) {
     }
 
     @GetMapping("/api/admin/invariants/{performanceId}")
@@ -52,7 +60,11 @@ class InvariantController {
                 SELECT count(*) FROM hold
                 WHERE performance_id = ? AND status = 'ACTIVE' AND expires_at < now() - interval '30 seconds'""")
                 .param(performanceId).query(Long.class).single();
-        boolean ok = ga.stream().allMatch(GaCheck::ok) && overdue == 0;
-        return new Report(performanceId, ok, ga, overdue);
+        List<RedisCheck> redis = new ArrayList<>();
+        redisStock.ifAvailable(stock -> ga.forEach(g -> stock.level(g.gaInventoryId()).ifPresent(l -> redis.add(
+                new RedisCheck(g.gaInventoryId(), l.available(), g.available(), l.unsettled(),
+                        l.unsettled() == 0 && l.available() == g.available())))));
+        boolean ok = ga.stream().allMatch(GaCheck::ok) && overdue == 0 && redis.stream().allMatch(RedisCheck::ok);
+        return new Report(performanceId, ok, ga, overdue, redis);
     }
 }

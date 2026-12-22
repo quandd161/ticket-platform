@@ -17,7 +17,7 @@ def prom(expr, at):
         return None
 
 
-result_file, inv_file, pgss_file, checkpoints, t0, t1 = sys.argv[1:7]
+result_file, inv_file, pgss_file, checkpoints, t0, t1, db_file, drain_s = sys.argv[1:9]
 t0, t1 = int(t0), int(t1)
 r = json.load(open(result_file))
 m = r.pop("metrics")
@@ -34,6 +34,11 @@ r["http"] = {
 }
 r["invariants"] = json.load(open(inv_file))
 r["pg_stat_statements"] = json.load(open(pgss_file))
+# Mọi câu lệnh tới DB từ lúc bắt đầu tới khi DB bắt kịp; ledger_drain_s = DB trễ bao lâu sau request cuối (v3).
+r["db"] = json.load(open(db_file))
+r["db"]["calls_per_request"] = round(r["db"]["calls"] / r["requests"], 2)
+r["db"]["exec_ms_per_request"] = round(r["db"]["exec_ms"] / r["requests"], 3)
+r["ledger_drain_s"] = float(drain_s)
 r["postgres_checkpoints_during_run"] = int(checkpoints)
 r["prometheus"] = {
     "app_cpu_avg": prom(f'avg_over_time(process_cpu_usage{{job="ticketing-app"}}[{window}])', at),
@@ -50,4 +55,4 @@ r["prometheus"] = {
 json.dump(r, open(result_file, "w"), indent=2, ensure_ascii=False)
 inv = r["invariants"]
 print(f"  run → rps={r['http']['rps']} p99={r['http']['p99_ms']}ms oversold={r['oversold']} "
-      f"invariants_ok={inv.get('ok')} checkpoints={checkpoints}")
+      f"invariants_ok={inv.get('ok')} drain={drain_s}s db_calls/req={r['db']['calls_per_request']} checkpoints={checkpoints}")

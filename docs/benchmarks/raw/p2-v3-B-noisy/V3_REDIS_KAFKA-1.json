@@ -1,0 +1,78 @@
+{
+  "strategy": "V3_REDIS_KAFKA",
+  "tickets": 10000,
+  "requests": 120000,
+  "vus": 200,
+  "performanceId": 179,
+  "holdsCreated": 10000,
+  "soldOut": 110000,
+  "overloaded": 0,
+  "errors": 0,
+  "oversold": 0,
+  "finishedAt": "2026-12-22T04:08:13.298Z",
+  "http": {
+    "rps": 2498.6,
+    "p50_ms": 73.5,
+    "p95_ms": 196.2,
+    "p99_ms": 272.7,
+    "max_ms": 4846.1,
+    "duration_s": 49
+  },
+  "invariants": {
+    "performanceId": 179,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 179,
+        "total": 10000,
+        "available": 0,
+        "held": 10000,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0,
+    "redis": [
+      {
+        "gaInventoryId": 179,
+        "redisAvailable": 0,
+        "dbAvailable": 0,
+        "unsettled": 0,
+        "ok": true
+      }
+    ]
+  },
+  "pg_stat_statements": [
+    {
+      "calls": 147,
+      "mean_ms": 9.06,
+      "max_ms": 51.3,
+      "query": "WITH e AS ( SELECT * FROM unnest($1, $2, $3, $4, $5, $6, $7, $8) AS t(id, performance_id, user_id, i"
+    },
+    {
+      "calls": 147,
+      "mean_ms": 0.12,
+      "max_ms": 0.2,
+      "query": "UPDATE ga_inventory SET available = available + $1, version = version + 1 WHERE id = $2 AND availabl"
+    }
+  ],
+  "db": {
+    "calls": 10957,
+    "exec_ms": 1683,
+    "calls_per_request": 0.09,
+    "exec_ms_per_request": 0.014
+  },
+  "ledger_drain_s": 0.1,
+  "postgres_checkpoints_during_run": 0,
+  "prometheus": {
+    "app_cpu_avg": 0.992,
+    "hikari_pending_max": 0.0,
+    "hikari_acquire_avg_s": 0.0,
+    "pg_commits_per_s": 9.6,
+    "pg_rollbacks_per_s": 0.0,
+    "retries_bucket_empty": null,
+    "retries_deadlock": null,
+    "bucket_lock_all": null
+  }
+}

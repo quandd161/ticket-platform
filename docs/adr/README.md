@@ -12,3 +12,4 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0005](0005-ga-stock-conditional-update.md) | Trừ kho vé đứng bằng conditional UPDATE (v2) | Accepted (mặc định thay bởi 0006) |
 | [0006](0006-ga-lock-late-precheck.md) | Khoá muộn + precheck khi trừ kho vé đứng | Accepted |
 | [0007](0007-ga-stock-buckets.md) | Chia kho vé đứng thành bucket (v2c) | Accepted |
+| [0008](0008-ga-redis-kafka-pipeline.md) | Đường ống v3: Redis Lua → Kafka → Postgres | Accepted |

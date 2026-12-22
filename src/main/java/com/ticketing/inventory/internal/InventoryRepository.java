@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -171,6 +172,82 @@ class InventoryRepository {
                       GROUP BY ga_inventory_id, bucket_no ORDER BY ga_inventory_id, bucket_no) s
                 WHERE b.ga_inventory_id = s.ga_inventory_id AND b.bucket_no = s.bucket_no""")
                 .param(ids).update();
+    }
+
+    // ---------- v3: sổ cái ghi theo lô ----------
+
+    record DbStock(long performanceId, int available) {
+    }
+
+    /** Dòng ga_inventory (không gồm bucket: v3 chỉ dùng dòng chính). */
+    Optional<DbStock> stockOf(long gaInventoryId) {
+        return jdbc.sql("SELECT performance_id, available FROM ga_inventory WHERE id = ?").param(gaInventoryId)
+                .query((rs, i) -> new DbStock(rs.getLong(1), rs.getInt(2))).optional();
+    }
+
+    /** @return id các hold thật sự được thêm (bỏ qua trùng id hoặc trùng Idempotency-Key). */
+    List<UUID> insertHoldsIgnoringDuplicates(List<HoldEvent> events) {
+        if (events.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                WITH e AS (
+                    SELECT * FROM unnest(?, ?, ?, ?, ?, ?, ?, ?)
+                        AS t(id, performance_id, user_id, idempotency_key, expires_ms, created_ms, ga, quantity)),
+                h AS (
+                    INSERT INTO hold (id, performance_id, user_id, status, idempotency_key, expires_at, created_at)
+                    SELECT id, performance_id, user_id, 'ACTIVE', idempotency_key,
+                           to_timestamp(expires_ms / 1000.0), to_timestamp(created_ms / 1000.0) FROM e
+                    ON CONFLICT DO NOTHING RETURNING id),
+                i AS (
+                    INSERT INTO hold_item (hold_id, ga_inventory_id, quantity)
+                    SELECT DISTINCT e.id, e.ga, e.quantity FROM e JOIN h ON h.id = e.id)
+                SELECT id FROM h""")
+                .params(array("uuid", events, HoldEvent::holdId), array("bigint", events, HoldEvent::performanceId),
+                        array("bigint", events, HoldEvent::userId), array("text", events, HoldEvent::idempotencyKey),
+                        array("bigint", events, HoldEvent::expiresAtMs), array("bigint", events, HoldEvent::createdAtMs),
+                        array("bigint", events, HoldEvent::gaInventoryId), array("int", events, HoldEvent::quantity))
+                .query(UUID.class).list();
+    }
+
+    /** CAS ACTIVE → {@code to} cho nhiều hold. @return id các hold thật sự đổi trạng thái. */
+    List<UUID> endHolds(List<UUID> ids, Hold.Status to) {
+        return ids.isEmpty() ? List.of() : jdbc.sql("""
+                UPDATE hold SET status = ?, updated_at = now() WHERE id = ANY(?) AND status = 'ACTIVE' RETURNING id""")
+                .params(to.name(), new SqlArrayValue("uuid", ids.toArray())).query(UUID.class).list();
+    }
+
+    List<UUID> existingHolds(List<UUID> ids) {
+        return ids.isEmpty() ? List.of() : jdbc.sql("SELECT id FROM hold WHERE id = ANY(?)")
+                .param(new SqlArrayValue("uuid", ids.toArray())).query(UUID.class).list();
+    }
+
+    /** @return false nếu kho sẽ âm. */
+    boolean adjustStock(long gaInventoryId, int delta) {
+        return jdbc.sql("""
+                UPDATE ga_inventory SET available = available + ?, version = version + 1
+                WHERE id = ? AND available + ? >= 0""")
+                .params(delta, gaInventoryId, delta).update() == 1;
+    }
+
+    /** Hold vé đứng quá hạn, sau con trỏ {@code after} (null = từ đầu). */
+    List<Hold> overdueGaHolds(Instant now, Hold after, int limit) {
+        return jdbc.sql("""
+                SELECT h.id, h.performance_id, h.user_id, h.idempotency_key, h.expires_at, h.created_at,
+                       hi.ga_inventory_id, hi.quantity, hi.bucket_no
+                FROM hold h JOIN hold_item hi ON hi.hold_id = h.id AND hi.ga_inventory_id IS NOT NULL
+                WHERE h.status = 'ACTIVE' AND h.expires_at < ? AND (h.expires_at, h.id) > (?, ?)
+                ORDER BY h.expires_at, h.id LIMIT ?""")
+                .params(Timestamp.from(now), Timestamp.from(after == null ? Instant.EPOCH : after.expiresAt()),
+                        after == null ? new UUID(0, 0) : after.id(), limit)
+                .query((rs, i) -> new Hold(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3), Hold.Status.ACTIVE,
+                        rs.getString(4), rs.getTimestamp(5).toInstant(), rs.getTimestamp(6).toInstant(),
+                        List.of(new Hold.Item(null, rs.getLong(7), rs.getInt(8), rs.getObject(9, Integer.class)))))
+                .list();
+    }
+
+    private static <T> SqlArrayValue array(String type, List<T> rows, Function<T, ?> column) {
+        return new SqlArrayValue(type, rows.stream().map(column).toArray());
     }
 
     private static Long[] boxed(long[] values) {
