@@ -4,12 +4,15 @@
 #   STRATEGIES="V2_CONDITIONAL_UPDATE" RUNS=5 scripts/bench-ga.sh
 #   TICKETS=60000 REQUESTS=50000 scripts/bench-ga.sh      # kịch bản A: tranh ghi thuần (luôn còn vé)
 #   TICKETS=1000 REQUESTS=5000 scripts/bench-ga.sh        # kịch bản B: bán vượt cung (80% bị từ chối)
+#   STRATEGIES="V2B_LOCK_LATE_PRECHECK V2C_BUCKETED:4 V2C_BUCKETED:16" scripts/bench-ga.sh   # v2c: <chiến lược>:<số bucket>
+#   POSTGRES_CPUS=4 scripts/bench-ga.sh                   # nới CPU của Postgres (mặc định 2; ghi vào machine.json)
 # Lần chạy nên dài >= 30s để số Prometheus (scrape 5s) có nghĩa.
 # Mỗi chiến lược: khởi động lại app (JVM sạch) → warm-up (không lưu) → RUNS lần đo.
 # Kết quả: docs/benchmarks/raw/<BATCH>/<strategy>-<run>.json, rồi in bảng tổng hợp.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-set -a; [ -f .env ] && . ./.env; set +a   # cổng, MACHINE_LABEL theo từng máy
+# cổng, MACHINE_LABEL theo từng máy. Bỏ UID/GID: là biến readonly của bash (compose tự đọc từ .env).
+set -a; [ -f .env ] && . <(grep -vE "^(UID|GID)=" .env); set +a
 APP_PORT=${APP_PORT:-8080}
 export PROMETHEUS_PORT=${PROMETHEUS_PORT:-59090}
 
@@ -39,14 +42,26 @@ k6run() { # $1=strategy, $2=file (rỗng = warm-up), rest = env
     k6 run -q -o experimental-prometheus-rw /scripts/oversell-ga.js 2>&1 | grep -E '^=== ' || true
 }
 
-for s in $STRATEGIES; do
+for spec in $STRATEGIES; do
+  strategy=${spec%%:*}                                   # "V2C_BUCKETED:16" → V2C_BUCKETED, 16 bucket
+  buckets=$([ "$spec" != "$strategy" ] && echo "${spec#*:}" || echo 1)
+  s=$([ "$buckets" -gt 1 ] && echo "$strategy-$buckets" || echo "$strategy")   # nhãn trong kết quả
   echo "##### $s"
-  GA_STRATEGY=$s docker compose --profile app up -d app >/dev/null 2>&1
+  t_sweep=$(date +%s)   # hold hết hạn trước mốc này chắc chắn được dọn ở lần sweep lúc khởi động
+  SWEEPER_INTERVAL=1h GA_STRATEGY=$strategy GA_BUCKETS=$buckets docker compose --profile app up -d --force-recreate app >/dev/null 2>&1
   for i in $(seq 1 60); do
     curl -sf localhost:$APP_PORT/actuator/health >/dev/null && \
-      docker compose exec -T app sh -c 'env | grep -q "GA_STRATEGY='"$s"'"' && break
+      docker compose exec -T app sh -c 'env | grep -q "GA_STRATEGY='"$strategy"'$" && env | grep -q "GA_BUCKETS='"$buckets"'$"' && break
     sleep 2
   done
+  # Sweeper chỉ chạy một lần lúc khởi động (SWEEPER_INTERVAL=1h). Chờ dọn xong hold quá hạn của các lần chạy trước,
+  # nếu không nó tranh I/O với lần đo (đã làm sai batch v2c đầu tiên).
+  for i in $(seq 1 120); do
+    left=$(psql -c "select count(*) from hold where status = 'ACTIVE' and expires_at < to_timestamp($t_sweep)")
+    [ "$left" = 0 ] && break
+    sleep 2
+  done
+  [ "$left" = 0 ] || { echo "sweeper chưa dọn xong: còn $left hold quá hạn" >&2; exit 1; }
   echo "warm-up..."
   k6run "$s" "" -e TICKETS="$WARMUP_REQUESTS" -e REQUESTS="$WARMUP_REQUESTS" -e VUS="$VUS" >/dev/null
 

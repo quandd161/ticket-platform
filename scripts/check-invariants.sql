@@ -2,18 +2,21 @@
 --   docker compose exec -T postgres psql -U ticketing -d ticketing -v perf=<performanceId> -f - < scripts/check-invariants.sql
 -- Mỗi truy vấn trả về 0 dòng = OK. Có dòng = vi phạm.
 
-\echo '--- #1a GA: total == available + held + sold, available >= 0'
-SELECT g.id AS ga_inventory_id, g.total, g.available,
+\echo '--- #1a GA: total == available + held + sold, available >= 0 (available = dòng chính + các bucket v2c)'
+SELECT g.id AS ga_inventory_id, g.total, g.available, bk.available AS bucket_available,
        coalesce(sum(hi.quantity) FILTER (WHERE h.status = 'ACTIVE'), 0)    AS held,
        coalesce(sum(hi.quantity) FILTER (WHERE h.status = 'CONVERTED'), 0) AS sold,
        coalesce(sum(hi.quantity) FILTER (WHERE h.status IN ('ACTIVE', 'CONVERTED')), 0) - g.total AS oversold
 FROM ga_inventory g
+CROSS JOIN LATERAL (SELECT coalesce(sum(b.available), 0) AS available, coalesce(min(b.available), 0) AS min_available
+                    FROM ga_inventory_bucket b WHERE b.ga_inventory_id = g.id) bk
 LEFT JOIN hold_item hi ON hi.ga_inventory_id = g.id
 LEFT JOIN hold h ON h.id = hi.hold_id
 WHERE g.performance_id = :perf
-GROUP BY g.id
-HAVING g.available < 0
-    OR g.total <> g.available + coalesce(sum(hi.quantity) FILTER (WHERE h.status IN ('ACTIVE', 'CONVERTED')), 0);
+GROUP BY g.id, bk.available, bk.min_available
+HAVING g.available < 0 OR bk.min_available < 0
+    OR g.total <> g.available + bk.available
+                + coalesce(sum(hi.quantity) FILTER (WHERE h.status IN ('ACTIVE', 'CONVERTED')), 0);
 
 \echo '--- #1b Ghế: HELD phải có hold ACTIVE tương ứng chứa đúng ghế đó'
 SELECT si.seat_id, si.hold_id, h.status

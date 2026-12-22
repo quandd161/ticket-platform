@@ -37,8 +37,11 @@ management:
 ticketing:
   inventory:
     # Chiến lược trừ kho vé đứng (GA): V0_NAIVE (cố ý sai), V1_SELECT_FOR_UPDATE, V2_CONDITIONAL_UPDATE,
-    # V2B_LOCK_LATE, V2B_LOCK_LATE_PRECHECK (mặc định, ADR-0006). Trong compose đặt bằng biến GA_STRATEGY.
+    # V2B_LOCK_LATE, V2B_LOCK_LATE_PRECHECK (mặc định, ADR-0006), V2C_BUCKETED. Trong compose đặt bằng biến GA_STRATEGY.
     ga-strategy: V2B_LOCK_LATE_PRECHECK
+    # Số bucket cho kho vé đứng tạo mới khi ga-strategy = V2C_BUCKETED (các chiến lược khác luôn dùng 1 dòng).
+    # Trong compose đặt bằng biến GA_BUCKETS.
+    ga-buckets: 16
     hold-ttl: 10m
     sweeper:
       interval: 5s

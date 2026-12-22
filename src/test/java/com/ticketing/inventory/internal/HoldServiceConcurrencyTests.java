@@ -44,12 +44,12 @@ class HoldServiceConcurrencyTests {
     JdbcClient jdbc;
 
     @ParameterizedTest
-    @EnumSource(value = GaStrategy.class, names = { "V2_CONDITIONAL_UPDATE", "V2B_LOCK_LATE", "V2B_LOCK_LATE_PRECHECK" })
+    @EnumSource(value = GaStrategy.class, names = { "V2_CONDITIONAL_UPDATE", "V2B_LOCK_LATE", "V2B_LOCK_LATE_PRECHECK", "V2C_BUCKETED" })
     void exactlyStockManyHoldsAndNoLeftoverRows(GaStrategy kind) throws InterruptedException {
-        var props = new InventoryProperties(kind, Duration.ofMinutes(10), new InventoryProperties.Sweeper(Duration.ofSeconds(5), 500));
+        var props = new InventoryProperties(kind, 8, Duration.ofMinutes(10), new InventoryProperties.Sweeper(Duration.ofSeconds(5), 500));
         var service = new HoldService(repo, strategies, props, tx, Clock.systemUTC(), new SimpleMeterRegistry());
         long performanceId = 8_000 + kind.ordinal();
-        long gaId = repo.insertGa(performanceId, 1, 1, TICKETS);
+        long gaId = repo.insertGa(performanceId, 1, 1, TICKETS, props.bucketsForNewGa());
 
         AtomicInteger created = new AtomicInteger();
         AtomicInteger soldOut = new AtomicInteger();
@@ -75,8 +75,7 @@ class HoldServiceConcurrencyTests {
 
         long holdRows = jdbc.sql("SELECT count(*) FROM hold WHERE performance_id = ?").param(performanceId)
                 .query(Long.class).single();
-        int available = jdbc.sql("SELECT available FROM ga_inventory WHERE id = ?").param(gaId)
-                .query(Integer.class).single();
+        int available = repo.gaAvailability(performanceId).getFirst().available();
         assertThat(created.get()).isEqualTo(TICKETS);
         assertThat(soldOut.get()).isEqualTo(USERS - TICKETS);
         assertThat(holdRows).isEqualTo(TICKETS);

@@ -12,6 +12,8 @@ session; **repo này là nguồn ngữ cảnh duy nhất** (memory/session của
 ## Giao tiếp
 
 - Trả lời user bằng **tiếng Việt**, giữ thuật ngữ kỹ thuật tiếng Anh. Tài liệu trong repo cũng viết tiếng Việt.
+- **Bám lộ trình HANDOFF §7/§10.** Kết quả của một batch đo dùng để học và ghi lại, không dùng để đổi lộ trình hay chốt
+  quyết định kiến trúc.
 - Mỗi bước tối ưu phải **đo được**: làm → đo → ghi số liệu + lý do. Báo cả kết quả xấu và điều chưa giải thích được.
 
 ## Lệnh thường dùng
@@ -31,13 +33,16 @@ TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark 
 - Truy cập DB bằng `JdbcClient` + SQL viết tay, không JPA (ADR-0004). Tham số mảng dùng `SqlArrayValue`.
 - Chuyển trạng thái bằng compare-and-set (`UPDATE ... WHERE status = :from`), mọi thao tác phải idempotent.
 - Chiến lược trừ kho vé đứng: interface `GaReservationStrategy`, chọn bằng `ticketing.inventory.ga-strategy`.
-  Mặc định `V2B_LOCK_LATE_PRECHECK` (ADR-0006): trừ kho phải là **câu cuối trước COMMIT**.
+  Mặc định `V2B_LOCK_LATE_PRECHECK` (ADR-0006): trừ kho phải là **câu cuối trước COMMIT**, và chỉ là
+  một `UPDATE` đơn giản. `V2C_BUCKETED` (ADR-0007) chỉ có lợi khi Postgres còn dư CPU.
 
 ## Bẫy đã gặp
 
 - **Benchmark chỉ so trong cùng một batch, trên cùng một máy.** Số đo dao động ±20–30% giữa các phiên; mỗi batch có
   `machine.json`. Lần chạy < 15s thì số Prometheus (scrape 5s) không tin được.
 - **Idempotency-Key phải khác nhau giữa các lần chạy / lượt test**, nếu không server trả lại hold cũ (replay) và kết quả sai.
+- Container Postgres mặc định giới hạn 2 CPU và đó là trần của benchmark GA; nới bằng `POSTGRES_CPUS=4` (ghi vào `machine.json`).
+- `SELECT ... FOR UPDATE` bỏ qua một dòng sau khi chờ (WHERE không còn đúng) nhưng **vẫn giữ lock dòng đó** → dễ deadlock.
 - Counter Micrometer tên kết thúc bằng `.created` bị Prometheus bỏ hậu tố → dùng tag `outcome` thay vì đặt tên như vậy.
 - Máy có thể khởi động lại giữa phiên: kiểm tra `docker compose ps` trước khi đo (`bench-ga.sh` tự `up -d`).
 - Kiểm tra invariant (`/api/admin/invariants/{perfId}`, `scripts/check-invariants.sql`) sau mọi load test; số hold

@@ -156,11 +156,20 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - `.env` riêng từng máy (cổng, `MACHINE_LABEL`), mẫu ở `.env.example`; app trên host, compose và bench script đều đọc.
 - Gradle tự tải JDK 25 (foojay resolver). Mỗi batch benchmark có `machine.json`.
 
+### Đã xong (phiên 2026-12-22 — P2 v2c)
+
+- `V2C_BUCKETED` (migration `V3__ga_inventory_bucket.sql`): chọn bucket trước transaction, gom vé lẻ khi cần,
+  trả kho về đúng bucket. Tổng 22 test pass.
+- Kết quả: `docs/benchmarks/2026-12-22-p2-v2c-buckets.md`, ADR-0007 (cách làm v2c; không đổi mặc định).
+  Median req/s khi còn vé: Postgres 2 CPU — v2b 1.165, 16 bucket 1.139 (trần là CPU Postgres);
+  Postgres 4 CPU — v2b 2.558, 4 bucket 4.461, 16 bucket 5.561.
+- `bench-ga.sh`: nhận `V2C_BUCKETED:<số bucket>` và `POSTGRES_CPUS`; chờ sweeper dọn xong trước khi đo;
+  sửa lỗi dừng khi `.env` có `UID`, và lỗi nhận nhầm container cũ.
+
 ### Việc tiếp theo
 
-1. P2 v2c — chia `ga_inventory` thành bucket trên nền v2b+precheck (HANDOFF §9: vé lẻ còn ở bucket khác → thử bucket khác / gom lại).
-2. P2 v3 — Redis Lua + Kafka (Redpanda) + worker ghi DB + đối soát (ADR-0002); so với v2c.
-3. Thí nghiệm tuỳ chọn: `synchronous_commit=off` để thấy sàn fsync (không làm mặc định).
-4. Hoàn thiện P1 còn thiếu: module `campaign` (sale_phase, giới hạn/user qua `user_purchase`), `order` (checkout từ hold,
+1. P2 v3 — Redis Lua + Kafka (Redpanda) + worker ghi DB + đối soát (ADR-0002); so với v2c 16 bucket, ghi rõ `POSTGRES_CPUS`.
+2. Thí nghiệm tuỳ chọn: `synchronous_commit=off` để thấy sàn fsync (không làm mặc định).
+3. Hoàn thiện P1 còn thiếu: module `campaign` (sale_phase, giới hạn/user qua `user_purchase`), `order` (checkout từ hold,
    state machine CAS), `payment` (mock gateway + webhook idempotent + reconciler), API `GET /api/events` danh sách.
-5. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.
+4. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.

@@ -97,6 +97,11 @@ ga_inventory   (id BIGSERIAL PK, performance_id BIGINT, section_id BIGINT, price
                 version INT NOT NULL DEFAULT 0,
                 UNIQUE (performance_id, section_id))
 
+ga_inventory_bucket (ga_inventory_id BIGINT FK, bucket_no SMALLINT, -- P2 v2c (V3 migration)
+                available INT CHECK (available >= 0),
+                PRIMARY KEY (ga_inventory_id, bucket_no))
+                -- vé còn = ga_inventory.available + sum(bucket.available); kho bucket thì dòng chính = 0
+
 hold           (id UUID PK, performance_id BIGINT, user_id BIGINT, sale_phase_id BIGINT,
                 status TEXT CHECK (status IN ('ACTIVE','CONVERTED','EXPIRED','RELEASED')),
                 idempotency_key TEXT, expires_at TIMESTAMPTZ, created_at TIMESTAMPTZ,
@@ -107,6 +112,7 @@ hold_item      (id BIGSERIAL PK, hold_id UUID FK,
                 seat_id BIGINT NULL,             -- vé có ghế
                 ga_inventory_id BIGINT NULL,     -- vé đứng
                 quantity INT CHECK (quantity > 0),
+                bucket_no SMALLINT NULL,         -- v2c: trừ ở bucket nào, để trả kho về đúng chỗ
                 CHECK ((seat_id IS NULL) <> (ga_inventory_id IS NULL)))
 ```
 
@@ -120,6 +126,7 @@ Lựa chọn thiết kế:
   service riêng.
 - `ga_inventory.available` là counter → điểm nóng nhất (một dòng bị hàng nghìn request
   cùng ghi). Đây là chỗ P2 trình diễn v0 → v3; ở v2+ thêm `CHECK (available >= 0)`.
+  v2c chia counter thành N dòng `ga_inventory_bucket` (ADR-0007).
 - UUID cho `hold`/`orders` vì client/worker có thể sinh trước (idempotent, P2 v3 khi ghi
   DB bất đồng bộ). Dùng UUIDv7 (có thứ tự thời gian) để tránh phân mảnh B-tree.
 

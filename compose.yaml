@@ -21,7 +21,7 @@ services:
       - ./infra/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     ports: ["127.0.0.1:${POSTGRES_PORT:-55432}:5432"]
-    cpus: 2
+    cpus: ${POSTGRES_CPUS:-2}   # trần thật của benchmark P2 v2c, xem docs/benchmarks
     mem_limit: 2g
     shm_size: 256m
     healthcheck:
@@ -90,6 +90,8 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticketing
       TICKETING_INVENTORY_GA_STRATEGY: ${GA_STRATEGY:-V2B_LOCK_LATE_PRECHECK}
+      TICKETING_INVENTORY_GA_BUCKETS: ${GA_BUCKETS:-16}
+      TICKETING_INVENTORY_SWEEPER_INTERVAL: ${SWEEPER_INTERVAL:-5s}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
     ports: ["127.0.0.1:${APP_PORT:-8080}:8080"]
     cpus: 2

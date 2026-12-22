@@ -42,6 +42,10 @@ r["prometheus"] = {
                                  f'increase(hikaricp_connections_acquire_seconds_count[{window}])', at),
     "pg_commits_per_s": prom(f'rate(pg_stat_database_xact_commit{{datname="ticketing"}}[{window}])', at),
     "pg_rollbacks_per_s": prom(f'rate(pg_stat_database_xact_rollback{{datname="ticketing"}}[{window}])', at),
+    # v2c: bucket đã chọn vừa hết → chọn lại; lần phải khoá mọi bucket; deadlock phải chạy lại
+    "retries_bucket_empty": prom(f'sum(increase(ticketing_hold_tx_retries_total{{reason="bucket-empty"}}[{window}]))', at),
+    "retries_deadlock": prom(f'sum(increase(ticketing_hold_tx_retries_total{{reason="deadlock"}}[{window}]))', at),
+    "bucket_lock_all": prom(f'sum(increase(ticketing_inventory_bucket_lock_all_total[{window}]))', at),
 }
 json.dump(r, open(result_file, "w"), indent=2, ensure_ascii=False)
 inv = r["invariants"]

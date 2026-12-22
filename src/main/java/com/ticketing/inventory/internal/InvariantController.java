@@ -29,7 +29,10 @@ class InvariantController {
     @GetMapping("/api/admin/invariants/{performanceId}")
     Report check(@PathVariable long performanceId) {
         List<GaCheck> ga = jdbc.sql("""
-                SELECT g.id, g.total, g.available,
+                SELECT g.id, g.total,
+                       -- v2c: vé còn lại nằm ở dòng chính + các bucket
+                       g.available + coalesce((SELECT sum(b.available) FROM ga_inventory_bucket b
+                                               WHERE b.ga_inventory_id = g.id), 0)::int AS available,
                        coalesce(sum(hi.quantity) FILTER (WHERE h.status = 'ACTIVE'), 0)::int    AS held,
                        coalesce(sum(hi.quantity) FILTER (WHERE h.status = 'CONVERTED'), 0)::int AS sold
                 FROM ga_inventory g

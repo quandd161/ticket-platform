@@ -1,5 +1,7 @@
 package com.ticketing.inventory.internal;
 
+import java.util.OptionalInt;
+
 /**
  * Cách trừ kho vé đứng. Mỗi phiên bản P2 (v0 → v3) là một implementation, chọn bằng
  * {@code ticketing.inventory.ga-strategy}. Được gọi bên trong transaction tạo hold.
@@ -25,5 +27,24 @@ interface GaReservationStrategy {
      */
     default boolean definitelySoldOut(long gaInventoryId, int quantity) {
         return false;
+    }
+
+    /** Chọn nơi trừ kho, trước khi mở transaction. Chỉ v2c cần ghi đè. */
+    default Placement plan(long gaInventoryId, int quantity) {
+        return definitelySoldOut(gaInventoryId, quantity) ? Placement.SOLD_OUT : Placement.SINGLE_ROW;
+    }
+
+    /** Trừ một bucket. @return false nếu bucket đó không đủ (kho có thể vẫn còn vé ở bucket khác). */
+    default boolean reserveBucket(long gaInventoryId, int bucketNo, int quantity) {
+        throw new UnsupportedOperationException(kind() + " has no buckets");
+    }
+
+    /**
+     * Khoá mọi bucket, gom vé nếu cần rồi trừ. Gọi khi transaction chưa giữ lock bucket nào.
+     *
+     * @return bucket đã trừ; rỗng nếu tổng vé thật sự không đủ.
+     */
+    default OptionalInt reserveAcrossBuckets(long gaInventoryId, int quantity) {
+        throw new UnsupportedOperationException(kind() + " has no buckets");
     }
 }

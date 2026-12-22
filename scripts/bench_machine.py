@@ -40,6 +40,7 @@ print(json.dumps({
     "docker": run("docker", "version", "--format", "{{.Server.Version}}"),
     "git_commit": run("git", "rev-parse", "--short", "HEAD"),
     "git_dirty": bool(run("git", "status", "--porcelain")),
+    "postgres_cpus": float(os.environ.get("POSTGRES_CPUS", "2")),
     "other_containers_running": len([n for n in (run("docker", "ps", "--format", "{{.Names}}") or "").splitlines()
                                      if n and not n.startswith("ticketing")]),
 }, indent=2, ensure_ascii=False))

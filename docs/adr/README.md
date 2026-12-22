@@ -11,3 +11,4 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0004](0004-stack-java25-gradle-jdbc.md) | Java 25, Gradle Kotlin DSL, JdbcClient thay vì JPA | Accepted |
 | [0005](0005-ga-stock-conditional-update.md) | Trừ kho vé đứng bằng conditional UPDATE (v2) | Accepted (mặc định thay bởi 0006) |
 | [0006](0006-ga-lock-late-precheck.md) | Khoá muộn + precheck khi trừ kho vé đứng | Accepted |
+| [0007](0007-ga-stock-buckets.md) | Chia kho vé đứng thành bucket (v2c) | Accepted |

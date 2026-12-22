@@ -5,7 +5,12 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("ticketing.inventory")
-public record InventoryProperties(GaStrategy gaStrategy, Duration holdTtl, Sweeper sweeper) {
+public record InventoryProperties(GaStrategy gaStrategy, int gaBuckets, Duration holdTtl, Sweeper sweeper) {
+
+    /** Số bucket khi khởi tạo kho vé đứng mới. Chỉ áp dụng khi chiến lược dùng bucket; ngược lại luôn 1 dòng. */
+    public int bucketsForNewGa() {
+        return gaStrategy.bucketed() ? Math.max(1, gaBuckets) : 1;
+    }
 
     public enum GaStrategy {
         /** Đọc rồi ghi giá trị tuyệt đối — lost update, cố ý tái hiện oversell. */
@@ -17,7 +22,16 @@ public record InventoryProperties(GaStrategy gaStrategy, Duration holdTtl, Sweep
         /** Như v2 nhưng trừ kho là câu cuối trước COMMIT → giữ lock dòng nóng ngắn nhất có thể. */
         V2B_LOCK_LATE,
         /** v2b + đọc available (không lock, ngoài transaction) để từ chối ngay khi chắc chắn hết vé. */
-        V2B_LOCK_LATE_PRECHECK
+        V2B_LOCK_LATE_PRECHECK,
+        /**
+         * v2b+precheck trên kho chia thành {@code ga-buckets} dòng: chọn ngẫu nhiên một bucket còn vé
+         * trước khi mở transaction, rồi chỉ UPDATE đúng dòng đó. Vé lẻ nằm rải ở nhiều bucket được gom lại khi cần.
+         */
+        V2C_BUCKETED;
+
+        public boolean bucketed() {
+            return this == V2C_BUCKETED;
+        }
     }
 
     public record Sweeper(Duration interval, int batchSize) {

@@ -11,14 +11,16 @@ import com.ticketing.inventory.InventoryApi;
 class DefaultInventoryApi implements InventoryApi {
 
     private final InventoryRepository repo;
+    private final InventoryProperties props;
 
-    DefaultInventoryApi(InventoryRepository repo) {
+    DefaultInventoryApi(InventoryRepository repo, InventoryProperties props) {
         this.repo = repo;
+        this.props = props;
     }
 
     @Override
     public long initializeGa(long performanceId, long sectionId, long priceZoneId, int total) {
-        return repo.insertGa(performanceId, sectionId, priceZoneId, total);
+        return repo.insertGa(performanceId, sectionId, priceZoneId, total, props.bucketsForNewGa());
     }
 
     @Override

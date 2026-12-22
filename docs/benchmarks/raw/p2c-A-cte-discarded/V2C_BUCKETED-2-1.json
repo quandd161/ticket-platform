@@ -1,0 +1,83 @@
+{
+  "strategy": "V2C_BUCKETED-2",
+  "tickets": 120000,
+  "requests": 100000,
+  "vus": 200,
+  "performanceId": 87,
+  "holdsCreated": 100000,
+  "soldOut": 0,
+  "overloaded": 0,
+  "errors": 0,
+  "oversold": 0,
+  "finishedAt": "2026-12-22T02:26:51.045Z",
+  "http": {
+    "rps": 691.9,
+    "p50_ms": 200.8,
+    "p95_ms": 833.1,
+    "p99_ms": 1307.8,
+    "max_ms": 4448.1,
+    "duration_s": 145
+  },
+  "invariants": {
+    "performanceId": 87,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 87,
+        "total": 120000,
+        "available": 20000,
+        "held": 100000,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0
+  },
+  "pg_stat_statements": [
+    {
+      "calls": 82908,
+      "mean_ms": 24.42,
+      "max_ms": 1006.9,
+      "query": "WITH pick AS ( SELECT bucket_no FROM ga_inventory_bucket WHERE ga_inventory_id = $1 AND available >="
+    },
+    {
+      "calls": 100000,
+      "mean_ms": 0.35,
+      "max_ms": 84.1,
+      "query": "WITH pick AS ( SELECT bucket_no FROM ga_inventory_bucket WHERE ga_inventory_id = $1 AND available >="
+    },
+    {
+      "calls": 100000,
+      "mean_ms": 0.25,
+      "max_ms": 60.5,
+      "query": "INSERT INTO hold_item (hold_id, seat_id, ga_inventory_id, quantity) VALUES ($1, $2, $3, $4)"
+    },
+    {
+      "calls": 100000,
+      "mean_ms": 0.09,
+      "max_ms": 55.4,
+      "query": "SELECT count(*)::int, coalesce(sum(available), 0)::int FROM ga_inventory_bucket WHERE ga_inventory_i"
+    },
+    {
+      "calls": 100000,
+      "mean_ms": 0.05,
+      "max_ms": 57.4,
+      "query": "SELECT performance_id FROM ga_inventory WHERE id = $1"
+    }
+  ],
+  "postgres_checkpoints_during_run": 1,
+  "prometheus": {
+    "app_cpu_avg": 0.507,
+    "hikari_pending_max": 181.0,
+    "hikari_acquire_avg_s": 0.064,
+    "pg_commits_per_s": 2785.921,
+    "pg_rollbacks_per_s": 0.0,
+    "bucket_skip_locked": 17246.714,
+    "bucket_wait": 83727.143,
+    "bucket_lock_all": 0.0,
+    "bucket_miss": null,
+    "bucket_consolidations": null,
+    "hold_tx_retries": null
+  }
+}

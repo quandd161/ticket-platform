@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.ticketing.TestcontainersConfiguration;
 import com.ticketing.inventory.internal.InventoryProperties.GaStrategy;
 
-/** Các chiến lược đúng (v1, v2) không bao giờ bán quá kho khi nhiều luồng tranh cùng một dòng. */
+/** Các chiến lược một dòng (v1–v2b; v2c xem {@link BucketedGaReservationTests}) không bao giờ bán quá kho khi nhiều luồng tranh cùng một dòng. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class GaReservationConcurrencyTests {
