@@ -69,6 +69,16 @@ ticketing:
     payment-grace: 2m
     sweeper-interval: 5s
     sweeper-batch-size: 500
+  payment:
+    # Cổng thanh toán giả lập nằm trong chính app (gateway-url trống). Chỉ cho dev/load test.
+    mock-gateway-enabled: true
+    gateway-url: ""
+    gateway-timeout: 3s
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:dev-only-webhook-key}
+    # reconcile-after + job-interval phải nhỏ hơn order.payment-grace, để webhook mất được phát hiện trước khi vé bị thu hồi
+    reconcile-after: 1m
+    job-interval: 30s
+    job-batch-size: 500
 
 logging:
   level:

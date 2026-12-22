@@ -32,6 +32,7 @@ class InvariantController {
     }
 
     record Report(long performanceId, boolean ok, List<GaCheck> ga, long overdueActiveHolds, long quotaViolations, long orderMismatches,
+            long paymentMismatches,
             List<RedisCheck> redis) {
     }
 
@@ -84,12 +85,17 @@ class InvariantController {
                         WHERE o.performance_id = :perf AND o.status IN ('PAID', 'TICKET_ISSUED')
                           AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.id = o.hold_id))""")
                 .param("perf", performanceId).query(Long.class).single();
+        // Tiền được giữ thì đơn phải là đã trả tiền. Khoản khác phải nằm ở REFUND_PENDING/REFUNDED.
+        long payments = jdbc.sql("""
+                SELECT count(*) FROM payment p JOIN orders o ON o.id = p.order_id
+                WHERE o.performance_id = ? AND p.status = 'SUCCEEDED' AND o.status NOT IN ('PAID', 'TICKET_ISSUED')""")
+                .param(performanceId).query(Long.class).single();
         List<RedisCheck> redis = new ArrayList<>();
         redisStock.ifAvailable(stock -> ga.forEach(g -> stock.level(g.gaInventoryId()).ifPresent(l -> redis.add(
                 new RedisCheck(g.gaInventoryId(), l.available(), g.available(), l.unsettled(),
                         l.unsettled() == 0 && l.available() == g.available())))));
-        boolean ok = ga.stream().allMatch(GaCheck::ok) && overdue == 0 && quota == 0 && orders == 0
+        boolean ok = ga.stream().allMatch(GaCheck::ok) && overdue == 0 && quota == 0 && orders == 0 && payments == 0
                 && redis.stream().allMatch(RedisCheck::ok);
-        return new Report(performanceId, ok, ga, overdue, quota, orders, redis);
+        return new Report(performanceId, ok, ga, overdue, quota, orders, payments, redis);
     }
 }

@@ -1,0 +1,73 @@
+{
+  "performanceId": 232,
+  "orders": 3000,
+  "vus": 100,
+  "gateway": {
+    "latencyMs": 50,
+    "failureRate": 0.05,
+    "duplicateWebhookRate": 0.5,
+    "webhookDelayMs": 30000,
+    "dropWebhookRate": 0.1
+  },
+  "gatewayPaid": 2705,
+  "gatewayDeclined": 295,
+  "gatewayRetries": 152,
+  "flowFailed": 0,
+  "durationS": 52.372684044,
+  "checkoutMs": {
+    "p(95)": 674.9623502999993,
+    "p(99)": 1228.2591431499816,
+    "max": 2493.362974,
+    "avg": 256.007815710999,
+    "med": 199.058678
+  },
+  "startPaymentMs": {
+    "p(99)": 2604.4322778899987,
+    "max": 4719.483018,
+    "avg": 930.0111498026668,
+    "med": 843.648594,
+    "p(95)": 1879.0159346499977
+  },
+  "strategy": "V2B_LOCK_LATE_PRECHECK",
+  "unfinishedPayments": 0,
+  "settleS": 114,
+  "db": {
+    "orders": {
+      "PAYMENT_FAILED": 295,
+      "PAID": 2705
+    },
+    "payments": {
+      "FAILED": 295,
+      "SUCCEEDED": 2705
+    },
+    "webhook_events": 2680
+  },
+  "sqlViolations": 0,
+  "invariants": {
+    "performanceId": 232,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 232,
+        "total": 3000,
+        "available": 0,
+        "held": 295,
+        "sold": 2705,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0,
+    "quotaViolations": 0,
+    "orderMismatches": 0,
+    "paymentMismatches": 0,
+    "redis": []
+  },
+  "paymentMetrics": {
+    "failed": 295.0,
+    "initiated": 3000.0,
+    "reconciled": 320.0,
+    "succeeded": 2705.0,
+    "webhook-duplicate": 1328.0
+  }
+}

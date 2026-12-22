@@ -1,0 +1,216 @@
+package com.ticketing.payment.mockgateway;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestClient;
+
+import com.ticketing.payment.internal.PaymentProperties;
+import com.ticketing.payment.internal.WebhookSignature;
+import com.ticketing.shared.BusinessException;
+
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Cổng thanh toán giả lập (kiểu VNPay/MoMo) cho dev và load test: chậm, lỗi, webhook trùng/trễ/mất. Đóng vai hệ thống
+ * ngoài: chỉ dùng chung khoá ký với module payment, còn lại qua HTTP. Không dùng cho môi trường thật.
+ */
+@RestController
+@ConditionalOnProperty("ticketing.payment.mock-gateway-enabled")
+class MockGateway {
+
+    private static final Logger log = LoggerFactory.getLogger(MockGateway.class);
+    private static final int WEBHOOK_ATTEMPTS = 6;
+
+    /**
+     * @param latencyMs            độ trễ mỗi lời gọi từ merchant
+     * @param failureRate          tỉ lệ trả 503. Một nửa số đó xảy ra SAU khi đã làm xong việc, như khi mất response
+     * @param duplicateWebhookRate tỉ lệ gửi webhook hai lần
+     * @param webhookDelayMs       mỗi webhook trễ ngẫu nhiên trong [0, webhookDelayMs]
+     * @param dropWebhookRate      tỉ lệ không gửi webhook
+     */
+    record Config(int latencyMs, double failureRate, double duplicateWebhookRate, int webhookDelayMs, double dropWebhookRate) {
+    }
+
+    enum Outcome {
+        SUCCESS, FAIL
+    }
+
+    record CreateTxn(UUID merchantRef, long amount, String currency, Instant expiresAt) {
+    }
+
+    record Txn(String providerTxnId, UUID merchantRef, long amount, String status, String redirectUrl) {
+    }
+
+    private final JdbcClient jdbc;
+    private final PaymentProperties props;
+    private final Environment env;
+    private final Clock clock;
+    private final JsonMapper json;
+    private final RestClient http = RestClient.create();
+    private volatile Config config = new Config(0, 0, 0, 0, 0);
+
+    MockGateway(JdbcClient jdbc, PaymentProperties props, Environment env, Clock clock, JsonMapper json) {
+        this.jdbc = jdbc;
+        this.props = props;
+        this.env = env;
+        this.clock = clock;
+        this.json = json;
+    }
+
+    @GetMapping("/mock-gateway/config")
+    Config config() {
+        return config;
+    }
+
+    @PutMapping("/mock-gateway/config")
+    Config configure(@RequestBody Config c) {
+        if (c.latencyMs() < 0 || c.webhookDelayMs() < 0 || !isRate(c.failureRate()) || !isRate(c.duplicateWebhookRate())
+                || !isRate(c.dropWebhookRate())) {
+            throw BusinessException.invalid("delays must be >= 0 and rates between 0 and 1");
+        }
+        config = c;
+        return c;
+    }
+
+    private static boolean isRate(double v) {
+        return v >= 0 && v <= 1;
+    }
+
+    // ---------- merchant gọi ----------
+
+    @PostMapping("/mock-gateway/payments")
+    Txn create(@RequestBody CreateTxn req) {
+        return unreliable(() -> {
+            jdbc.sql("""
+                    INSERT INTO mock_gateway_payment (txn_id, merchant_ref, amount, currency, status, expires_at)
+                    VALUES (?, ?, ?, ?, 'PENDING', ?) ON CONFLICT (merchant_ref) DO NOTHING""")
+                    .params("txn_" + UUID.randomUUID(), req.merchantRef(), req.amount(), req.currency(),
+                            Timestamp.from(req.expiresAt()))
+                    .update();
+            return find("merchant_ref = ?", req.merchantRef());
+        });
+    }
+
+    @GetMapping("/mock-gateway/payments")
+    Txn lookup(@RequestParam UUID merchantRef) {
+        return unreliable(() -> find("merchant_ref = ?", merchantRef));
+    }
+
+    @PostMapping("/mock-gateway/refunds")
+    Txn refund(@RequestParam UUID merchantRef) {
+        return unreliable(() -> {
+            jdbc.sql("UPDATE mock_gateway_payment SET status = 'REFUNDED' WHERE merchant_ref = ? AND status = 'SUCCEEDED'")
+                    .param(merchantRef).update();
+            Txn txn = find("merchant_ref = ?", merchantRef);
+            if (!txn.status().equals("REFUNDED")) {
+                throw new BusinessException(HttpStatus.CONFLICT, "not-refundable", "Transaction is " + txn.status());
+            }
+            return txn;
+        });
+    }
+
+    private <T> T unreliable(Supplier<T> work) {
+        Config c = config;
+        pause(c.latencyMs());
+        boolean fail = chance(c.failureRate());
+        if (fail && chance(0.5)) {
+            throw unavailable();
+        }
+        T result = work.get();
+        if (fail) {
+            throw unavailable();
+        }
+        return result;
+    }
+
+    private static BusinessException unavailable() {
+        return new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "mock-gateway-error", "Simulated gateway failure");
+    }
+
+    // ---------- user trả tiền ----------
+
+    @PostMapping("/mock-gateway/pay/{txnId}")
+    Txn pay(@PathVariable String txnId, @RequestParam Outcome outcome) {
+        int changed = jdbc.sql("""
+                UPDATE mock_gateway_payment SET status = ? WHERE txn_id = ? AND status = 'PENDING' AND expires_at > ?""")
+                .params(outcome == Outcome.SUCCESS ? "SUCCEEDED" : "FAILED", txnId, Timestamp.from(clock.instant())).update();
+        Txn txn = find("txn_id = ?", txnId);
+        if (changed == 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, "transaction-closed", "Transaction is " + txn.status());
+        }
+        Config c = config;
+        if (!chance(c.dropWebhookRate())) {
+            byte[] body = json.writeValueAsBytes(Map.of("eventId", "evt_" + UUID.randomUUID(), "providerTxnId", txnId,
+                    "merchantRef", txn.merchantRef(), "amount", txn.amount(), "status", txn.status()));
+            int copies = chance(c.duplicateWebhookRate()) ? 2 : 1;
+            for (int i = 0; i < copies; i++) {
+                Thread.ofVirtual().name("mock-webhook").start(() -> deliver(body, c.webhookDelayMs()));
+            }
+        }
+        return txn;
+    }
+
+    /** Gửi tới khi nhận 2xx, giãn dần 0,5s, 1s, 2s... Hết lượt thì thôi: merchant phải tự đối soát. */
+    private void deliver(byte[] body, int maxDelayMs) {
+        pause(maxDelayMs == 0 ? 0 : ThreadLocalRandom.current().nextInt(maxDelayMs + 1));
+        String url = "http://localhost:" + env.getProperty("local.server.port") + "/api/payments/webhooks/mock";
+        for (int attempt = 0; attempt < WEBHOOK_ATTEMPTS; attempt++) {
+            try {
+                http.post().uri(url).contentType(MediaType.APPLICATION_JSON)
+                        .header(WebhookSignature.HEADER, WebhookSignature.sign(props.webhookSecret(), body))
+                        .body(body).retrieve().toBodilessEntity();
+                return;
+            } catch (RuntimeException e) {
+                log.debug("Webhook attempt {} failed: {}", attempt + 1, e.toString());
+                pause(500L << attempt);
+            }
+        }
+        log.warn("Webhook gave up after {} attempts", WEBHOOK_ATTEMPTS);
+    }
+
+    private Txn find(String where, Object param) {
+        return jdbc.sql("""
+                SELECT txn_id, merchant_ref, amount,
+                       CASE WHEN status = 'PENDING' AND expires_at <= ? THEN 'EXPIRED' ELSE status END
+                FROM mock_gateway_payment WHERE %s""".formatted(where))
+                .params(Timestamp.from(clock.instant()), param)
+                .query((rs, i) -> new Txn(rs.getString(1), rs.getObject(2, UUID.class), rs.getLong(3), rs.getString(4),
+                        "/mock-gateway/pay/" + rs.getString(1)))
+                .optional().orElseThrow(() -> BusinessException.notFound("transaction", param));
+    }
+
+    private static boolean chance(double rate) {
+        return ThreadLocalRandom.current().nextDouble() < rate;
+    }
+
+    private static void pause(long ms) {
+        if (ms > 0) {
+            try {
+                Thread.sleep(Duration.ofMillis(ms));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+}

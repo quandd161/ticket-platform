@@ -56,5 +56,18 @@ X-User-Id: 42
 POST http://localhost:8080/api/orders/REPLACE_ME/cancel
 X-User-Id: 42
 
+### Mở thanh toán (thay orderId) → redirectUrl
+POST http://localhost:8080/api/orders/REPLACE_ME/payments
+X-User-Id: 42
+
+### "User trả tiền" ở cổng giả lập (dùng redirectUrl; outcome=SUCCESS|FAIL)
+POST http://localhost:8080/mock-gateway/pay/REPLACE_ME?outcome=SUCCESS
+
+### Làm cổng giả lập chập chờn: webhook trùng, trễ, mất
+PUT http://localhost:8080/mock-gateway/config
+Content-Type: application/json
+
+{ "latencyMs": 50, "failureRate": 0.05, "duplicateWebhookRate": 0.5, "webhookDelayMs": 30000, "dropWebhookRate": 0.1 }
+
 ### Kiểm tra invariant
 GET http://localhost:8080/api/admin/invariants/1

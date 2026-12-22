@@ -71,7 +71,7 @@ Idempotency-Key: ...
 { "voucherCode": null }
 ```
 `201` → `{ "orderId", "holdId", "status": "RESERVED", "totalAmount", "currency", "expiresAt", "serverTime", "items" }`.
-Phần `"payment": { "redirectUrl" }` thêm vào khi có module `payment`.
+Mở thanh toán là lời gọi riêng, xem §5.
 
 Checkout lại cùng hold → `200` với đơn cũ, kể cả khi Idempotency-Key khác. Key đã dùng cho hold khác →
 `409 idempotency-key-reused`. Có `voucherCode` → `501` tới P6.
@@ -86,26 +86,31 @@ bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
 
 ## 5. Payment
 
-**Mock gateway** (module `payment.mockgateway`, giả lập VNPay/MoMo, cấu hình được):
+| Method | Path | Mô tả |
+|---|---|---|
+| POST | `/api/orders/{orderId}/payments` | Mở giao dịch (hoặc lấy lại giao dịch đang mở) → `{ "paymentId", "orderId", "status", "amount", "currency", "redirectUrl" }`. Không cần `Idempotency-Key`. `410 order-expired`, `409 order-not-payable`, `503 gateway-unavailable` (gọi lại được) |
+
+**Mock gateway** (package `payment.mockgateway`, giả lập VNPay/MoMo, cấu hình được):
 
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/mock-gateway/payments` | Tạo giao dịch → `providerTxnId`, `redirectUrl` |
+| POST | `/mock-gateway/payments` | Tạo giao dịch theo `merchantRef` (idempotent) → `providerTxnId`, `redirectUrl` |
 | POST | `/mock-gateway/pay/{providerTxnId}?outcome=SUCCESS\|FAIL` | "User bấm trả tiền"; gateway gửi webhook |
-| PUT | `/mock-gateway/config` | `latencyMs`, `failureRate`, `duplicateWebhookRate`, `webhookDelayMs`, `dropWebhookRate` |
-| GET | `/mock-gateway/payments/{providerTxnId}` | Tra cứu trạng thái (dùng cho đối soát khi webhook mất) |
+| GET | `/mock-gateway/payments?merchantRef=` | Tra cứu trạng thái (đối soát) |
+| POST | `/mock-gateway/refunds?merchantRef=` | Hoàn tiền (idempotent) |
+| GET, PUT | `/mock-gateway/config` | `latencyMs`, `failureRate`, `duplicateWebhookRate`, `webhookDelayMs`, `dropWebhookRate` |
 
 **Webhook nhận kết quả:**
 
 ```http
 POST /api/payments/webhooks/mock
 X-Signature: hmac-sha256=...
-{ "eventId": "evt_123", "providerTxnId": "txn_9", "orderId": "...", "amount": 3000000, "status": "SUCCEEDED" }
+{ "eventId": "evt_123", "providerTxnId": "txn_9", "merchantRef": "<paymentId>", "amount": 3000000, "status": "SUCCEEDED" }
 ```
 
-Xử lý: verify chữ ký → `INSERT payment_webhook_event ON CONFLICT DO NOTHING` (trùng → 200 ngay)
-→ CAS trạng thái đơn → luôn trả `200` cho event hợp lệ (kể cả trùng) để gateway ngừng retry.
-Kiểm tra `amount` khớp đơn.
+Xử lý (một transaction): verify chữ ký (`401` nếu sai) → `INSERT payment_webhook_event ON CONFLICT DO NOTHING` (trùng → `200`
+ngay) → áp kết quả vào payment và đơn → `200`. Lỗi tạm thời → `503`, không lưu event, để gateway gửi lại. Sai `amount`, đơn đã
+đóng hoặc đã được trả bằng giao dịch khác → `200` và hoàn tiền (ADR-0011).
 
 ## 6. Vận hành / dev
 

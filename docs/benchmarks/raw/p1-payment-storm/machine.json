@@ -1,0 +1,12 @@
+{
+  "label": "may-chinh",
+  "cpu_model": "13th Gen Intel(R) Core(TM) i3-13100",
+  "cpus": 8,
+  "mem_gb": 23.1,
+  "os": "Linux 7.0.0-44-generic",
+  "docker": "29.3.0",
+  "git_commit": "90c520e",
+  "git_dirty": true,
+  "postgres_cpus": 2.0,
+  "other_containers_running": 17
+}

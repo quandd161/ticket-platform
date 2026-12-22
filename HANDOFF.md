@@ -192,10 +192,18 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
   đơn dừng ở `RESERVED` cho tới khi có `payment`.
 - Invariant mới `orderMismatches` (vé đã bán ↔ đơn đã trả tiền).
 
+### Đã xong (phiên 2026-12-22 — P1 `payment`)
+
+- Module `payment`: mở giao dịch, webhook có chữ ký và chống trùng, đối soát webhook mất, hoàn tiền; cổng giả lập
+  `payment.mockgateway`. Migration `V6__payment_refund_and_mock_gateway.sql`, ADR-0011. Tổng 96 test pass.
+- Luồng P1 đã thông từ đầu tới cuối: giữ vé → checkout → trả tiền → đơn `PAID`.
+- Kịch bản 3 (bão callback), 3.000 đơn, chạy với v2b và v3: tiền thu = đơn `PAID`, 0 vi phạm
+  (`docs/benchmarks/2026-12-22-p1-payment-storm.md`, `scripts/bench-payment-storm.sh`).
+
 ### Việc tiếp theo
 
-1. Hoàn thiện P1 còn thiếu: module `payment` (mock gateway + webhook idempotent + reconciler), API `GET /api/events` danh sách.
-   Lưu ý: `payment` gọi `OrderApi`, không ngược lại; thử lại khi `503`, hoàn tiền khi `TOO_LATE` (ADR-0010).
+1. Nốt P1: API `GET /api/events` danh sách; đối soát hỏi cổng song song có giới hạn (hiện tuần tự, không kịp ân hạn khi có
+   trên ~600 giao dịch chưa xong).
 2. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.
 3. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` và bỏ khoá ngoại
    `user_purchase → sale_phase` để tìm nguyên nhân −37% của `campaign` trên v2b.

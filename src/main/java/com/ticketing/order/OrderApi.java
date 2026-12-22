@@ -1,5 +1,6 @@
 package com.ticketing.order;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -15,7 +16,8 @@ public interface OrderApi {
         TOO_LATE
     }
 
-    record PayableOrder(UUID orderId, long amount, String currency) {
+    /** @param expiresAt sau mốc này không được nhận tiền mới */
+    record PayableOrder(UUID orderId, long amount, String currency, Instant expiresAt) {
     }
 
     /**

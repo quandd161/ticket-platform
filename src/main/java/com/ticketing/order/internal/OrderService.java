@@ -147,7 +147,7 @@ class OrderService implements OrderApi, HoldExpiryGuard {
                     ? new BusinessException(HttpStatus.GONE, "order-expired", "The order has expired")
                     : new BusinessException(HttpStatus.CONFLICT, "order-not-payable", "The order is " + order.status());
         }
-        return new PayableOrder(orderId, order.totalAmount(), order.currency());
+        return new PayableOrder(orderId, order.totalAmount(), order.currency(), order.expiresAt());
     }
 
     @Override

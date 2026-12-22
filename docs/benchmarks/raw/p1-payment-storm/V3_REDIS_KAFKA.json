@@ -1,0 +1,81 @@
+{
+  "performanceId": 233,
+  "orders": 3000,
+  "vus": 100,
+  "gateway": {
+    "latencyMs": 50,
+    "failureRate": 0.05,
+    "duplicateWebhookRate": 0.5,
+    "webhookDelayMs": 30000,
+    "dropWebhookRate": 0.1
+  },
+  "gatewayPaid": 2692,
+  "gatewayDeclined": 308,
+  "gatewayRetries": 173,
+  "flowFailed": 0,
+  "durationS": 58.847030278,
+  "checkoutMs": {
+    "avg": 409.52236015333347,
+    "med": 319.73051599999997,
+    "p(95)": 1007.7314368999993,
+    "p(99)": 1509.9578587699993,
+    "max": 3591.063344
+  },
+  "startPaymentMs": {
+    "p(99)": 2955.8313550499947,
+    "max": 5163.578792,
+    "avg": 1102.4132274809976,
+    "med": 993.98848,
+    "p(95)": 2194.737843449999
+  },
+  "strategy": "V3_REDIS_KAFKA",
+  "unfinishedPayments": 0,
+  "settleS": 107,
+  "db": {
+    "orders": {
+      "PAYMENT_FAILED": 308,
+      "PAID": 2692
+    },
+    "payments": {
+      "FAILED": 308,
+      "SUCCEEDED": 2692
+    },
+    "webhook_events": 2710
+  },
+  "sqlViolations": 0,
+  "invariants": {
+    "performanceId": 233,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 233,
+        "total": 3000,
+        "available": 0,
+        "held": 308,
+        "sold": 2692,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0,
+    "quotaViolations": 0,
+    "orderMismatches": 0,
+    "paymentMismatches": 0,
+    "redis": [
+      {
+        "gaInventoryId": 233,
+        "redisAvailable": 0,
+        "dbAvailable": 0,
+        "unsettled": 0,
+        "ok": true
+      }
+    ]
+  },
+  "paymentMetrics": {
+    "failed": 308.0,
+    "initiated": 3000.0,
+    "reconciled": 290.0,
+    "succeeded": 2692.0,
+    "webhook-duplicate": 1359.0
+  }
+}

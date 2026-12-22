@@ -24,6 +24,7 @@ docker compose up -d              # hạ tầng
 ./gradlew test                    # cần Docker (Testcontainers); Gradle tự tải JDK 25 nếu thiếu
 ./gradlew bootRun                 # app trên host
 TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark chiến lược trừ kho
+scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền ↔ đơn ↔ vé (~5 phút)
 ```
 
 ## Quy ước code
@@ -39,6 +40,8 @@ TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark 
   Suất diễn phải có đợt bán đang mở mới giữ được vé; test dùng `SaleFixtures.openSale`.
 - Đơn chỉ thành `PAID` khi chuyển được hold `ACTIVE → CONVERTED` (ADR-0010). Hold đã checkout chỉ trả vé qua huỷ đơn.
   `inventory` không phụ thuộc `order`; cần hỏi ngược thì khai báo interface ở `inventory` (xem `HoldExpiryGuard`).
+- Tiền đã về chỉ có hai kết cục: `SUCCEEDED` (đơn nhận) hoặc hoàn lại (ADR-0011). Gọi cổng thanh toán ngoài transaction.
+  Test đi từ hold tới thanh toán thì kế thừa `SaleFlowTest`.
 - v3 (`V3_REDIS_KAFKA`, ADR-0008): mọi thay đổi kho đi Redis trước rồi thành event; không sửa kho thẳng ở DB khi hold còn
   trong Redis. Bean chỉ của v3 gắn `@V3Only`; test v3 import `RedisKafkaContainers`.
 

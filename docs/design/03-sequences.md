@@ -96,6 +96,9 @@ sequenceDiagram
     REC->>PAY: applyResult(...) (cùng code path, cùng CAS)
 ```
 
+- Cài đặt thực tế ([ADR-0011](../adr/0011-payment-webhook-and-reconciliation.md)) khác sơ đồ: khử trùng webhook nằm trong cùng
+  transaction với việc xử lý; đối soát sau 1 phút, mỗi 30 giây; vé đã thu hồi thì luôn hoàn tiền, không thử giữ lại.
+
 ## 3. Hết hạn hold / đơn
 
 ```mermaid

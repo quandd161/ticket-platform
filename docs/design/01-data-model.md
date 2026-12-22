@@ -154,12 +154,13 @@ cập nhật = đã có người xử lý trước (idempotent, an toàn khi web
 ## 6. Payment
 
 ```sql
-payment               (id UUID PK, order_id UUID, provider TEXT, provider_txn_id TEXT,
-                       amount BIGINT, status TEXT CHECK (status IN ('INITIATED','SUCCEEDED','FAILED','REFUNDED')),
+payment               (id UUID PK, order_id UUID, provider TEXT, provider_txn_id TEXT NULL,   -- ghi trước khi gọi cổng
+                       amount BIGINT, currency CHAR(3), redirect_url TEXT NULL, refund_reason TEXT NULL,
+                       status TEXT CHECK (status IN ('INITIATED','SUCCEEDED','FAILED','REFUND_PENDING','REFUNDED')),
                        created_at, updated_at,
                        UNIQUE (provider, provider_txn_id))
                        -- partial unique: một đơn chỉ có một payment SUCCEEDED (invariant #4)
-                       -- CREATE UNIQUE INDEX ON payment(order_id) WHERE status = 'SUCCEEDED'
+                       -- và chỉ một payment INITIATED (V6). Chi tiết: ADR-0011
 payment_webhook_event (provider TEXT, provider_event_id TEXT, payload JSONB,
                        received_at TIMESTAMPTZ, processed_at TIMESTAMPTZ NULL,
                        PRIMARY KEY (provider, provider_event_id))   -- khử trùng webhook

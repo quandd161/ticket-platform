@@ -1,0 +1,17 @@
+package com.ticketing.payment.internal;
+
+import java.time.Duration;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/**
+ * @param gatewayUrl     bỏ trống = cổng giả lập trong chính app này
+ * @param gatewayTimeout thời gian chờ một lời gọi sang cổng
+ * @param webhookSecret  khoá HMAC chung với cổng
+ * @param reconcileAfter payment chưa có kết quả lâu hơn chừng này thì chủ động hỏi cổng
+ * @param jobInterval    chu kỳ của job đối soát và job hoàn tiền
+ */
+@ConfigurationProperties("ticketing.payment")
+public record PaymentProperties(String gatewayUrl, Duration gatewayTimeout, String webhookSecret, Duration reconcileAfter,
+        Duration jobInterval, int jobBatchSize) {
+}
