@@ -26,6 +26,7 @@ docker compose up -d              # hạ tầng
 TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark chiến lược trừ kho
 scripts/bench-seats.sh            # 10.000 người tranh 200 ghế, nhiều cách khoá (~10 phút)
 scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền ↔ đơn ↔ vé (~5 phút)
+scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, bốc thăm (~4 phút)
 ```
 
 ## Quy ước code
@@ -41,6 +42,10 @@ scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Quota mỗi user (`campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
   Suất diễn phải có đợt bán đang mở mới giữ được vé; test dùng `SaleFixtures.openSale`.
+- Mọi đường giữ vé hỏi `CampaignApi.openPhase(performanceId, userId, at)`: đợt bán hạn chế cần có quyền trong `sale_phase_access` (ADR-0013).
+- Controller đọc `X-User-Id`, do `IdentityFilter` gắn từ JWT; không tự đọc token. Chặn theo hàng đợi (`QueueGate`) và rate limit là interceptor,
+  không đưa vào service (ADR-0014, 0015). Rate limit tắt trong test (`src/test/resources/config`).
+- Job `@Scheduled` mỗi cái một luồng (`shared/SchedulingConfig`), nên các job chạy đồng thời với nhau.
 - Đơn chỉ thành `PAID` khi chuyển được hold `ACTIVE → CONVERTED` (ADR-0010). Hold đã checkout chỉ trả vé qua huỷ đơn.
   `inventory` không phụ thuộc `order`; cần hỏi ngược thì khai báo interface ở `inventory` (xem `HoldExpiryGuard`).
 - Tiền đã về chỉ có hai kết cục: `SUCCEEDED` (đơn nhận) hoặc hoàn lại (ADR-0011). Gọi cổng thanh toán ngoài transaction.
@@ -59,5 +64,9 @@ scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền
 - Counter Micrometer tên kết thúc bằng `.created` bị Prometheus bỏ hậu tố → dùng tag `outcome` thay vì đặt tên như vậy.
 - Test chọn sẵn id suất diễn dùng chung DB khi rơi vào cùng fork: kiểm tra dải id chưa ai dùng trước khi thêm test.
 - Máy có thể khởi động lại giữa phiên: kiểm tra `docker compose ps` trước khi đo (`bench-ga.sh` tự `up -d`).
+- Benchmark v3 để lại ~0,5–0,7 KB Redis mỗi hold tới khi key hết hạn. Chạy nhiều batch liên tiếp thì xem `redis-cli info memory` trước; đầy
+  `REDIS_MEMORY` là Redis bị giết giữa lúc đo.
+- Hold quá hạn còn tồn thì sweeper và autovacuum tranh đĩa với phép đo: script đo phải chờ dọn xong (xem `bench-ga.sh`, `bench-waiting-room.sh`).
+- `now()` trong Postgres đứng yên suốt transaction: đo thời gian một câu SQL thì dùng `pg_stat_statements`.
 - Kiểm tra invariant (`/api/admin/invariants/{perfId}`, `scripts/check-invariants.sql`) sau mọi load test; số hold
   không vượt số vé chưa chắc đã đúng (v0 làm kho "phình").

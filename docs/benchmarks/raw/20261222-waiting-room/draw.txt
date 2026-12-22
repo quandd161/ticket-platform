@@ -1,0 +1,2 @@
+trúng: 50000, câu bốc thăm mất 1309 ms
+(đọc từ pg_stat_statements; bản đầu của script ghi nhầm 0.0 s vì now() đứng yên trong transaction)

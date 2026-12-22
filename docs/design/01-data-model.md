@@ -28,7 +28,9 @@ erDiagram
 | Module (package) | Bảng sở hữu | Ghi chú |
 |---|---|---|
 | `catalog` | `venue`, `section`, `seat`, `event`, `performance`, `price_zone` | Read-heavy, gần như bất biến sau khi publish |
-| `campaign` | `sale_phase`, `user_purchase` | P1 chỉ có GENERAL; presale/verified fan ở P4 |
+| `identity` | `user_account` | Tài khoản; `user_id` ở module khác không có FK tới đây |
+| `waitingroom` | `waiting_room` | Cấu hình; hàng đợi ở Redis (`wr:*`) |
+| `campaign` | `sale_phase`, `user_purchase`, `sale_phase_access`, `sale_phase_registration` | Presale, Verified Fan (ADR-0013) |
 | `inventory` ⭐ | `seat_inventory`, `ga_inventory`, `hold`, `hold_item` | Lõi contention |
 | `order` | `orders`, `order_item` | State machine đơn |
 | `payment` | `payment`, `payment_webhook_event` | Idempotent theo `provider_event_id` |
@@ -72,7 +74,10 @@ sale_phase   (id BIGSERIAL PK, performance_id FK, kind TEXT CHECK (kind IN ('PRE
               per_user_limit INT CHECK (per_user_limit > 0),
               access_code_hash TEXT NULL,                    -- PRESALE
               CHECK (ends_at > starts_at))
-              -- V4: EXCLUDE chặn hai đợt GENERAL của cùng suất chồng thời gian
+              registration_ends_at, winner_count, lottery_seed, drawn_at   -- V8: VERIFIED_FAN
+              -- V8: EXCLUDE chặn hai đợt bất kỳ của cùng suất chồng thời gian
+sale_phase_access(sale_phase_id, user_id, granted_at, PRIMARY KEY (sale_phase_id, user_id))   -- V8: ai được mua đợt không mở rộng
+sale_phase_registration(sale_phase_id, user_id, device_id, registered_at, PRIMARY KEY (sale_phase_id, user_id))
 user_purchase(user_id BIGINT, sale_phase_id BIGINT, quantity INT CHECK (quantity >= 0),
               PRIMARY KEY (user_id, sale_phase_id))          -- bộ đếm cho invariant #2
 ```

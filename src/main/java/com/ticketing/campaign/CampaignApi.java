@@ -11,11 +11,12 @@ public interface CampaignApi {
     List<SalePhase> phases(long performanceId);
 
     /**
-     * Đợt đang bán tại {@code at} (giờ server). Đọc qua cache ngắn hạn vì nằm trên đường nóng.
+     * Đợt đang bán tại {@code at} (giờ server) mà user này được mua. Đọc qua cache ngắn hạn vì nằm trên đường nóng.
      *
-     * @throws com.ticketing.shared.BusinessException {@code 403 sale-not-open} nếu không có đợt nào đang mở
+     * @throws com.ticketing.shared.BusinessException {@code 403 sale-not-open} nếu không có đợt nào đang mở,
+     *         {@code 403 sale-access-required} nếu đợt chỉ dành cho người có mã hoặc trúng thăm
      */
-    SalePhase openPhase(long performanceId, Instant at);
+    SalePhase openPhase(long performanceId, long userId, Instant at);
 
     /**
      * Cộng vào số vé đã chiếm của từng user. Gọi trong transaction của bên gọi, <b>trước</b> khi khoá dòng kho.

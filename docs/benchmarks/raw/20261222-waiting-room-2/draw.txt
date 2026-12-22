@@ -1,0 +1,1 @@
+trúng: 50000, câu bốc thăm mất 1481 ms

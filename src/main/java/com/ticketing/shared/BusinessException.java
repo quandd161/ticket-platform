@@ -41,6 +41,10 @@ public class BusinessException extends RuntimeException {
         return new BusinessException(HttpStatus.NOT_FOUND, "not-found", what + " " + id + " not found");
     }
 
+    public static BusinessException unauthenticated(String detail) {
+        return new BusinessException(HttpStatus.UNAUTHORIZED, "unauthenticated", detail);
+    }
+
     public static BusinessException invalid(String detail) {
         return new BusinessException(HttpStatus.BAD_REQUEST, "invalid-request", detail);
     }

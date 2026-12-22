@@ -10,7 +10,11 @@ import com.ticketing.shared.BusinessException;
 public record SalePhase(long id, Kind kind, Instant startsAt, Instant endsAt, int perUserLimit) {
 
     public enum Kind {
-        PRESALE, VERIFIED_FAN, GENERAL
+        /** Ai nhập đúng mã thì được mua. */
+        PRESALE,
+        /** Đăng ký trước, bốc thăm, chỉ người trúng được mua. */
+        VERIFIED_FAN,
+        GENERAL
     }
 
     public boolean isOpenAt(Instant at) {

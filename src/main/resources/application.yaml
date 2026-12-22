@@ -73,6 +73,35 @@ ticketing:
       availability-cache: 1s
       stream-interval: 1s
       max-viewers: 5000
+  identity:
+    jwt-secret: ${JWT_SECRET:dev-only-jwt-key-dev-only-jwt-key}   # tối thiểu 32 byte
+    token-ttl: 12h
+    # true: tin header X-User-Id do client tự gửi và mở API admin cho mọi người. Chỉ cho dev/load test.
+    trust-user-header: ${TRUST_USER_HEADER:true}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}   # cần Redis; Redis chết thì cho qua
+    # Mỗi luật là một token bucket: dồn tối đa `burst` lần, hồi `per-second` lần mỗi giây. by: USER hoặc IP.
+    # Giới hạn IP để rộng vì nhiều người thật có thể chung một IP (công ty, mạng di động).
+    rules:
+      - { endpoint: "POST /api/performances/{performanceId}/holds", by: USER, burst: 10, per-second: 2 }
+      - { endpoint: "POST /api/performances/{performanceId}/holds", by: IP, burst: 200, per-second: 50 }
+      - { endpoint: "POST /api/performances/{performanceId}/queue", by: USER, burst: 5, per-second: 1 }
+      - { endpoint: "POST /api/performances/{performanceId}/queue", by: IP, burst: 200, per-second: 50 }
+      - { endpoint: "GET /api/performances/{performanceId}/queue", by: USER, burst: 5, per-second: 1 }
+      - { endpoint: "POST /api/sale-phases/{salePhaseId}/access", by: USER, burst: 5, per-second: 0.1 }
+      - { endpoint: "POST /api/sale-phases/{salePhaseId}/access", by: IP, burst: 100, per-second: 5 }
+      - { endpoint: "POST /api/sale-phases/{salePhaseId}/registration", by: IP, burst: 100, per-second: 5 }
+      - { endpoint: "POST /api/auth/register", by: IP, burst: 20, per-second: 0.2 }
+      - { endpoint: "POST /api/auth/login", by: IP, burst: 30, per-second: 1 }
+  waiting-room:
+    # Hàng đợi ở Redis; chỉ dùng tới Redis khi có suất diễn bật phòng chờ
+    tick: 500ms
+    refresh: 2s
+    pass-secret: ${QUEUE_PASS_SECRET:dev-only-queue-key}
+  campaign:
+    # Verified Fan: bốc thăm trong vòng chừng này sau khi đóng đăng ký
+    lottery-interval: 5s
+    max-accounts-per-device: 3
   order:
     # Vé của đơn đang chờ tiền về được giữ thêm chừng này sau hạn của đơn (ADR-0003)
     payment-grace: 2m

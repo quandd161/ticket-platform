@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -35,17 +36,22 @@ class CampaignService implements CampaignApi {
         }
     }
 
+    private record Grant(long phaseId, long userId) {
+    }
+
+    private static final int MAX_CACHED_GRANTS = 200_000;
+
     private final CampaignRepository repo;
+    /** Quyền mua đã cấp thì không bị thu lại, nên nhớ được lâu. */
+    private final Set<Grant> grants = ConcurrentHashMap.newKeySet();
     private final ConcurrentMap<Long, Cached> cache = new ConcurrentHashMap<>();
 
     CampaignService(CampaignRepository repo) {
         this.repo = repo;
     }
 
-    SalePhase createPhase(long performanceId, SalePhase phase) {
-        if (phase.kind() != SalePhase.Kind.GENERAL) {
-            throw new BusinessException(HttpStatus.NOT_IMPLEMENTED, "not-implemented", phase.kind() + " arrives in P4");
-        }
+    /** @param access null nếu {@code phase} là GENERAL */
+    SalePhase createPhase(long performanceId, SalePhase phase, CampaignRepository.Access access) {
         if (!phase.endsAt().isAfter(phase.startsAt())) {
             throw BusinessException.invalid("endsAt must be after startsAt");
         }
@@ -54,7 +60,7 @@ class CampaignService implements CampaignApi {
         }
         long id;
         try {
-            id = repo.insertPhase(performanceId, phase);
+            id = repo.insertPhase(performanceId, phase, access);
         } catch (DataIntegrityViolationException e) {
             String state = e.getMostSpecificCause() instanceof SQLException sql ? sql.getSQLState() : null;
             if (FOREIGN_KEY_VIOLATION.equals(state)) {
@@ -62,7 +68,7 @@ class CampaignService implements CampaignApi {
             }
             if (EXCLUSION_VIOLATION.equals(state)) {
                 throw new BusinessException(HttpStatus.CONFLICT, "sale-phase-overlap",
-                        "Another GENERAL phase of this performance overlaps this time range");
+                        "Another phase of this performance overlaps this time range");
             }
             throw e;
         }
@@ -76,15 +82,35 @@ class CampaignService implements CampaignApi {
     }
 
     @Override
-    public SalePhase openPhase(long performanceId, Instant at) {
+    public SalePhase openPhase(long performanceId, long userId, Instant at) {
         List<SalePhase> phases = cachedPhases(performanceId);
-        return phases.stream()
-                .filter(p -> p.kind() == SalePhase.Kind.GENERAL && p.isOpenAt(at))
+        SalePhase open = phases.stream()
+                .filter(p -> p.isOpenAt(at))
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(HttpStatus.FORBIDDEN, "sale-not-open", phases.stream()
                         .map(SalePhase::startsAt).filter(at::isBefore).findFirst()
                         .map(next -> "Sale opens at " + next)
                         .orElse("No sale phase is open")));
+        if (open.kind() != SalePhase.Kind.GENERAL && !hasAccess(open.id(), userId)) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "sale-access-required", open.kind() == SalePhase.Kind.PRESALE
+                    ? "This presale needs an access code" : "This sale is for selected Verified Fans");
+        }
+        return open;
+    }
+
+    private boolean hasAccess(long phaseId, long userId) {
+        Grant grant = new Grant(phaseId, userId);
+        if (grants.contains(grant)) {
+            return true;
+        }
+        if (!repo.hasAccess(phaseId, userId)) {
+            return false; // không nhớ: user có thể nhập mã ngay sau đó
+        }
+        if (grants.size() >= MAX_CACHED_GRANTS) {
+            grants.clear();
+        }
+        grants.add(grant);
+        return true;
     }
 
     private List<SalePhase> cachedPhases(long performanceId) {

@@ -1,0 +1,22 @@
+{
+  "mode": "arrive",
+  "users": 5000,
+  "admit": 500,
+  "rate": 8334,
+  "seconds": 60,
+  "performanceId": 397,
+  "joined": 493176,
+  "dropped": 6867,
+  "created": 0,
+  "refused": 0,
+  "failed": 0,
+  "progressCalls": 0,
+  "join_ms": {
+    "med": 0.6291804999999999,
+    "p(95)": 58.255818500000004,
+    "p(99)": 119.492433,
+    "max": 244.105098
+  },
+  "hold_ms": null,
+  "total_ms": null
+}

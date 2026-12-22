@@ -81,7 +81,7 @@ class HoldService implements Holds {
         }
 
         Instant now = clock.instant();
-        SalePhase phase = campaign.openPhase(performanceId, now);
+        SalePhase phase = campaign.openPhase(performanceId, userId, now);
         Quota quota = new Quota(userId, phase.id(), quantity);
         UUID holdId = Ids.uuidV7();
         Placement placement = gaStrategy.plan(gaInventoryId, quantity);

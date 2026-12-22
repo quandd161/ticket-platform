@@ -49,6 +49,8 @@ Vé có ghế, kịch bản "10.000 người tranh 200 ghế" (~10 phút):
 scripts/bench-seats.sh     # CONFIGS="CONDITIONAL_UPDATE:true:best" để chọn <chiến lược>:<precheck>:<pick|best>
 ```
 
+Phòng chờ và bốc thăm với 500.000 người (~4 phút): `scripts/bench-waiting-room.sh`.
+
 Chiến lược app dùng: `ticketing.inventory.ga-strategy` (`GA_STRATEGY=... docker compose --profile app up -d app`). Kiểm tra invariant bằng SQL:
 
 ```bash
@@ -61,6 +63,9 @@ docker compose exec -T postgres psql -U ticketing -d ticketing -v perf=<performa
 src/main/java/com/ticketing/
   shared/      ID (UUIDv7), lỗi nghiệp vụ → problem+json, Clock
   catalog/     venue, section, seat, event, performance, price zone
+  identity/    tài khoản, JWT, rate limit
+  campaign/    đợt bán, giới hạn vé, presale, bốc thăm Verified Fan
+  waitingroom/ phòng chờ trước khi mua
   inventory/   kho ghế / vé đứng, hold, sweeper, chiến lược trừ kho (v0 → v3)
 src/main/resources/db/migration/   Flyway
 k6/            kịch bản load test

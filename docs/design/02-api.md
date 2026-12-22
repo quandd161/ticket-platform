@@ -2,7 +2,7 @@
 
 > Trạng thái: **draft v1** (2026-12-21). REST/JSON, prefix `/api`. Lỗi theo RFC 9457
 > (`application/problem+json`) với `type` ổn định để k6 phân loại.
-> P1 chưa có Identity: user gửi `X-User-Id: <long>` (chỉ dev/load test). P4 thay bằng JWT.
+> User gửi `Authorization: Bearer <token>`. Dev/load test gửi thẳng `X-User-Id: <long>` được khi `trust-user-header` bật (mặc định, ADR-0015).
 
 ## Quy ước chung
 
@@ -44,7 +44,19 @@ cache được mãi; availability nhỏ và đổi liên tục.
 | POST | `/api/admin/venues` | Tạo venue + sections (+ sinh ghế theo hàng/số ghế) |
 | POST | `/api/admin/events` | Tạo event |
 | POST | `/api/admin/performances` | Tạo suất, khu giá, gán ghế/khu GA vào khu giá, **khởi tạo inventory** |
-| POST | `/api/admin/performances/{perfId}/sale-phases` | Tạo đợt bán `{startsAt, endsAt, perUserLimit}` (`kind` mặc định `GENERAL`; loại khác → `501` tới P4). `409 sale-phase-overlap` nếu chồng giờ |
+| POST | `/api/admin/performances/{perfId}/sale-phases` | Tạo đợt bán `{kind, startsAt, endsAt, perUserLimit}`. `kind`: `GENERAL` (mặc định), `PRESALE` (thêm `accessCode`), `VERIFIED_FAN` (thêm `registrationEndsAt`, `winnerCount`). `409 sale-phase-overlap` nếu chồng giờ với đợt khác |
+| PUT, DELETE | `/api/admin/performances/{perfId}/waiting-room` | Bật/sửa phòng chờ `{opensAt, admitPerSecond, maxActive, passTtlSeconds}`, hoặc bỏ nó. `opensAt` nên trùng giờ mở đợt bán |
+
+## 2b. Tài khoản, quyền mua, phòng chờ (P4)
+
+| Method | Path | Mô tả |
+|---|---|---|
+| POST | `/api/auth/register`, `/api/auth/login` | `{email, password}` → `{ "userId", "accessToken", "expiresAt" }`. `409 email-taken`, `401 unauthenticated` |
+| POST | `/api/sale-phases/{id}/access` | Presale: nhập mã `{accessCode}` một lần → `204`. `403 invalid-access-code` |
+| POST, GET | `/api/sale-phases/{id}/registration` | Verified Fan: đăng ký (cần `X-Device-Id`) / xem kết quả → `{ "status": "PENDING" \| "WON" \| "LOST" }`. `409 registration-closed` |
+| GET | `/api/sale-phases/{id}/lottery` | Công khai: `seedHash` (từ đầu), `seed` (sau khi bốc thăm), số người đăng ký |
+| POST, GET | `/api/performances/{perfId}/queue` | Vào phòng chờ / xem chỗ của mình → `{ "state": "WAITING_FOR_OPEN" \| "WAITING" \| "ADMITTED", "ticket", "ahead", "etaSeconds", "pass", "passExpiresAt", "pollAfterMs" }` |
+| GET | `/api/performances/{perfId}/queue/progress` | Công khai, cache 1 giây: `{ "admitted" }`. Tới lượt khi `admitted >= ticket`, lúc đó gọi lại `/queue` để lấy `pass` |
 
 ## 3. Hold (giữ vé)
 
@@ -65,6 +77,8 @@ X-User-Id: 42
 ```
 
 Body có đúng một trong ba dạng trên. Tối đa 20 ghế mỗi hold, và giới hạn mỗi user tính chung ghế với vé đứng.
+
+Suất có phòng chờ thì phải gửi kèm `X-Queue-Pass`, nếu không `403 queue-required`. Đợt presale/Verified Fan: `403 sale-access-required`.
 
 Lỗi: `409 seat-unavailable` (kèm `seatIds`: các ghế đã mất), `409 sold-out`, `409 no-adjacent-seats` (`bestAvailable`: còn ghế
 nhưng không đủ ghế liền nhau), `422 limit-exceeded`, `403 sale-not-open` (cả khi suất chưa có đợt bán nào).

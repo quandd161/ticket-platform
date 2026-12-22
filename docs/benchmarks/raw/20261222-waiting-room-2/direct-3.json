@@ -1,0 +1,27 @@
+{
+  "mode": "direct",
+  "users": 5000,
+  "admit": 500,
+  "rate": 8334,
+  "seconds": 60,
+  "performanceId": 395,
+  "joined": 0,
+  "dropped": 0,
+  "created": 87,
+  "refused": 4913,
+  "failed": 0,
+  "progressCalls": 0,
+  "join_ms": null,
+  "hold_ms": {
+    "p(95)": 1498.2713906,
+    "p(99)": 1615.62288964,
+    "max": 1721.776967,
+    "med": 714.023908
+  },
+  "total_ms": {
+    "p(95)": 1780,
+    "p(99)": 2014.0600000000013,
+    "max": 2312,
+    "med": 991
+  }
+}

@@ -17,3 +17,6 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0010](0010-order-state-machine.md) | Đơn hàng và quan hệ đơn ↔ hold | Accepted |
 | [0011](0011-payment-webhook-and-reconciliation.md) | Thanh toán: webhook, đối soát và hoàn tiền | Accepted |
 | [0012](0012-seated-tickets.md) | Vé có ghế: giữ ghế, chọn ghế tự động, cập nhật trực tiếp | Accepted |
+| [0013](0013-presale-and-verified-fan.md) | Presale và Verified Fan | Accepted |
+| [0014](0014-waiting-room.md) | Phòng chờ ảo | Accepted |
+| [0015](0015-identity-and-rate-limit.md) | Tài khoản, JWT và rate limit | Accepted |

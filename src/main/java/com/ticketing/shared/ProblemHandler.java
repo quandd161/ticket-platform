@@ -11,6 +11,8 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import io.lettuce.core.RedisLoadingException;
+
 @RestControllerAdvice
 class ProblemHandler {
 
@@ -27,9 +29,11 @@ class ProblemHandler {
 
     /**
      * Hết connection DB (Hikari timeout), hoặc Redis không trả lời (v3) = quá tải, không phải lỗi logic → 503 để client/k6 phân biệt
-     * và (sau này) retry có backoff.
+     * và (sau này) retry có backoff. Redis vừa khởi động lại, đang nạp dữ liệu, cũng vậy: Spring bọc nó trong RedisSystemException
+     * nhưng handler khớp theo cả cause. Các RedisSystemException khác (vd. lỗi script Lua) vẫn là 500.
      */
-    @ExceptionHandler({ DataAccessResourceFailureException.class, QueryTimeoutException.class, CannotCreateTransactionException.class })
+    @ExceptionHandler({ DataAccessResourceFailureException.class, QueryTimeoutException.class, CannotCreateTransactionException.class,
+            RedisLoadingException.class })
     ProblemDetail overloaded(RuntimeException e) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Data store unavailable or connection pool exhausted");
         pd.setType(URI.create(TYPE_PREFIX + "overloaded"));
@@ -39,6 +43,9 @@ class ProblemHandler {
 
     @ExceptionHandler(MissingRequestHeaderException.class)
     ProblemDetail missingHeader(MissingRequestHeaderException e) {
+        if ("X-User-Id".equals(e.getHeaderName())) { // do identity gắn vào từ token
+            return business(BusinessException.unauthenticated("Sign in first"));
+        }
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
         pd.setType(URI.create(TYPE_PREFIX + "missing-header"));
         pd.setTitle("missing-header");

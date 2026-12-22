@@ -214,8 +214,22 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Kịch bản 2 (`scripts/bench-seats.sh`, `docs/benchmarks/2026-12-22-p3-seats.md`): 0 ghế bán trùng. Ba cách khoá ngang nhau, ~1.000 req/s;
   có precheck thì 1.700–4.200 req/s. p99 < 200 ms chưa đạt. 2.000 người xem nhận thay đổi sau tối đa 1,5 giây.
 
+### Đã xong (phiên 2026-12-22 — P4)
+
+- `campaign`: presale và Verified Fan dùng chung một bảng quyền vào (`sale_phase_access`); bốc thăm có seed cam kết trước. Migration `V8`, ADR-0013.
+- Module `waitingroom`: hàng đợi Redis, vé vào cửa ký HMAC (`X-Queue-Pass`). Migration `V9`, ADR-0014.
+- Module `identity`: đăng ký/đăng nhập, JWT, rate limit theo user và IP. Migration `V10`, ADR-0015.
+  **Compose để `TRUST_USER_HEADER=true`, `RATE_LIMIT_ENABLED=false` cho benchmark**; app in cảnh báo DEV MODE. Tổng 154 test pass.
+- Kết quả (`docs/benchmarks/2026-12-22-p4-waiting-room.md`): ~495.000 người vào hàng trong 60 giây, 0 lỗi. Với 5.000 người tranh 200 ghế, phòng chờ
+  hạ p99 giữ ghế (1.616–3.980 → 150–607 ms) nhưng tổng thời gian dài hơn và app tốn CPU hơn. Chi phí rate limit chưa kết luận được.
+- Lỗi cũ lộ ra và đã sửa: mọi job `@Scheduled` chạy chung một luồng nên sweeper dọn lâu làm phòng chờ, bốc thăm, đối soát đứng (`SchedulingConfig`).
+- Redis chết vì đầy RAM giữa lúc đo; hai lượt đếm được không mất hold. Đã thêm volume `redisdata`, `REDIS_MEMORY` (mặc định 1536m), trả 503 khi Redis đang nạp.
+  **Máy khác: lần `docker compose up -d` đầu tiên sau khi pull sẽ tạo lại Redis và mất dữ liệu Redis cũ** (container cũ không có volume). Hold v3
+  còn hiệu lực ở máy đó sẽ lệch; tạo suất diễn mới để đo.
+
 ### Việc tiếp theo
 
-1. P4 (đợt bán & phòng chờ), theo thứ tự ở §7: presale, Verified Fan bốc thăm, virtual queue, chống bot.
+1. P5 (tách service), theo §7: tách Inventory + Queue, saga/outbox, Kafka, đối soát.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` và bỏ khoá ngoại
    `user_purchase → sale_phase` để tìm nguyên nhân −37% của `campaign` trên v2b.
+3. Còn hở, chưa làm: Redis không đặt `maxmemory` (đầy thì bị giết thay vì từ chối ghi); chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.

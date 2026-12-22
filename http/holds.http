@@ -96,3 +96,26 @@ Content-Type: application/json
 
 ### Kiểm tra invariant
 GET http://localhost:8080/api/admin/invariants/1
+
+### Tài khoản: đăng ký → accessToken (dùng thay cho X-User-Id)
+POST http://localhost:8080/api/auth/register
+Content-Type: application/json
+
+{ "email": "me@example.com", "password": "correct horse" }
+
+### Bật phòng chờ cho suất 1
+PUT http://localhost:8080/api/admin/performances/1/waiting-room
+Content-Type: application/json
+
+{ "opensAt": "2026-12-01T00:00:00Z", "admitPerSecond": 10, "maxActive": 100, "passTtlSeconds": 300 }
+
+### Vào phòng chờ, rồi GET lại để lấy pass (gửi trong header X-Queue-Pass khi giữ vé)
+POST http://localhost:8080/api/performances/1/queue
+X-User-Id: 42
+
+###
+GET http://localhost:8080/api/performances/1/queue
+X-User-Id: 42
+
+### Bỏ phòng chờ
+DELETE http://localhost:8080/api/admin/performances/1/waiting-room

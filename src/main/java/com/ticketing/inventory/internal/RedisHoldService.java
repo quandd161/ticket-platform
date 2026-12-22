@@ -64,7 +64,7 @@ class RedisHoldService implements Holds {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS); // Redis và event lưu theo ms
         SalePhase phase;
         try {
-            phase = campaign.openPhase(performanceId, now);
+            phase = campaign.openPhase(performanceId, userId, now);
         } catch (BusinessException notOpen) {
             // Gửi lại request cũ sau giờ đóng bán vẫn phải nhận lại hold cũ.
             UUID old = stock.findReplay(userId, idempotencyKey).orElseThrow(() -> notOpen);

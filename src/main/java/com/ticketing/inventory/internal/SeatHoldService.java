@@ -260,7 +260,7 @@ class SeatHoldService {
     private Request request(long userId, long performanceId, String idempotencyKey, int quantity) {
         Instant now = clock.instant();
         return new Request(Ids.uuidV7(), userId, performanceId, idempotencyKey, quantity,
-                campaign.openPhase(performanceId, now), now);
+                campaign.openPhase(performanceId, userId, now), now);
     }
 
     private static Quota quotaOf(Request r) {

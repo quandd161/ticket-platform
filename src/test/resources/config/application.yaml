@@ -1,0 +1,4 @@
+# Ghi đè application.yaml khi chạy test: phần lớn test không có Redis, và gửi dồn dập từ một IP.
+ticketing:
+  rate-limit:
+    enabled: false

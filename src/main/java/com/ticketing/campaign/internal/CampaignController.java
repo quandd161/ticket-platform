@@ -22,8 +22,14 @@ class CampaignController {
         this.campaign = campaign;
     }
 
-    /** @param kind bỏ trống = GENERAL */
-    record CreateSalePhase(SalePhase.Kind kind, Instant startsAt, Instant endsAt, int perUserLimit) {
+    /**
+     * @param kind               bỏ trống = GENERAL
+     * @param accessCode         chỉ PRESALE
+     * @param registrationEndsAt chỉ VERIFIED_FAN, trước {@code startsAt}
+     * @param winnerCount        chỉ VERIFIED_FAN
+     */
+    record CreateSalePhase(SalePhase.Kind kind, Instant startsAt, Instant endsAt, int perUserLimit, String accessCode,
+            Instant registrationEndsAt, Integer winnerCount) {
     }
 
     @PostMapping("/api/admin/performances/{performanceId}/sale-phases")
@@ -34,6 +40,10 @@ class CampaignController {
         }
         var kind = req.kind() == null ? SalePhase.Kind.GENERAL : req.kind();
         return campaign.createPhase(performanceId,
-                new SalePhase(0, kind, req.startsAt(), req.endsAt(), req.perUserLimit()));
+                new SalePhase(0, kind, req.startsAt(), req.endsAt(), req.perUserLimit()), switch (kind) {
+                    case GENERAL -> null;
+                    case PRESALE -> SaleAccessService.presale(req.accessCode());
+                    case VERIFIED_FAN -> SaleAccessService.lottery(req.registrationEndsAt(), req.startsAt(), req.winnerCount());
+                });
     }
 }
