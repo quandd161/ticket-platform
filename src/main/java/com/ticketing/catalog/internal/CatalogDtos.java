@@ -36,6 +36,19 @@ final class CatalogDtos {
             List<PerformanceSummary> performances) {
     }
 
+    /** Trạng thái được phép liệt kê công khai (không có DRAFT). */
+    enum ListedStatus {
+        PUBLISHED, CANCELLED
+    }
+
+    /** @param nextPerformanceAt suất diễn sắp tới gần nhất; null nếu không còn suất nào */
+    record EventSummary(long id, String name, String organizer, String status, Instant nextPerformanceAt) {
+    }
+
+    /** @param nextCursor truyền vào {@code after} để lấy trang sau; null = hết */
+    record EventPage(List<EventSummary> items, Long nextCursor) {
+    }
+
     record PerformanceSummary(long id, long venueId, Instant startsAt, String status) {
     }
 

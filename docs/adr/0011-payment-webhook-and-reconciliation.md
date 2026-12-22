@@ -49,7 +49,8 @@ stateDiagram-v2
 ## Hệ quả
 
 - Khi một giao dịch đang mở, user không huỷ được đơn, và user bỏ ngang phải chờ tới khi đơn hết hạn.
-- Đối soát hỏi cổng tuần tự từng payment. Nhiều giao dịch bỏ dở cùng lúc thì một vòng có thể dài hơn chu kỳ.
+- Đối soát hỏi cổng song song tối đa `job-concurrency` lời gọi (mặc định 8, thấp hơn pool DB 20). Trên khoảng 4.000 giao dịch
+  đang chờ với cổng trễ 50 ms, một vòng lại dài quá phần dư của ân hạn.
 - Đơn vừa được trả xong đúng lúc user bấm "thanh toán" lần nữa vẫn có thể sinh thêm một giao dịch. Nếu user trả tiếp thì khoản
   đó được hoàn.
 - Khoá webhook mặc định chỉ dành cho dev; đổi bằng biến `PAYMENT_WEBHOOK_SECRET`.

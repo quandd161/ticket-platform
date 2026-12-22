@@ -10,8 +10,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param webhookSecret  khoá HMAC chung với cổng
  * @param reconcileAfter payment chưa có kết quả lâu hơn chừng này thì chủ động hỏi cổng
  * @param jobInterval    chu kỳ của job đối soát và job hoàn tiền
+ * @param jobConcurrency số lời gọi sang cổng cùng lúc của mỗi job
  */
 @ConfigurationProperties("ticketing.payment")
 public record PaymentProperties(String gatewayUrl, Duration gatewayTimeout, String webhookSecret, Duration reconcileAfter,
-        Duration jobInterval, int jobBatchSize) {
+        Duration jobInterval, int jobBatchSize, int jobConcurrency) {
 }

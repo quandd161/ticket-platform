@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 import org.slf4j.Logger;
@@ -22,6 +23,7 @@ import com.ticketing.shared.BusinessException;
 import com.ticketing.shared.Ids;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 
 /**
  * Tiền chỉ được giữ (SUCCEEDED) khi đơn nhận nó; mọi khoản tiền khác đã về đều đi vào REFUND_PENDING (ADR-0011).
@@ -140,10 +142,11 @@ class PaymentService {
             var txn = gateway.find(p.id());
             // Cổng không biết giao dịch: lời gọi tạo chưa từng tới nơi, nên user chưa thể trả tiền.
             TxnStatus result = txn.map(Txn::status).orElse(TxnStatus.FAILED);
-            tx.executeWithoutResult(s -> applyResult(p.id(), result, txn.map(Txn::amount).orElse(0L)));
-            if (result != TxnStatus.PENDING) {
-                count("reconciled");
+            if (result == TxnStatus.PENDING) {
+                return; // user chưa trả tiền: không cần đụng tới DB
             }
+            tx.executeWithoutResult(s -> applyResult(p.id(), result, txn.map(Txn::amount).orElse(0L)));
+            count("reconciled");
         });
     }
 
@@ -157,23 +160,37 @@ class PaymentService {
         });
     }
 
-    /** Duyệt theo con trỏ, nên payment lỗi hoặc còn chờ ở đầu hàng không chặn các payment sau. */
+    /**
+     * Duyệt theo con trỏ, nên payment lỗi hoặc còn chờ ở đầu hàng không chặn các payment sau. Mỗi trang xử lý song song có
+     * giới hạn; xong cả trang mới sang trang sau.
+     */
     private int forEach(Status status, Instant before, Consumer<Payment> action) {
+        var timer = Timer.start(meters);
         int n = 0;
         Payment after = null;
         List<Payment> page;
         do {
             page = repo.unfinished(status, before, after, props.jobBatchSize());
-            for (Payment p : page) {
-                try {
-                    action.accept(p);
-                } catch (RuntimeException e) {
-                    log.warn("Payment {} ({}) will be retried: {}", p.id(), status, e.toString());
-                }
-                after = p;
-                n++;
+            if (page.isEmpty()) {
+                break;
             }
+            try (var workers = Executors.newFixedThreadPool(props.jobConcurrency(), Thread.ofVirtual().factory())) {
+                for (Payment p : page) {
+                    workers.execute(() -> {
+                        try {
+                            action.accept(p);
+                        } catch (RuntimeException e) {
+                            log.warn("Payment {} ({}) will be retried: {}", p.id(), status, e.toString());
+                        }
+                    });
+                }
+            }
+            after = page.getLast();
+            n += page.size();
         } while (page.size() == props.jobBatchSize());
+        if (n > 0) {
+            timer.stop(meters.timer("ticketing.payment.job", "status", status.name()));
+        }
         return n;
     }
 

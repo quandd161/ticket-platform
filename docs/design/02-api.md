@@ -17,7 +17,7 @@
 
 | Method | Path | Mô tả |
 |---|---|---|
-| GET | `/api/events?status=PUBLISHED&page=` | Danh sách sự kiện |
+| GET | `/api/events?status=PUBLISHED&after=&limit=20` | Danh sách sự kiện, mới nhất trước → `{ "items": [{ "id", "name", "organizer", "status", "nextPerformanceAt" }], "nextCursor" }`. Phân trang bằng con trỏ: truyền `nextCursor` vào `after`. `status`: `PUBLISHED` hoặc `CANCELLED`; `limit` 1–100 |
 | GET | `/api/events/{eventId}` | Chi tiết + danh sách suất diễn |
 | GET | `/api/performances/{perfId}` | Chi tiết suất: venue, khu giá, đợt bán, `serverTime` |
 | GET | `/api/performances/{perfId}/seat-map` | **Layout tĩnh**: section, ghế (id, row, number, x, y, priceZone). Cache lâu. |

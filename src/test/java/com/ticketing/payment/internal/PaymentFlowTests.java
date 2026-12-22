@@ -27,6 +27,8 @@ abstract class PaymentFlowTests extends SaleFlowTest {
 
     @Autowired
     PaymentProperties props;
+    @Autowired
+    PaymentService payments;
 
     @BeforeEach
     void perfectGateway() {
@@ -205,6 +207,28 @@ abstract class PaymentFlowTests extends SaleFlowTest {
         pay(payment, "SUCCESS");
         await("refunded", () -> paymentStatus(payment.get("paymentId")).equals("REFUNDED"));
         assertThat(orderStatus(orderId)).isEqualTo("PAYMENT_FAILED");
+    }
+
+    /** Hỏi cổng tuần tự thì webhook mất bị phát hiện sau khi vé đã bị thu hồi. */
+    @Test
+    void reconciliationAsksTheGatewayInParallel() {
+        http.put().uri("/mock-gateway/config").body(Map.of("latencyMs", 100, "failureRate", 0, "duplicateWebhookRate", 0,
+                "webhookDelayMs", 0, "dropWebhookRate", 0)).retrieve().toBodilessEntity();
+        jdbc.sql("""
+                WITH p AS (INSERT INTO payment (id, order_id, provider, amount, status, created_at)
+                           SELECT gen_random_uuid(), gen_random_uuid(), 'mock', 1, 'INITIATED', now() - interval '1 hour'
+                           FROM generate_series(1, 80) RETURNING id)
+                INSERT INTO mock_gateway_payment (txn_id, merchant_ref, amount, currency, status, expires_at)
+                SELECT 'parallel_' || id, id, 1, 'VND', 'PENDING', now() + interval '1 hour' FROM p""").update();
+        try {
+            long start = System.nanoTime();
+            assertThat(payments.reconcile()).isGreaterThanOrEqualTo(80);
+            assertThat(Duration.ofNanos(System.nanoTime() - start))
+                    .isGreaterThan(Duration.ofMillis(80 / props.jobConcurrency() * 100 - 50)) // có giới hạn
+                    .isLessThan(Duration.ofMillis(80 * 100 / 2)); // tuần tự mất 8 giây
+        } finally {
+            jdbc.sql("UPDATE payment SET status = 'FAILED' WHERE provider_txn_id IS NULL AND amount = 1").update();
+        }
     }
 
     /** Mọi thứ hỏng cùng lúc. Cuối cùng: tiền giữ lại đúng bằng tiền của các đơn PAID, phần còn lại đã hoàn. */

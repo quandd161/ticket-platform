@@ -40,7 +40,18 @@ số này để so v2b với v3** hay để ước lượng sức chứa.
 Webhook mất phải được tìm ra trong 2 phút ân hạn của đơn. Đối soát bắt đầu sau 1 phút, mỗi vòng cách nhau 30 giây và hỏi cổng
 **tuần tự**. Với cổng trễ 50 ms, 600 giao dịch chưa xong đã làm một vòng dài ít nhất 30 giây, tức là hết phần dư. Vượt mức đó,
 tiền của webhook mất có thể về sau khi vé bị thu hồi: vẫn được hoàn, nhưng user mất vé. Cách sửa: hỏi cổng song song có giới
-hạn. Chưa làm.
+hạn.
+
+**Đã sửa sau lượt đo trên**, `ticketing.payment.job-concurrency` (mặc định 8). Đo riêng một vòng đối soát, 600 giao dịch đang
+chờ, cổng trễ 50 ms, cùng một bản build:
+
+| Số lời gọi cùng lúc | Số vòng đo | Thời gian trung bình một vòng |
+|---|---|---|
+| 1 (như trước) | 2 | 33,4 s |
+| 8 | 3 | 4,3 s |
+
+Suy ra 8 luồng xử lý được khoảng 4.000 giao dịch đang chờ trong 30 giây, nếu cổng vẫn trễ 50 ms. Vượt mức đó, hoặc cổng chậm
+hơn, thì rủi ro cũ quay lại. Theo dõi bằng metric `ticketing_payment_job_seconds`. Chưa đo lại toàn bộ kịch bản 3 sau khi sửa.
 
 ## Chưa kiểm tra
 

@@ -15,7 +15,9 @@ import com.ticketing.catalog.Price;
 import com.ticketing.catalog.internal.CatalogDtos.CreateEvent;
 import com.ticketing.catalog.internal.CatalogDtos.CreatePerformance;
 import com.ticketing.catalog.internal.CatalogDtos.CreateVenue;
+import com.ticketing.catalog.internal.CatalogDtos.EventPage;
 import com.ticketing.catalog.internal.CatalogDtos.EventView;
+import com.ticketing.catalog.internal.CatalogDtos.ListedStatus;
 import com.ticketing.catalog.internal.CatalogDtos.PerformanceView;
 import com.ticketing.catalog.internal.CatalogDtos.PriceZoneSpec;
 import com.ticketing.catalog.internal.CatalogDtos.SectionKind;
@@ -66,6 +68,19 @@ class CatalogService implements CatalogApi {
 
     long createEvent(CreateEvent req) {
         return repo.insertEvent(req.name(), req.description(), req.organizer());
+    }
+
+    /** Mới nhất trước. Con trỏ thay cho số trang: trang sau không chậm dần, và không lặp khi có sự kiện mới chen vào. */
+    EventPage events(ListedStatus status, Long after, int limit) {
+        if (limit < 1 || limit > 100) {
+            throw BusinessException.invalid("limit must be between 1 and 100");
+        }
+        var found = repo.events(status, after == null ? Long.MAX_VALUE : after, clock.instant(), limit + 1);
+        if (found.size() <= limit) {
+            return new EventPage(found, null);
+        }
+        var items = found.subList(0, limit);
+        return new EventPage(items, items.getLast().id());
     }
 
     EventView event(long id) {

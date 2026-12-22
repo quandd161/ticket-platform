@@ -8,13 +8,16 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketing.catalog.internal.CatalogDtos.CreateEvent;
 import com.ticketing.catalog.internal.CatalogDtos.CreatePerformance;
 import com.ticketing.catalog.internal.CatalogDtos.CreateVenue;
+import com.ticketing.catalog.internal.CatalogDtos.EventPage;
 import com.ticketing.catalog.internal.CatalogDtos.EventView;
+import com.ticketing.catalog.internal.CatalogDtos.ListedStatus;
 import com.ticketing.catalog.internal.CatalogDtos.PerformanceView;
 import com.ticketing.catalog.internal.CatalogDtos.VenueView;
 import com.ticketing.inventory.GaAvailability;
@@ -52,6 +55,12 @@ class CatalogController {
     }
 
     // ---------- public ----------
+
+    @GetMapping("/api/events")
+    EventPage events(@RequestParam(defaultValue = "PUBLISHED") ListedStatus status,
+            @RequestParam(required = false) Long after, @RequestParam(defaultValue = "20") int limit) {
+        return catalog.events(status, after, limit);
+    }
 
     @GetMapping("/api/events/{eventId}")
     EventView event(@PathVariable long eventId) {

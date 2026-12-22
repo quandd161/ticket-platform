@@ -1,3 +1,6 @@
+### Danh sách sự kiện
+GET http://localhost:8080/api/events?limit=20
+
 ### Tạo venue có khu đứng 100 chỗ và khu ghế 10x20
 POST http://localhost:8080/api/admin/venues
 Content-Type: application/json

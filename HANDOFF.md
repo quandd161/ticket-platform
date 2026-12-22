@@ -200,10 +200,14 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Kịch bản 3 (bão callback), 3.000 đơn, chạy với v2b và v3: tiền thu = đơn `PAID`, 0 vi phạm
   (`docs/benchmarks/2026-12-22-p1-payment-storm.md`, `scripts/bench-payment-storm.sh`).
 
+### Đã xong (phiên 2026-12-22 — hết P1)
+
+- `GET /api/events`: danh sách, phân trang bằng con trỏ.
+- Đối soát thanh toán hỏi cổng song song (`job-concurrency: 8`): một vòng 600 giao dịch từ 33,4 s còn 4,3 s.
+- **P1 và P2 đã xong.** Tổng 101 test pass. UI không nằm trong P1 (§2).
+
 ### Việc tiếp theo
 
-1. Nốt P1: API `GET /api/events` danh sách; đối soát hỏi cổng song song có giới hạn (hiện tuần tự, không kịp ân hạn khi có
-   trên ~600 giao dịch chưa xong).
-2. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.
-3. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` và bỏ khoá ngoại
+1. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.
+2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` và bỏ khoá ngoại
    `user_purchase → sale_phase` để tìm nguyên nhân −37% của `campaign` trên v2b.

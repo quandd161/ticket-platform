@@ -79,6 +79,9 @@ ticketing:
     reconcile-after: 1m
     job-interval: 30s
     job-batch-size: 500
+    # Hỏi cổng tuần tự thì vài trăm giao dịch đã làm trễ quá ân hạn. Giữ thấp hơn hẳn pool DB (20) để không giành connection
+    # của request.
+    job-concurrency: 8
 
 logging:
   level:

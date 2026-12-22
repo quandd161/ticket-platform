@@ -1,6 +1,7 @@
 package com.ticketing.catalog.internal;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +13,9 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 import com.ticketing.catalog.Price;
+import com.ticketing.catalog.internal.CatalogDtos.EventSummary;
 import com.ticketing.catalog.internal.CatalogDtos.EventView;
+import com.ticketing.catalog.internal.CatalogDtos.ListedStatus;
 import com.ticketing.catalog.internal.CatalogDtos.PerformanceSummary;
 import com.ticketing.catalog.internal.CatalogDtos.PriceZoneView;
 import com.ticketing.catalog.internal.CatalogDtos.SectionKind;
@@ -70,6 +73,21 @@ class CatalogRepository {
                 .params(name, description, organizer).query(Long.class).single();
     }
 
+    List<EventSummary> events(ListedStatus status, long beforeId, Instant now, int limit) {
+        return jdbc.sql("""
+                SELECT e.id, e.name, e.organizer, e.status,
+                       (SELECT min(p.starts_at) FROM performance p
+                        WHERE p.event_id = e.id AND p.starts_at > ? AND p.status <> 'CANCELLED')
+                FROM event e WHERE e.status = ? AND e.id < ? ORDER BY e.id DESC LIMIT ?""")
+                .params(Timestamp.from(now), status.name(), beforeId, limit)
+                .query((rs, i) -> {
+                    Timestamp next = rs.getTimestamp(5);
+                    return new EventSummary(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                            next == null ? null : next.toInstant());
+                })
+                .list();
+    }
+
     Optional<EventView> event(long id) {
         return jdbc.sql("SELECT id, name, description, organizer, status FROM event WHERE id = ?")
                 .param(id)
@@ -88,7 +106,7 @@ class CatalogRepository {
                 .list();
     }
 
-    long insertPerformance(long eventId, long venueId, java.time.Instant startsAt) {
+    long insertPerformance(long eventId, long venueId, Instant startsAt) {
         return jdbc.sql("INSERT INTO performance (event_id, venue_id, starts_at, status) VALUES (?, ?, ?, 'ON_SALE') RETURNING id")
                 .params(eventId, venueId, Timestamp.from(startsAt)).query(Long.class).single();
     }
