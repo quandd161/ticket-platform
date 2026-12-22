@@ -4,7 +4,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -97,25 +99,70 @@ class RedisHoldService implements Holds {
 
     /** Redis trước: hold vừa tạo có thể chưa tới DB. */
     @Override
-    public Hold get(UUID holdId, long userId) {
-        return stock.findHold(holdId).or(() -> repo.findHold(holdId))
-                .filter(h -> h.userId() == userId)
-                .orElseThrow(() -> BusinessException.notFound("hold", holdId));
+    public Optional<Hold> find(UUID holdId) {
+        return stock.findHold(holdId).or(() -> repo.findHold(holdId));
     }
 
     @Override
     public void release(UUID holdId, long userId) {
-        Hold hold = get(holdId, userId);
-        switch (stock.end(hold, HoldEvent.Type.RELEASED)) {
+        release(get(holdId, userId), true);
+    }
+
+    @Override
+    public void releaseCheckedOut(UUID holdId) {
+        find(holdId).ifPresent(h -> release(h, false));
+    }
+
+    private void release(Hold hold, boolean byUser) {
+        UUID id = hold.id();
+        switch (stock.end(hold, HoldEvent.Type.RELEASED, byUser)) {
             case OK -> countEnded("user", 1);
-            case MISSING -> tx.executeWithoutResult(s -> { // hold tạo trước v3 hoặc Redis mất key: sửa DB, đối soát lo Redis
-                if (repo.transitionFromActive(holdId, userId, Hold.Status.RELEASED)) {
-                    returns.giveBack(List.of(holdId));
+            case MISSING -> { // hold tạo trước v3 hoặc Redis mất key: sửa DB, đối soát lo Redis
+                boolean released = Boolean.TRUE.equals(tx.execute(s -> {
+                    boolean changed = byUser ? repo.releaseByUser(id) : repo.transitionFromActive(id, Hold.Status.RELEASED);
+                    if (changed) {
+                        returns.giveBack(List.of(id));
+                    }
+                    return changed;
+                }));
+                if (released) {
                     countEnded("user", 1);
+                } else if (byUser && repo.isInCheckout(id)) {
+                    throw Holds.inCheckout();
                 }
-            });
+            }
+            case IN_CHECKOUT -> throw Holds.inCheckout();
             case NOT_ACTIVE -> { }
         }
+    }
+
+    @Override
+    public Checkout beginCheckout(UUID holdId, long userId, UUID proposedOrderId) {
+        Hold hold = get(holdId, userId);
+        Instant now = clock.instant();
+        var mark = stock.beginCheckout(holdId, proposedOrderId, now);
+        UUID orderId = switch (mark.outcome()) {
+            case OK -> mark.orderId();
+            case MISSING -> repo.beginCheckout(holdId, proposedOrderId, now).orElseThrow(Holds::expired);
+            case NOT_ACTIVE, IN_CHECKOUT -> throw Holds.expired();
+        };
+        return new Checkout(hold, orderId);
+    }
+
+    /**
+     * Chỉ bán hold đã nằm trong Postgres: trước đó {@link LedgerWriter} vẫn có thể từ chối nó, và user sẽ mất tiền mà
+     * không có vé. Bình thường hold vào DB sau vài chục ms, sớm hơn nhiều so với lúc tiền về.
+     */
+    @Override
+    public boolean convert(UUID holdId) {
+        Hold hold = find(holdId).orElseThrow(() -> BusinessException.notFound("hold", holdId));
+        return switch (stock.convert(hold)) {
+            case OK -> true;
+            case NOT_ACTIVE -> false;
+            case MISSING -> repo.convert(holdId);
+            case NOT_SETTLED -> throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "hold-not-settled",
+                    "The hold is still being written, retry shortly");
+        };
     }
 
     /**
@@ -123,21 +170,27 @@ class RedisHoldService implements Holds {
      * event tới, nên duyệt theo con trỏ thay vì đọc lại lô đầu.
      */
     @Override
-    public int expireOverdue() {
+    public int expireOverdue(Collection<UUID> keep) {
         Instant now = clock.instant();
         int limit = props.sweeper().batchSize();
         int ended = 0;
         List<Hold> page;
         Hold after = null;
         do {
-            page = repo.overdueGaHolds(now, after, limit);
+            page = repo.overdueGaHolds(now, keep, after, limit);
             for (Hold h : page) {
-                RedisStock.EndOutcome outcome = stock.end(h, HoldEvent.Type.EXPIRED);
+                RedisStock.EndOutcome outcome = stock.end(h, HoldEvent.Type.EXPIRED, false);
                 if (outcome == RedisStock.EndOutcome.OK) {
                     ended++;
-                } else if (outcome == RedisStock.EndOutcome.MISSING || h.expiresAt().isBefore(now.minus(LOST_EVENT_AFTER))) {
-                    // MISSING: hold tạo trước v3 hoặc Redis mất key → sẽ không có event nào, sửa DB ngay.
-                    ended += expireInDb(h) ? 1 : 0;
+                } else if (outcome == RedisStock.EndOutcome.MISSING) {
+                    // Hold tạo trước v3 hoặc Redis mất key → sẽ không có event nào, sửa DB ngay.
+                    ended += endInDb(h, Hold.Status.EXPIRED) ? 1 : 0;
+                } else if (h.expiresAt().isBefore(now.minus(LOST_EVENT_AFTER))) {
+                    // Theo đúng kết cục ở Redis: vé đã bán (CONVERTED) không được quay lại kho.
+                    Hold.Status end = stock.findHold(h.id()).map(Hold::status).orElse(Hold.Status.ACTIVE);
+                    if (end != Hold.Status.ACTIVE) {
+                        ended += endInDb(h, end) && end != Hold.Status.CONVERTED ? 1 : 0;
+                    }
                 }
                 after = h;
             }
@@ -148,10 +201,10 @@ class RedisHoldService implements Holds {
         return ended;
     }
 
-    private boolean expireInDb(Hold h) {
+    private boolean endInDb(Hold h, Hold.Status to) {
         return Boolean.TRUE.equals(tx.execute(s -> {
-            boolean changed = repo.transitionFromActive(h.id(), h.userId(), Hold.Status.EXPIRED);
-            if (changed) {
+            boolean changed = repo.transitionFromActive(h.id(), to);
+            if (changed && to != Hold.Status.CONVERTED) {
                 returns.giveBack(List.of(h.id()));
             }
             return changed;

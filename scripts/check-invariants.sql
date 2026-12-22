@@ -50,6 +50,16 @@ WHERE coalesce(c.quantity, 0) <> coalesce(held.quantity, 0) OR c.quantity > c.pe
 SELECT id, user_id, expires_at FROM hold
 WHERE performance_id = :perf AND status = 'ACTIVE' AND expires_at < now() - interval '30 seconds';
 
+\echo '--- Đơn ↔ vé: hold CONVERTED khi và chỉ khi có đơn đã trả tiền'
+SELECT h.id AS hold_id, h.status AS hold_status, o.id AS order_id, o.status AS order_status
+FROM hold h LEFT JOIN orders o ON o.hold_id = h.id
+WHERE h.performance_id = :perf
+  AND (h.status = 'CONVERTED') <> (coalesce(o.status, '') IN ('PAID', 'TICKET_ISSUED'))
+UNION ALL
+SELECT o.hold_id, NULL, o.id, o.status FROM orders o
+WHERE o.performance_id = :perf AND o.status IN ('PAID', 'TICKET_ISSUED')
+  AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.id = o.hold_id);
+
 \echo '--- #4 Đơn có > 1 payment SUCCEEDED (partial unique index đã chặn; kiểm tra phòng hờ)'
 SELECT p.order_id, count(*) FROM payment p JOIN orders o ON o.id = p.order_id
 WHERE o.performance_id = :perf AND p.status = 'SUCCEEDED'

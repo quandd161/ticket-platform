@@ -106,6 +106,7 @@ ga_inventory_bucket (ga_inventory_id BIGINT FK, bucket_no SMALLINT, -- P2 v2c (V
 hold           (id UUID PK, performance_id BIGINT, user_id BIGINT, sale_phase_id BIGINT,
                 status TEXT CHECK (status IN ('ACTIVE','CONVERTED','EXPIRED','RELEASED')),
                 idempotency_key TEXT, expires_at TIMESTAMPTZ, created_at TIMESTAMPTZ,
+                order_id UUID NULL,              -- V5: đơn đã checkout hold này; khác NULL → phải huỷ qua đơn
                 UNIQUE (user_id, idempotency_key))
                 -- index (status, expires_at) WHERE status = 'ACTIVE'  → sweeper
 
@@ -182,6 +183,7 @@ outbox_event (id UUID PK, aggregate_type TEXT, aggregate_id TEXT, event_type TEX
 | 1a | GA không oversell | `CHECK (available >= 0)` (từ v2) | `total = available + Σ hold_item.quantity (hold ACTIVE/CONVERTED)` và `available >= 0` |
 | 1b | Ghế không thuộc 2 đơn | PK `seat_inventory` + partial unique `ticket` | Ghế SOLD có đúng 1 `order_item` trong đơn PAID |
 | 2 | Giới hạn/user, không trùng đơn | `user_purchase` + `UNIQUE(user_id, idempotency_key)` | `user_purchase.quantity = Σ hold_item.quantity (hold ACTIVE/CONVERTED)` và `<= per_user_limit` |
+| 2b | Vé đã bán ↔ đơn đã trả tiền | CAS hold `ACTIVE → CONVERTED` cùng lúc đơn → `PAID` (ADR-0010) | hold `CONVERTED` khi và chỉ khi có đơn `PAID`/`TICKET_ISSUED` |
 | 3 | Hết hạn trả kho | sweeper + Redis TTL | Không còn hold ACTIVE có `expires_at < now() - grace` |
 | 4 | Không thanh toán 2 lần | partial unique `payment(order_id) WHERE SUCCEEDED` | Đếm payment SUCCEEDED theo order > 1 |
 | 5 | Redis = DB | — | Job đối soát (P2 v3) |

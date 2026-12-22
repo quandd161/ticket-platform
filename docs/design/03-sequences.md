@@ -126,4 +126,6 @@ sequenceDiagram
 - Tất cả bước cho một hold trong một transaction; CAS hold ở đầu đảm bảo chạy lặp không trả
   kho hai lần (hold không còn ACTIVE → không làm gì). User huỷ hold (`DELETE /holds/{id}`) đi
   cùng code path, chỉ khác trạng thái đích `RELEASED`.
+- Đơn: `order` có sweeper riêng thay vì nằm chung transaction như sơ đồ, vì `inventory` không được phụ thuộc `order`. Ân hạn
+  đi qua interface `HoldExpiryGuard` (ADR-0010).
 - P2 v3 thêm Redis TTL làm cơ chế thứ hai; sweeper DB vẫn là lưới an toàn (HANDOFF §9).

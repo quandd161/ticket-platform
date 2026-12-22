@@ -37,6 +37,8 @@ TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark 
   một `UPDATE` đơn giản. `V2C_BUCKETED` (ADR-0007) chỉ có lợi khi Postgres còn dư CPU.
 - Quota mỗi user (`campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
   Suất diễn phải có đợt bán đang mở mới giữ được vé; test dùng `SaleFixtures.openSale`.
+- Đơn chỉ thành `PAID` khi chuyển được hold `ACTIVE → CONVERTED` (ADR-0010). Hold đã checkout chỉ trả vé qua huỷ đơn.
+  `inventory` không phụ thuộc `order`; cần hỏi ngược thì khai báo interface ở `inventory` (xem `HoldExpiryGuard`).
 - v3 (`V3_REDIS_KAFKA`, ADR-0008): mọi thay đổi kho đi Redis trước rồi thành event; không sửa kho thẳng ở DB khi hold còn
   trong Redis. Bean chỉ của v3 gắn `@V3Only`; test v3 import `RedisKafkaContainers`.
 

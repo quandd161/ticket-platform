@@ -7,7 +7,7 @@ record HoldEvent(Type type, UUID holdId, long gaInventoryId, long performanceId,
         int quantity, long expiresAtMs, long createdAtMs, Long salePhaseId) {
 
     enum Type {
-        RESERVED, RELEASED, EXPIRED
+        RESERVED, RELEASED, EXPIRED, CONVERTED
     }
 
     static HoldEvent of(Type type, Hold h) {

@@ -61,7 +61,7 @@ Hold ghế là **all-or-nothing**: giữ được tất cả ghế yêu cầu ho
 | Method | Path | Mô tả |
 |---|---|---|
 | GET | `/api/holds/{holdId}` | Trạng thái hold, thời gian còn lại |
-| DELETE | `/api/holds/{holdId}` | Huỷ hold, trả vé về kho. Idempotent (huỷ lần 2 → 204). |
+| DELETE | `/api/holds/{holdId}` | Huỷ hold, trả vé về kho. Idempotent (huỷ lần 2 → 204). Đã checkout → `409 hold-in-checkout`. |
 
 ## 4. Checkout & Order
 
@@ -70,7 +70,11 @@ POST /api/holds/{holdId}/checkout
 Idempotency-Key: ...
 { "voucherCode": null }
 ```
-`201` → `{ "orderId", "status": "RESERVED", "totalAmount", "expiresAt", "payment": { "redirectUrl": "/mock-gateway/pay/..." } }`
+`201` → `{ "orderId", "holdId", "status": "RESERVED", "totalAmount", "currency", "expiresAt", "serverTime", "items" }`.
+Phần `"payment": { "redirectUrl" }` thêm vào khi có module `payment`.
+
+Checkout lại cùng hold → `200` với đơn cũ, kể cả khi Idempotency-Key khác. Key đã dùng cho hold khác →
+`409 idempotency-key-reused`. Có `voucherCode` → `501` tới P6.
 
 `expiresAt` của đơn **không vượt** `expiresAt` của hold (không kéo dài thời gian giữ vé
 bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
@@ -78,7 +82,7 @@ bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
 | Method | Path | Mô tả |
 |---|---|---|
 | GET | `/api/orders/{orderId}` | Trạng thái đơn (client poll sau khi thanh toán) |
-| POST | `/api/orders/{orderId}/cancel` | Huỷ đơn chưa thanh toán |
+| POST | `/api/orders/{orderId}/cancel` | Huỷ đơn chưa thanh toán, trả vé. Idempotent. `409 payment-in-progress` khi đang trả tiền |
 
 ## 5. Payment
 

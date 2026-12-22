@@ -120,8 +120,8 @@ class RedisHoldServiceTests {
         Hold h = holds.holdGa(1, perf, "exp", ga, 3).hold();
         awaitSettled(ga);
         jdbc.sql("UPDATE hold SET expires_at = now() - interval '1 second' WHERE id = ?").param(h.id()).update();
-        holds.expireOverdue();
-        holds.expireOverdue();
+        holds.expireOverdue(List.of());
+        holds.expireOverdue(List.of());
         awaitSettled(ga);
         assertThat(repo.findHold(h.id()).orElseThrow().status()).isEqualTo(Hold.Status.EXPIRED);
         assertConsistent(perf, ga, 5);
@@ -138,7 +138,7 @@ class RedisHoldServiceTests {
                 List.of(new Hold.Item(null, ga, 2, null)));
         repo.insertHold(old);
         repo.adjustStock(ga, -2);
-        holds.expireOverdue();
+        holds.expireOverdue(List.of());
         assertThat(repo.findHold(old.id()).orElseThrow().status()).isEqualTo(Hold.Status.EXPIRED);
         assertThat(repo.stockOf(ga).orElseThrow().available()).isEqualTo(5);
     }

@@ -14,3 +14,4 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0007](0007-ga-stock-buckets.md) | Chia kho vé đứng thành bucket (v2c) | Accepted |
 | [0008](0008-ga-redis-kafka-pipeline.md) | Đường ống v3: Redis Lua → Kafka → Postgres | Accepted |
 | [0009](0009-sale-phase-and-user-quota.md) | Đợt bán và giới hạn vé mỗi user | Accepted |
+| [0010](0010-order-state-machine.md) | Đơn hàng và quan hệ đơn ↔ hold | Accepted |

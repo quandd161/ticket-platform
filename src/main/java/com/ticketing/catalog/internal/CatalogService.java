@@ -1,6 +1,7 @@
 package com.ticketing.catalog.internal;
 
 import java.time.Clock;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -9,6 +10,8 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ticketing.catalog.CatalogApi;
+import com.ticketing.catalog.Price;
 import com.ticketing.catalog.internal.CatalogDtos.CreateEvent;
 import com.ticketing.catalog.internal.CatalogDtos.CreatePerformance;
 import com.ticketing.catalog.internal.CatalogDtos.CreateVenue;
@@ -24,7 +27,7 @@ import com.ticketing.inventory.InventoryApi;
 import com.ticketing.shared.BusinessException;
 
 @Service
-class CatalogService {
+class CatalogService implements CatalogApi {
 
     private final CatalogRepository repo;
     private final InventoryApi inventory;
@@ -99,6 +102,11 @@ class CatalogService {
             }
         }
         return performance(performanceId);
+    }
+
+    @Override
+    public Map<Long, Price> prices(Collection<Long> priceZoneIds) {
+        return repo.prices(priceZoneIds);
     }
 
     PerformanceView performance(long id) {

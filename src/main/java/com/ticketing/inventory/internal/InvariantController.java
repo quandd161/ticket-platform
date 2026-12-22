@@ -31,7 +31,7 @@ class InvariantController {
     record GaCheck(long gaInventoryId, int total, int available, int held, int sold, int oversold, boolean ok) {
     }
 
-    record Report(long performanceId, boolean ok, List<GaCheck> ga, long overdueActiveHolds, long quotaViolations,
+    record Report(long performanceId, boolean ok, List<GaCheck> ga, long overdueActiveHolds, long quotaViolations, long orderMismatches,
             List<RedisCheck> redis) {
     }
 
@@ -75,11 +75,21 @@ class InvariantController {
                 SELECT count(*) FROM counted c FULL JOIN held USING (user_id, sale_phase_id)
                 WHERE coalesce(c.quantity, 0) <> coalesce(held.quantity, 0) OR c.quantity > c.per_user_limit""")
                 .param("perf", performanceId).query(Long.class).single();
+        // Vé đã bán (hold CONVERTED) khi và chỉ khi có đơn đã trả tiền.
+        long orders = jdbc.sql("""
+                SELECT (SELECT count(*) FROM hold h LEFT JOIN orders o ON o.hold_id = h.id
+                        WHERE h.performance_id = :perf
+                          AND (h.status = 'CONVERTED') <> (coalesce(o.status, '') IN ('PAID', 'TICKET_ISSUED')))
+                     + (SELECT count(*) FROM orders o
+                        WHERE o.performance_id = :perf AND o.status IN ('PAID', 'TICKET_ISSUED')
+                          AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.id = o.hold_id))""")
+                .param("perf", performanceId).query(Long.class).single();
         List<RedisCheck> redis = new ArrayList<>();
         redisStock.ifAvailable(stock -> ga.forEach(g -> stock.level(g.gaInventoryId()).ifPresent(l -> redis.add(
                 new RedisCheck(g.gaInventoryId(), l.available(), g.available(), l.unsettled(),
                         l.unsettled() == 0 && l.available() == g.available())))));
-        boolean ok = ga.stream().allMatch(GaCheck::ok) && overdue == 0 && quota == 0 && redis.stream().allMatch(RedisCheck::ok);
-        return new Report(performanceId, ok, ga, overdue, quota, redis);
+        boolean ok = ga.stream().allMatch(GaCheck::ok) && overdue == 0 && quota == 0 && orders == 0
+                && redis.stream().allMatch(RedisCheck::ok);
+        return new Report(performanceId, ok, ga, overdue, quota, orders, redis);
     }
 }

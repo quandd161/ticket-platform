@@ -91,7 +91,7 @@ class BucketedGaReservationTests {
         var expiring = service(4, Duration.ofSeconds(-1)).holdGa(2, perf, "exp-1", gaId, 2).hold(); // quá hạn ngay
         int expBucket = bucketOf(expiring);
         assertThat(bucketAvailable(gaId).get(expBucket)).isZero();
-        service(4, Duration.ofMinutes(10)).expireOverdue();
+        service(4, Duration.ofMinutes(10)).expireOverdue(List.of());
         assertThat(bucketAvailable(gaId)).containsExactly(2, 2, 2, 2);
     }
 

@@ -51,7 +51,7 @@ sequenceDiagram
   cách báo cho user.
 - API đọc số vé còn từ DB nên có thể trễ hơn Redis một chút.
 - Module `order` khi chuyển hold sang `CONVERTED` cũng phải đổi trạng thái ở Redis, nếu không sweeper hoặc user vẫn có
-  thể trả lại vé đã bán.
+  thể trả lại vé đã bán. Đã làm ở [ADR-0010](0010-order-state-machine.md).
 - Đổi chiến lược khi đang chạy: phải chờ `unsettled = 0` rồi mới tắt v3, vì worker chỉ chạy ở v3. Kho có bucket (v2c)
   không dùng được với v3.
 - Lua script đụng key ở nhiều hash slot nên chưa chạy được trên Redis Cluster.

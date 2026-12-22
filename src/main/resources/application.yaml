@@ -64,6 +64,11 @@ ticketing:
     sweeper:
       interval: 5s
       batch-size: 500
+  order:
+    # Vé của đơn đang chờ tiền về được giữ thêm chừng này sau hạn của đơn (ADR-0003)
+    payment-grace: 2m
+    sweeper-interval: 5s
+    sweeper-batch-size: 500
 
 logging:
   level:

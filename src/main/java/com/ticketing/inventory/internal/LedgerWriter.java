@@ -96,6 +96,7 @@ class LedgerWriter {
             for (var type : List.of(HoldEvent.Type.RELEASED, HoldEvent.Type.EXPIRED)) {
                 ended.addAll(repo.endHolds(ids(ofType(events, type)), Hold.Status.valueOf(type.name())));
             }
+            repo.endHolds(ids(ofType(events, HoldEvent.Type.CONVERTED)), Hold.Status.CONVERTED); // bán vé: kho và quota không đổi
             // Gộp mọi thay đổi kho của lô; TreeMap → khoá các dòng kho theo thứ tự id.
             Map<Long, Integer> delta = new TreeMap<>();
             Map<QuotaKey, Integer> quota = new HashMap<>();

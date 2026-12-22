@@ -47,7 +47,13 @@ class RedisStock {
     }
 
     enum EndOutcome {
-        OK, MISSING, NOT_ACTIVE
+        OK, MISSING, NOT_ACTIVE, IN_CHECKOUT
+    }
+
+    enum ConvertOutcome {
+        OK, MISSING, NOT_ACTIVE,
+        /** Hold chưa ghi xong vào Postgres, nên vẫn có thể bị {@link LedgerWriter} từ chối. */
+        NOT_SETTLED
     }
 
     record Level(long performanceId, int available, int unsettled, long version) {
@@ -85,11 +91,34 @@ class RedisStock {
             end
             """;
 
-    /** ACTIVE → trạng thái cuối, trả kho + quota và ghi event. Chạy lặp không trả kho hai lần. */
+    /** Gắn hold với một đơn; lần gọi sau trả về đơn của lần đầu. '' = không có hold, '-' = hold hết hiệu lực. */
+    private static final RedisScript<String> CHECKOUT = new DefaultRedisScript<>("""
+            local h = redis.call('HMGET', KEYS[1], 'status', 'expires')
+            if not h[1] then return '' end
+            if h[1] ~= 'ACTIVE' or tonumber(h[2]) <= tonumber(ARGV[2]) then return '-' end
+            redis.call('HSETNX', KEYS[1], 'order', ARGV[1])
+            return redis.call('HGET', KEYS[1], 'order')
+            """, String.class);
+
+    /** ACTIVE → CONVERTED và ghi event. Kho không đổi, nhưng tính là event chưa ghi để đối soát chờ nó. */
+    private static final RedisScript<String> CONVERT = new DefaultRedisScript<>("""
+            local h = redis.call('HMGET', KEYS[2], 'status', 'settled:RESERVED')
+            if not h[1] then return 'MISSING' end
+            if h[1] == 'CONVERTED' then return 'OK' end
+            if h[1] ~= 'ACTIVE' then return 'NOT_ACTIVE' end
+            if not h[2] then return 'NOT_SETTLED' end
+            redis.call('HSET', KEYS[2], 'status', 'CONVERTED')
+            if redis.call('EXISTS', KEYS[1]) == 1 then redis.call('HINCRBY', KEYS[1], 'unsettled', 1) end
+            redis.call('XADD', KEYS[3], '*', 'key', ARGV[1], 'event', ARGV[2])
+            return 'OK'
+            """, String.class);
+
+    /** ACTIVE → trạng thái cuối, trả kho + quota và ghi event. Chạy lặp không trả kho hai lần. ARGV[4] = '1': do user huỷ, hold đã checkout thì từ chối. */
     private static final RedisScript<String> END = new DefaultRedisScript<>(GIVE_BACK_QUOTA + """
-            local h = redis.call('HMGET', KEYS[2], 'status', 'qty')
+            local h = redis.call('HMGET', KEYS[2], 'status', 'qty', 'order')
             if not h[1] then return 'MISSING' end
             if h[1] ~= 'ACTIVE' then return 'NOT_ACTIVE' end
+            if h[3] and ARGV[4] == '1' then return 'IN_CHECKOUT' end
             redis.call('HSET', KEYS[2], 'status', ARGV[1])
             if redis.call('EXISTS', KEYS[1]) == 1 then
                 redis.call('HINCRBY', KEYS[1], 'available', h[2])
@@ -168,10 +197,31 @@ class RedisStock {
     }
 
     /** @param type RELEASED hoặc EXPIRED */
-    EndOutcome end(Hold h, HoldEvent.Type type) {
+    EndOutcome end(Hold h, HoldEvent.Type type, boolean byUser) {
         long ga = h.items().getFirst().gaInventoryId();
         return EndOutcome.valueOf(redis.execute(END, List.of(stockKey(ga), holdKey(h.id()), EVENTS, quotaKey(h.salePhaseId(), h.userId())),
-                type.name(), Long.toString(h.performanceId()), json.writeValueAsString(HoldEvent.of(type, h))));
+                type.name(), Long.toString(h.performanceId()), json.writeValueAsString(HoldEvent.of(type, h)),
+                byUser ? "1" : "0"));
+    }
+
+    /** @param orderId null trừ khi {@code outcome} là OK */
+    record CheckoutMark(EndOutcome outcome, UUID orderId) {
+    }
+
+    CheckoutMark beginCheckout(UUID holdId, UUID proposedOrderId, Instant now) {
+        String order = redis.execute(CHECKOUT, List.of(holdKey(holdId)), proposedOrderId.toString(),
+                Long.toString(now.toEpochMilli()));
+        return switch (order) {
+            case "" -> new CheckoutMark(EndOutcome.MISSING, null);
+            case "-" -> new CheckoutMark(EndOutcome.NOT_ACTIVE, null);
+            default -> new CheckoutMark(EndOutcome.OK, UUID.fromString(order));
+        };
+    }
+
+    ConvertOutcome convert(Hold h) {
+        return ConvertOutcome.valueOf(redis.execute(CONVERT,
+                List.of(stockKey(h.items().getFirst().gaInventoryId()), holdKey(h.id()), EVENTS),
+                Long.toString(h.performanceId()), json.writeValueAsString(HoldEvent.of(HoldEvent.Type.CONVERTED, h))));
     }
 
     void settle(long gaInventoryId, List<HoldEvent> events) {

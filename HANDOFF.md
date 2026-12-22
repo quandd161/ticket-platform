@@ -184,11 +184,18 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Chi phí (`docs/benchmarks/2026-12-22-p1-campaign-cost.md`), median req/s trước → sau: v2b 1.225 → 769 (−37%, chưa rõ
   hết nguyên nhân); v3 1.984 → 2.034 (trong mức nhiễu).
 
+### Đã xong (phiên 2026-12-22 — P1 `order`)
+
+- Module `order`: checkout từ hold, xem/huỷ đơn, hết hạn, ân hạn 2 phút khi đang trả tiền; chạy với v2b và v3.
+  Migration `V5__hold_order_id.sql`, ADR-0010. Tổng 75 test pass.
+- `OrderApi` (`startPayment`, `paymentSucceeded`, `paymentFailed`) đã có và đã test, nhưng **chưa có HTTP nào gọi tới**: qua API,
+  đơn dừng ở `RESERVED` cho tới khi có `payment`.
+- Invariant mới `orderMismatches` (vé đã bán ↔ đơn đã trả tiền).
+
 ### Việc tiếp theo
 
-1. Hoàn thiện P1 còn thiếu: module `order` (checkout từ hold,
-   state machine CAS), `payment` (mock gateway + webhook idempotent + reconciler), API `GET /api/events` danh sách.
-   Lưu ý: `order` chuyển hold sang `CONVERTED` phải đi qua Redis khi chạy v3 (ADR-0008), và giữ nguyên quota (ADR-0009).
+1. Hoàn thiện P1 còn thiếu: module `payment` (mock gateway + webhook idempotent + reconciler), API `GET /api/events` danh sách.
+   Lưu ý: `payment` gọi `OrderApi`, không ngược lại; thử lại khi `503`, hoàn tiền khi `TOO_LATE` (ADR-0010).
 2. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.
 3. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` và bỏ khoá ngoại
    `user_purchase → sale_phase` để tìm nguyên nhân −37% của `campaign` trên v2b.

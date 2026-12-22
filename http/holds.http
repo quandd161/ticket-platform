@@ -43,5 +43,18 @@ GET http://localhost:8080/api/performances/1/availability
 DELETE http://localhost:8080/api/holds/REPLACE_ME
 X-User-Id: 42
 
+### Checkout: tạo đơn từ hold (thay holdId)
+POST http://localhost:8080/api/holds/REPLACE_ME/checkout
+X-User-Id: 42
+Idempotency-Key: demo-checkout-1
+
+### Xem đơn / huỷ đơn (thay orderId)
+GET http://localhost:8080/api/orders/REPLACE_ME
+X-User-Id: 42
+
+###
+POST http://localhost:8080/api/orders/REPLACE_ME/cancel
+X-User-Id: 42
+
 ### Kiểm tra invariant
 GET http://localhost:8080/api/admin/invariants/1

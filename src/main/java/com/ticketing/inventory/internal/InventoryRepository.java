@@ -2,6 +2,7 @@ package com.ticketing.inventory.internal;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -118,24 +119,54 @@ class InventoryRepository {
     }
 
     /** CAS ACTIVE → {@code to}. @return true nếu chính lời gọi này chuyển trạng thái. */
-    boolean transitionFromActive(UUID holdId, long userId, Hold.Status to) {
-        return jdbc.sql("""
-                UPDATE hold SET status = ?, updated_at = now()
-                WHERE id = ? AND user_id = ? AND status = 'ACTIVE'""")
-                .params(to.name(), holdId, userId)
+    boolean transitionFromActive(UUID holdId, Hold.Status to) {
+        return jdbc.sql("UPDATE hold SET status = ?, updated_at = now() WHERE id = ? AND status = 'ACTIVE'")
+                .params(to.name(), holdId)
                 .update() == 1;
     }
 
+    /** Như trên, nhưng không đụng hold đã checkout: kiểm tra trong cùng câu CAS nên không đua với {@link #beginCheckout}. */
+    boolean releaseByUser(UUID holdId) {
+        return jdbc.sql("""
+                UPDATE hold SET status = 'RELEASED', updated_at = now()
+                WHERE id = ? AND status = 'ACTIVE' AND order_id IS NULL""")
+                .param(holdId).update() == 1;
+    }
+
+    boolean isInCheckout(UUID holdId) {
+        return jdbc.sql("SELECT count(*) FROM hold WHERE id = ? AND status = 'ACTIVE' AND order_id IS NOT NULL")
+                .param(holdId).query(Long.class).single() > 0;
+    }
+
+    /** @return id đơn được gắn với hold (của lần gọi đầu); rỗng nếu hold không còn hiệu lực. */
+    Optional<UUID> beginCheckout(UUID holdId, UUID proposedOrderId, Instant now) {
+        return jdbc.sql("""
+                UPDATE hold SET order_id = coalesce(order_id, ?), updated_at = now()
+                WHERE id = ? AND status = 'ACTIVE' AND expires_at > ? RETURNING order_id""")
+                .params(proposedOrderId, holdId, Timestamp.from(now)).query(UUID.class).optional();
+    }
+
+    /** ACTIVE → CONVERTED. Đã CONVERTED cũng là true: một hold chỉ có một đơn nên chính đơn đó đã bán nó. */
+    boolean convert(UUID holdId) {
+        return transitionFromActive(holdId, Hold.Status.CONVERTED)
+                || findHold(holdId).filter(h -> h.status() == Hold.Status.CONVERTED).isPresent();
+    }
+
+    long priceZoneOfGa(long gaInventoryId) {
+        return jdbc.sql("SELECT price_zone_id FROM ga_inventory WHERE id = ?").param(gaInventoryId)
+                .query(Long.class).single();
+    }
+
     /** Chọn và đánh dấu EXPIRED một lô hold quá hạn. SKIP LOCKED → nhiều instance chạy song song an toàn. */
-    List<UUID> expireBatch(Instant now, int limit) {
+    List<UUID> expireBatch(Instant now, Collection<UUID> keep, int limit) {
         return jdbc.sql("""
                 UPDATE hold SET status = 'EXPIRED', updated_at = now()
                 WHERE id IN (SELECT id FROM hold
-                             WHERE status = 'ACTIVE' AND expires_at < ?
+                             WHERE status = 'ACTIVE' AND expires_at < ? AND id <> ALL(?)
                              ORDER BY expires_at LIMIT ?
                              FOR UPDATE SKIP LOCKED)
                 RETURNING id""")
-                .params(Timestamp.from(now), limit)
+                .params(Timestamp.from(now), new SqlArrayValue("uuid", keep.toArray()), limit)
                 .query(UUID.class).list();
     }
 
@@ -244,15 +275,15 @@ class InventoryRepository {
     }
 
     /** Hold vé đứng quá hạn, sau con trỏ {@code after} (null = từ đầu). */
-    List<Hold> overdueGaHolds(Instant now, Hold after, int limit) {
+    List<Hold> overdueGaHolds(Instant now, Collection<UUID> keep, Hold after, int limit) {
         return jdbc.sql("""
                 SELECT h.id, h.performance_id, h.user_id, h.idempotency_key, h.expires_at, h.created_at,
                        hi.ga_inventory_id, hi.quantity, hi.bucket_no, h.sale_phase_id
                 FROM hold h JOIN hold_item hi ON hi.hold_id = h.id AND hi.ga_inventory_id IS NOT NULL
-                WHERE h.status = 'ACTIVE' AND h.expires_at < ? AND (h.expires_at, h.id) > (?, ?)
+                WHERE h.status = 'ACTIVE' AND h.expires_at < ? AND (h.expires_at, h.id) > (?, ?) AND h.id <> ALL(?)
                 ORDER BY h.expires_at, h.id LIMIT ?""")
                 .params(Timestamp.from(now), Timestamp.from(after == null ? Instant.EPOCH : after.expiresAt()),
-                        after == null ? new UUID(0, 0) : after.id(), limit)
+                        after == null ? new UUID(0, 0) : after.id(), new SqlArrayValue("uuid", keep.toArray()), limit)
                 .query((rs, i) -> new Hold(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3),
                         rs.getObject(10, Long.class), Hold.Status.ACTIVE,
                         rs.getString(4), rs.getTimestamp(5).toInstant(), rs.getTimestamp(6).toInstant(),

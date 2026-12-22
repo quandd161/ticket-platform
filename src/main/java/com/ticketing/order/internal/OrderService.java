@@ -1,0 +1,243 @@
+package com.ticketing.order.internal;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.ticketing.catalog.CatalogApi;
+import com.ticketing.catalog.Price;
+import com.ticketing.inventory.HeldTickets;
+import com.ticketing.inventory.HoldExpiryGuard;
+import com.ticketing.inventory.InventoryApi;
+import com.ticketing.order.OrderApi;
+import com.ticketing.order.internal.Order.Status;
+import com.ticketing.shared.BusinessException;
+import com.ticketing.shared.Ids;
+
+import io.micrometer.core.instrument.MeterRegistry;
+
+/**
+ * State machine của đơn. Hold quyết định vé thuộc về ai: đơn chỉ thành PAID khi chuyển được hold ACTIVE → CONVERTED
+ * (ADR-0010). Mọi chuyển trạng thái là compare-and-set trên dòng đơn.
+ */
+@Service
+class OrderService implements OrderApi, HoldExpiryGuard {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+
+    /** Gồm cả PAYMENT_FAILED: thông báo "thất bại" và "thành công" có thể đến sai thứ tự. */
+    private static final Set<Status> CAN_BE_PAID = Set.of(Status.PAYMENT_PROCESSING, Status.PAYMENT_FAILED);
+    /** Không có PAYMENT_PROCESSING: tiền có thể đang về. */
+    private static final Set<Status> CAN_BE_CANCELLED = Set.of(Status.RESERVED, Status.PAYMENT_FAILED);
+
+    record CheckoutResult(Order order, boolean replayed) {
+    }
+
+    private final OrderRepository repo;
+    private final InventoryApi inventory;
+    private final CatalogApi catalog;
+    private final OrderProperties props;
+    private final TransactionTemplate tx;
+    private final Clock clock;
+    private final MeterRegistry meters;
+
+    OrderService(OrderRepository repo, InventoryApi inventory, CatalogApi catalog, OrderProperties props,
+            TransactionTemplate tx, Clock clock, MeterRegistry meters) {
+        this.repo = repo;
+        this.inventory = inventory;
+        this.catalog = catalog;
+        this.props = props;
+        this.tx = tx;
+        this.clock = clock;
+        this.meters = meters;
+    }
+
+    /** Một hold có tối đa một đơn, nên checkout lại cùng hold luôn trả về đơn cũ, kể cả với Idempotency-Key khác. */
+    CheckoutResult checkout(UUID holdId, long userId, String idempotencyKey) {
+        var existing = findExisting(holdId, userId, idempotencyKey);
+        if (existing.isPresent()) {
+            return new CheckoutResult(existing.get(), true);
+        }
+        try {
+            Order order = tx.execute(status -> {
+                HeldTickets tickets = inventory.beginCheckout(holdId, userId, Ids.uuidV7());
+                Order created = price(tickets, userId, idempotencyKey);
+                repo.insert(created);
+                return created;
+            });
+            count("reserved");
+            return new CheckoutResult(order, false);
+        } catch (DuplicateKeyException e) {
+            // Hai checkout song song: bản thua trả về đơn của bản thắng.
+            return new CheckoutResult(findExisting(holdId, userId, idempotencyKey).orElseThrow(() -> e), true);
+        }
+    }
+
+    private Optional<Order> findExisting(UUID holdId, long userId, String idempotencyKey) {
+        var byHold = repo.findByHold(holdId).filter(o -> o.userId() == userId);
+        if (byHold.isEmpty() && repo.findByIdempotencyKey(userId, idempotencyKey).isPresent()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "idempotency-key-reused",
+                    "This Idempotency-Key was already used to check out another hold");
+        }
+        return byHold;
+    }
+
+    private Order price(HeldTickets tickets, long userId, String idempotencyKey) {
+        var prices = catalog.prices(tickets.items().stream().map(HeldTickets.Item::priceZoneId).distinct().toList());
+        List<Order.Item> items = new ArrayList<>();
+        long total = 0;
+        String currency = null;
+        for (HeldTickets.Item i : tickets.items()) {
+            Price price = prices.get(i.priceZoneId());
+            if (price == null || (currency != null && !currency.equals(price.currency()))) {
+                throw new IllegalStateException("No usable price for price_zone " + i.priceZoneId());
+            }
+            currency = price.currency();
+            total = Math.addExact(total, Math.multiplyExact(price.amount(), i.quantity()));
+            items.add(new Order.Item(i.gaInventoryId(), i.priceZoneId(), price.amount(), i.quantity()));
+        }
+        return new Order(tickets.orderId(), userId, tickets.performanceId(), tickets.salePhaseId(), tickets.holdId(),
+                Status.RESERVED, total, currency, idempotencyKey, tickets.expiresAt(), items);
+    }
+
+    Order get(UUID orderId, long userId) {
+        return repo.find(orderId).filter(o -> o.userId() == userId)
+                .orElseThrow(() -> BusinessException.notFound("order", orderId));
+    }
+
+    /** Huỷ đơn chưa trả tiền và trả vé về kho. Idempotent. */
+    Order cancel(UUID orderId, long userId) {
+        Order order = get(orderId, userId);
+        if (repo.transition(orderId, CAN_BE_CANCELLED, Status.CANCELLED)) {
+            count("cancelled");
+        }
+        Order now = get(orderId, userId);
+        if (now.status() == Status.PAYMENT_PROCESSING) {
+            throw new BusinessException(HttpStatus.CONFLICT, "payment-in-progress",
+                    "The order cannot be cancelled while a payment is in progress");
+        }
+        if (now.status() != Status.CANCELLED) {
+            throw new BusinessException(HttpStatus.CONFLICT, "order-not-cancellable", "The order is " + now.status());
+        }
+        // Sau khi đơn đã CANCELLED. Chết ở giữa: gọi lại sẽ trả vé, không thì sweeper trả khi hold hết hạn.
+        inventory.releaseHold(order.holdId());
+        return now;
+    }
+
+    @Override
+    public PayableOrder startPayment(UUID orderId, long userId) {
+        get(orderId, userId);
+        boolean started = repo.transitionBeforeExpiry(orderId, CAN_BE_CANCELLED, Status.PAYMENT_PROCESSING, clock.instant());
+        Order order = get(orderId, userId);
+        if (!started && order.status() != Status.PAYMENT_PROCESSING) {
+            boolean expired = order.status() == Status.EXPIRED || CAN_BE_CANCELLED.contains(order.status());
+            throw expired
+                    ? new BusinessException(HttpStatus.GONE, "order-expired", "The order has expired")
+                    : new BusinessException(HttpStatus.CONFLICT, "order-not-payable", "The order is " + order.status());
+        }
+        return new PayableOrder(orderId, order.totalAmount(), order.currency());
+    }
+
+    @Override
+    public PaymentOutcome paymentSucceeded(UUID orderId) {
+        Order order = repo.find(orderId).orElseThrow(() -> BusinessException.notFound("order", orderId));
+        Boolean paid = tx.execute(status -> {
+            if (!repo.transition(orderId, CAN_BE_PAID, Status.PAID)) {
+                return null;
+            }
+            if (inventory.confirmSale(order.holdId())) {
+                return true;
+            }
+            // Vé đã bị thu hồi. Sửa lại trong cùng transaction thay vì rollback, vì bên gọi có thể đang có transaction.
+            repo.transition(orderId, Set.of(Status.PAID), Status.EXPIRED);
+            return false;
+        });
+        if (paid == null) {
+            return switch (repo.find(orderId).orElseThrow().status()) {
+                case PAID, TICKET_ISSUED -> PaymentOutcome.PAID;
+                case EXPIRED, CANCELLED, REFUNDED -> tooLate(orderId);
+                case PENDING, RESERVED, PAYMENT_PROCESSING, PAYMENT_FAILED ->
+                    throw new BusinessException(HttpStatus.CONFLICT, "payment-not-started", "No payment was started for this order");
+            };
+        }
+        if (!paid) {
+            return tooLate(orderId);
+        }
+        count("paid");
+        return PaymentOutcome.PAID;
+    }
+
+    private PaymentOutcome tooLate(UUID orderId) {
+        log.warn("Payment for order {} arrived after its tickets were given back", orderId);
+        count("paid-too-late");
+        return PaymentOutcome.TOO_LATE;
+    }
+
+    @Override
+    public void paymentFailed(UUID orderId) {
+        if (repo.transition(orderId, Set.of(Status.PAYMENT_PROCESSING), Status.PAYMENT_FAILED)) {
+            count("payment-failed");
+        }
+    }
+
+    // ---------- hết hạn ----------
+
+    @Override
+    public Collection<UUID> holdsToKeep(Instant now) {
+        return repo.holdsAwaitingPayment(now, now.minus(props.paymentGrace()));
+    }
+
+    /** Vé do sweeper của inventory thu hồi theo hạn của hold; ở đây chỉ đổi trạng thái đơn. @return số đơn vừa hết hạn */
+    int expireOverdue() {
+        Instant now = clock.instant();
+        int batch = props.sweeperBatchSize();
+        int total = 0;
+        int n;
+        do {
+            n = repo.expireReserved(now, batch);
+            total += n;
+        } while (n == batch);
+        List<UUID> unpaid = new ArrayList<>(repo.overdue(Status.PAYMENT_FAILED, now, batch));
+        unpaid.addAll(repo.overdue(Status.PAYMENT_PROCESSING, now.minus(props.paymentGrace()), batch));
+        for (UUID id : unpaid) {
+            total += expireUnpaid(id) ? 1 : 0;
+        }
+        if (total > 0) {
+            meters.counter("ticketing.orders", "outcome", "expired").increment(total);
+        }
+        return total;
+    }
+
+    private boolean expireUnpaid(UUID orderId) {
+        UUID holdId = repo.find(orderId).orElseThrow().holdId();
+        return Boolean.TRUE.equals(tx.execute(status -> {
+            if (!repo.transition(orderId, CAN_BE_PAID, Status.EXPIRED)) {
+                return false;
+            }
+            // v3: Redis đã CONVERTED nhưng transaction ghi PAID bị hỏng. Vé đã bán và tiền đã về → hoàn tất đơn.
+            // Kiểm tra sau CAS: đang giữ lock dòng đơn nên không có paymentSucceeded nào chạy dở.
+            if (inventory.isSold(holdId)) {
+                log.warn("Order {} was sold but not marked PAID; completing it", orderId);
+                repo.transition(orderId, Set.of(Status.EXPIRED), Status.PAID);
+                return false;
+            }
+            return true;
+        }));
+    }
+
+    private void count(String outcome) {
+        meters.counter("ticketing.orders", "outcome", outcome).increment();
+    }
+}

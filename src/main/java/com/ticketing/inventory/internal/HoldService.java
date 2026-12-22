@@ -2,8 +2,10 @@ package com.ticketing.inventory.internal;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -183,27 +185,47 @@ class HoldService implements Holds {
     }
 
     @Override
-    public Hold get(UUID holdId, long userId) {
-        return repo.findHold(holdId)
-                .filter(h -> h.userId() == userId)
-                .orElseThrow(() -> BusinessException.notFound("hold", holdId));
+    public Optional<Hold> find(UUID holdId) {
+        return repo.findHold(holdId);
     }
 
     @Override
     public void release(UUID holdId, long userId) {
         get(holdId, userId);
-        tx.executeWithoutResult(status -> {
-            if (repo.transitionFromActive(holdId, userId, Hold.Status.RELEASED)) {
-                returns.giveBack(List.of(holdId));
-                meters.counter("ticketing.hold.releases", "reason", "user").increment();
-            }
-        });
+        boolean released = Boolean.TRUE.equals(tx.execute(status -> giveBackIf(repo.releaseByUser(holdId), holdId)));
+        if (!released && repo.isInCheckout(holdId)) {
+            throw Holds.inCheckout();
+        }
     }
 
     @Override
-    public int expireOverdue() {
+    public void releaseCheckedOut(UUID holdId) {
+        tx.executeWithoutResult(status -> giveBackIf(repo.transitionFromActive(holdId, Hold.Status.RELEASED), holdId));
+    }
+
+    private boolean giveBackIf(boolean released, UUID holdId) {
+        if (released) {
+            returns.giveBack(List.of(holdId));
+            meters.counter("ticketing.hold.releases", "reason", "user").increment();
+        }
+        return released;
+    }
+
+    @Override
+    public Checkout beginCheckout(UUID holdId, long userId, UUID proposedOrderId) {
+        Hold hold = get(holdId, userId);
+        return new Checkout(hold, repo.beginCheckout(holdId, proposedOrderId, clock.instant()).orElseThrow(Holds::expired));
+    }
+
+    @Override
+    public boolean convert(UUID holdId) {
+        return repo.convert(holdId);
+    }
+
+    @Override
+    public int expireOverdue(Collection<UUID> keep) {
         Integer n = tx.execute(status -> {
-            List<UUID> ids = repo.expireBatch(clock.instant(), props.sweeper().batchSize());
+            List<UUID> ids = repo.expireBatch(clock.instant(), keep, props.sweeper().batchSize());
             if (!ids.isEmpty()) {
                 returns.giveBack(ids);
             }

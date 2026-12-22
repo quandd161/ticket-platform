@@ -1,12 +1,17 @@
 package com.ticketing.catalog.internal;
 
 import java.sql.Timestamp;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
+import com.ticketing.catalog.Price;
 import com.ticketing.catalog.internal.CatalogDtos.EventView;
 import com.ticketing.catalog.internal.CatalogDtos.PerformanceSummary;
 import com.ticketing.catalog.internal.CatalogDtos.PriceZoneView;
@@ -103,6 +108,13 @@ class CatalogRepository {
 
     long eventOfPerformance(long performanceId) {
         return jdbc.sql("SELECT event_id FROM performance WHERE id = ?").param(performanceId).query(Long.class).single();
+    }
+
+    Map<Long, Price> prices(Collection<Long> priceZoneIds) {
+        return jdbc.sql("SELECT id, price, currency FROM price_zone WHERE id = ANY(?)")
+                .param(new SqlArrayValue("bigint", priceZoneIds.toArray()))
+                .query((rs, i) -> Map.entry(rs.getLong(1), new Price(rs.getLong(2), rs.getString(3)))).list().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     List<PriceZoneView> priceZones(long performanceId) {

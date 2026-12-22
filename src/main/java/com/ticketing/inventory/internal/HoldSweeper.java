@@ -1,9 +1,16 @@
 package com.ticketing.inventory.internal;
 
+import java.time.Clock;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+
+import com.ticketing.inventory.HoldExpiryGuard;
 
 /** Lưới an toàn trả kho cho hold quá hạn (ADR-0003). Chạy lặp tới khi hết lô đầy. */
 @Component
@@ -13,10 +20,14 @@ class HoldSweeper {
 
     private final Holds holds;
     private final InventoryProperties props;
+    private final List<HoldExpiryGuard> guards;
+    private final Clock clock;
 
-    HoldSweeper(Holds holds, InventoryProperties props) {
+    HoldSweeper(Holds holds, InventoryProperties props, List<HoldExpiryGuard> guards, Clock clock) {
         this.holds = holds;
         this.props = props;
+        this.guards = guards;
+        this.clock = clock;
     }
 
     @Scheduled(fixedDelayString = "${ticketing.inventory.sweeper.interval}")
@@ -24,7 +35,9 @@ class HoldSweeper {
         int total = 0;
         int n;
         do {
-            n = holds.expireOverdue();
+            // Hỏi lại ở mỗi lô: có đơn bắt đầu trả tiền trong lúc đang dọn.
+            Collection<UUID> keep = guards.stream().flatMap(g -> g.holdsToKeep(clock.instant()).stream()).toList();
+            n = holds.expireOverdue(keep);
             total += n;
         } while (n == props.sweeper().batchSize());
         if (total > 0) {
