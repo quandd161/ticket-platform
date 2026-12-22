@@ -88,11 +88,16 @@ class EventRelay implements SmartLifecycle {
             return 0;
         }
         CompletableFuture<?>[] sent = records.stream()
-                .map(r -> kafka.send(LedgerWriter.TOPIC, r.getValue().get("ga"), r.getValue().get("event")))
+                .map(r -> kafka.send(LedgerWriter.TOPIC, key(r), r.getValue().get("event")))
                 .toArray(CompletableFuture[]::new);
         CompletableFuture.allOf(sent).join();
         redis.opsForStream().delete(RedisStock.EVENTS, records.stream().map(MapRecord::getId).toArray(RecordId[]::new));
         return records.size();
+    }
+
+    /** Event còn sót trong stream từ bản trước chỉ có trường {@code ga}. */
+    private static String key(MapRecord<String, String, String> r) {
+        return r.getValue().getOrDefault("key", r.getValue().get("ga"));
     }
 
     private boolean holdLock() {

@@ -10,8 +10,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Kiểm tra invariant #1 (không oversell), #3 (hold quá hạn đã trả kho) và #5 (Redis = DB, v3) cho một suất diễn.
- * Cùng logic với scripts/check-invariants.sql. Chỉ dùng cho dev/load test.
+ * Kiểm tra invariant #1 (không oversell), #2 (giới hạn mỗi user), #3 (hold quá hạn đã trả kho) và #5 (Redis = DB, v3)
+ * cho một suất diễn. Cùng logic với scripts/check-invariants.sql. Chỉ dùng cho dev/load test.
  */
 @RestController
 class InvariantController {
@@ -31,7 +31,8 @@ class InvariantController {
     record GaCheck(long gaInventoryId, int total, int available, int held, int sold, int oversold, boolean ok) {
     }
 
-    record Report(long performanceId, boolean ok, List<GaCheck> ga, long overdueActiveHolds, List<RedisCheck> redis) {
+    record Report(long performanceId, boolean ok, List<GaCheck> ga, long overdueActiveHolds, long quotaViolations,
+            List<RedisCheck> redis) {
     }
 
     @GetMapping("/api/admin/invariants/{performanceId}")
@@ -60,11 +61,25 @@ class InvariantController {
                 SELECT count(*) FROM hold
                 WHERE performance_id = ? AND status = 'ACTIVE' AND expires_at < now() - interval '30 seconds'""")
                 .param(performanceId).query(Long.class).single();
+        // #2: bộ đếm của campaign khớp với hold và không vượt giới hạn. Công cụ kiểm tra nên đọc thẳng bảng module khác.
+        long quota = jdbc.sql("""
+                WITH held AS (
+                    SELECT h.user_id, h.sale_phase_id, sum(hi.quantity) AS quantity
+                    FROM hold h JOIN hold_item hi ON hi.hold_id = h.id
+                    WHERE h.performance_id = :perf AND h.status IN ('ACTIVE', 'CONVERTED') AND h.sale_phase_id IS NOT NULL
+                    GROUP BY h.user_id, h.sale_phase_id),
+                counted AS (
+                    SELECT up.user_id, up.sale_phase_id, up.quantity, sp.per_user_limit
+                    FROM user_purchase up JOIN sale_phase sp ON sp.id = up.sale_phase_id
+                    WHERE sp.performance_id = :perf)
+                SELECT count(*) FROM counted c FULL JOIN held USING (user_id, sale_phase_id)
+                WHERE coalesce(c.quantity, 0) <> coalesce(held.quantity, 0) OR c.quantity > c.per_user_limit""")
+                .param("perf", performanceId).query(Long.class).single();
         List<RedisCheck> redis = new ArrayList<>();
         redisStock.ifAvailable(stock -> ga.forEach(g -> stock.level(g.gaInventoryId()).ifPresent(l -> redis.add(
                 new RedisCheck(g.gaInventoryId(), l.available(), g.available(), l.unsettled(),
                         l.unsettled() == 0 && l.available() == g.available())))));
-        boolean ok = ga.stream().allMatch(GaCheck::ok) && overdue == 0 && redis.stream().allMatch(RedisCheck::ok);
-        return new Report(performanceId, ok, ga, overdue, redis);
+        boolean ok = ga.stream().allMatch(GaCheck::ok) && overdue == 0 && quota == 0 && redis.stream().allMatch(RedisCheck::ok);
+        return new Report(performanceId, ok, ga, overdue, quota, redis);
     }
 }

@@ -50,6 +50,9 @@ class GaHoldIntegrationTests {
                         "sectionCodes", List.of("GA")))))
                 .retrieve().body(Map.class);
         var ga = (List<Map<String, Object>>) perf.get("gaInventories");
+        http.post().uri("/api/admin/performances/{p}/sale-phases", perf.get("id")).body(Map.of(
+                "startsAt", Instant.now().minusSeconds(60).toString(), "endsAt", Instant.now().plusSeconds(3_600).toString(),
+                "perUserLimit", 10)).retrieve().toBodilessEntity();
         return new long[] { ((Number) perf.get("id")).longValue(), ((Number) ga.getFirst().get("gaInventoryId")).longValue() };
     }
 

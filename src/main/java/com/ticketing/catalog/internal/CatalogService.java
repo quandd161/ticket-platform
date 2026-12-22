@@ -19,6 +19,7 @@ import com.ticketing.catalog.internal.CatalogDtos.SectionKind;
 import com.ticketing.catalog.internal.CatalogDtos.SectionSpec;
 import com.ticketing.catalog.internal.CatalogDtos.SectionView;
 import com.ticketing.catalog.internal.CatalogDtos.VenueView;
+import com.ticketing.campaign.CampaignApi;
 import com.ticketing.inventory.InventoryApi;
 import com.ticketing.shared.BusinessException;
 
@@ -27,11 +28,13 @@ class CatalogService {
 
     private final CatalogRepository repo;
     private final InventoryApi inventory;
+    private final CampaignApi campaign;
     private final Clock clock;
 
-    CatalogService(CatalogRepository repo, InventoryApi inventory, Clock clock) {
+    CatalogService(CatalogRepository repo, InventoryApi inventory, CampaignApi campaign, Clock clock) {
         this.repo = repo;
         this.inventory = inventory;
+        this.campaign = campaign;
         this.clock = clock;
     }
 
@@ -101,6 +104,7 @@ class CatalogService {
     PerformanceView performance(long id) {
         var p = repo.performance(id).orElseThrow(() -> BusinessException.notFound("performance", id));
         return new PerformanceView(p.id(), repo.eventOfPerformance(id), p.venueId(), p.startsAt(), p.status(),
-                repo.priceZones(id), inventory.gaAvailability(id), clock.instant());
+                repo.priceZones(id), inventory.gaAvailability(id), campaign.phases(id),
+                clock.instant());
     }
 }

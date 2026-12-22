@@ -35,6 +35,8 @@ TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark 
 - Chiến lược trừ kho vé đứng: interface `GaReservationStrategy`, chọn bằng `ticketing.inventory.ga-strategy`.
   Mặc định `V2B_LOCK_LATE_PRECHECK` (ADR-0006): trừ kho phải là **câu cuối trước COMMIT**, và chỉ là
   một `UPDATE` đơn giản. `V2C_BUCKETED` (ADR-0007) chỉ có lợi khi Postgres còn dư CPU.
+- Quota mỗi user (`campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
+  Suất diễn phải có đợt bán đang mở mới giữ được vé; test dùng `SaleFixtures.openSale`.
 - v3 (`V3_REDIS_KAFKA`, ADR-0008): mọi thay đổi kho đi Redis trước rồi thành event; không sửa kho thẳng ở DB khi hold còn
   trong Redis. Bean chỉ của v3 gắn `@V3Only`; test v3 import `RedisKafkaContainers`.
 

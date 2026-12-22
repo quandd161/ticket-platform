@@ -72,13 +72,14 @@ sale_phase   (id BIGSERIAL PK, performance_id FK, kind TEXT CHECK (kind IN ('PRE
               per_user_limit INT CHECK (per_user_limit > 0),
               access_code_hash TEXT NULL,                    -- PRESALE
               CHECK (ends_at > starts_at))
+              -- V4: EXCLUDE chặn hai đợt GENERAL của cùng suất chồng thời gian
 user_purchase(user_id BIGINT, sale_phase_id BIGINT, quantity INT CHECK (quantity >= 0),
               PRIMARY KEY (user_id, sale_phase_id))          -- bộ đếm cho invariant #2
 ```
 
 `user_purchase.quantity` = tổng vé user đang giữ + đã mua trong đợt. Tăng khi tạo hold
 (`UPDATE ... SET quantity = quantity + :n WHERE quantity + :n <= :limit`), giảm khi hold
-hết hạn/huỷ. Một câu UPDATE có điều kiện → không cần lock riêng.
+hết hạn/huỷ. Một câu UPDATE có điều kiện → không cần lock riêng. Chi tiết và bản v3 (bộ đếm ở Redis): ADR-0009.
 
 ## 4. Inventory ⭐
 
@@ -180,7 +181,7 @@ outbox_event (id UUID PK, aggregate_type TEXT, aggregate_id TEXT, event_type TEX
 |---|---|---|---|
 | 1a | GA không oversell | `CHECK (available >= 0)` (từ v2) | `total = available + Σ hold_item.quantity (hold ACTIVE/CONVERTED)` và `available >= 0` |
 | 1b | Ghế không thuộc 2 đơn | PK `seat_inventory` + partial unique `ticket` | Ghế SOLD có đúng 1 `order_item` trong đơn PAID |
-| 2 | Giới hạn/user, không trùng đơn | `user_purchase` + `UNIQUE(user_id, idempotency_key)` | `Σ quantity theo (user, phase) <= per_user_limit` |
+| 2 | Giới hạn/user, không trùng đơn | `user_purchase` + `UNIQUE(user_id, idempotency_key)` | `user_purchase.quantity = Σ hold_item.quantity (hold ACTIVE/CONVERTED)` và `<= per_user_limit` |
 | 3 | Hết hạn trả kho | sweeper + Redis TTL | Không còn hold ACTIVE có `expires_at < now() - grace` |
 | 4 | Không thanh toán 2 lần | partial unique `payment(order_id) WHERE SUCCEEDED` | Đếm payment SUCCEEDED theo order > 1 |
 | 5 | Redis = DB | — | Job đối soát (P2 v3) |

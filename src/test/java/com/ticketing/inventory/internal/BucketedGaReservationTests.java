@@ -17,7 +17,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ticketing.SaleFixtures;
 import com.ticketing.TestcontainersConfiguration;
+import com.ticketing.campaign.CampaignApi;
 import com.ticketing.inventory.internal.InventoryProperties.GaStrategy;
 import com.ticketing.shared.BusinessException;
 
@@ -33,6 +35,10 @@ class BucketedGaReservationTests {
     @Autowired
     InventoryRepository repo;
     @Autowired
+    CampaignApi campaign;
+    @Autowired
+    HoldReturns returns;
+    @Autowired
     TransactionTemplate tx;
     @Autowired
     JdbcClient jdbc;
@@ -40,7 +46,7 @@ class BucketedGaReservationTests {
     private HoldService service(int buckets, Duration ttl) {
         var props = new InventoryProperties(GaStrategy.V2C_BUCKETED, buckets, ttl,
                 new InventoryProperties.Sweeper(Duration.ofSeconds(5), 500));
-        return new HoldService(repo, strategies, props, tx, Clock.systemUTC(), new SimpleMeterRegistry());
+        return new HoldService(repo, campaign, returns, strategies, props, tx, Clock.systemUTC(), new SimpleMeterRegistry());
     }
 
     private List<Integer> bucketAvailable(long gaId) {
@@ -51,6 +57,7 @@ class BucketedGaReservationTests {
     @Test
     void stockIsSplitEvenlyAndEveryHoldItemRecordsItsBucket() {
         long perf = 7_001;
+        SaleFixtures.openSale(jdbc, perf, 10);
         long gaId = repo.insertGa(perf, 1, 1, 10, 4);
         assertThat(bucketAvailable(gaId)).containsExactly(3, 3, 2, 2);
         assertThat(jdbc.sql("SELECT available FROM ga_inventory WHERE id = ?").param(gaId).query(Integer.class).single())
@@ -72,6 +79,7 @@ class BucketedGaReservationTests {
     @Test
     void releaseAndExpiryReturnStockToTheBucketItCameFrom() {
         long perf = 7_002;
+        SaleFixtures.openSale(jdbc, perf, 10);
         long gaId = repo.insertGa(perf, 1, 1, 8, 4); // 2,2,2,2
 
         var released = service(4, Duration.ofMinutes(10)).holdGa(1, perf, "rel-1", gaId, 2).hold();
@@ -95,6 +103,7 @@ class BucketedGaReservationTests {
     @Test
     void inventoryWithoutBucketsStillWorks() {
         long perf = 7_004;
+        SaleFixtures.openSale(jdbc, perf, 10);
         long gaId = repo.insertGa(perf, 1, 1, 3);
         var service = service(8, Duration.ofMinutes(10));
         var hold = service.holdGa(1, perf, "plain-1", gaId, 3).hold();
@@ -111,6 +120,7 @@ class BucketedGaReservationTests {
     @Test
     void fragmentedStockIsConsolidatedUnderContentionWithoutLosingTickets() throws InterruptedException {
         long perf = 7_003;
+        SaleFixtures.openSale(jdbc, perf, 10);
         long gaId = repo.insertGa(perf, 1, 1, 10, 8);
         var service = service(8, Duration.ofMinutes(10));
 

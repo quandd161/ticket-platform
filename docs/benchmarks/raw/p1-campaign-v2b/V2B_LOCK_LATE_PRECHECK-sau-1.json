@@ -1,0 +1,107 @@
+{
+  "strategy": "V2B_LOCK_LATE_PRECHECK-sau",
+  "tickets": 40000,
+  "requests": 30000,
+  "vus": 200,
+  "performanceId": 209,
+  "holdsCreated": 30000,
+  "soldOut": 0,
+  "overloaded": 0,
+  "errors": 0,
+  "oversold": 0,
+  "finishedAt": "2026-12-22T06:28:54.444Z",
+  "http": {
+    "rps": 784.6,
+    "p50_ms": 185.2,
+    "p95_ms": 725.1,
+    "p99_ms": 1111.2,
+    "max_ms": 2699.1,
+    "duration_s": 39
+  },
+  "invariants": {
+    "performanceId": 209,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 209,
+        "total": 40000,
+        "available": 10000,
+        "held": 30000,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0,
+    "quotaViolations": 0,
+    "redis": []
+  },
+  "pg_stat_statements": [
+    {
+      "calls": 30000,
+      "mean_ms": 19.583,
+      "max_ms": 299.2,
+      "query": "UPDATE ga_inventory SET available = available - $1, version = version + 1 WHERE id = $2 AND availabl"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.357,
+      "max_ms": 46.6,
+      "query": "INSERT INTO user_purchase AS up (user_id, sale_phase_id, quantity) SELECT q.user_id, q.sale_phase_id"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.197,
+      "max_ms": 51.6,
+      "query": "INSERT INTO hold_item (hold_id, seat_id, ga_inventory_id, quantity, bucket_no) VALUES ($1, $2, $3, $"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.134,
+      "max_ms": 51.5,
+      "query": "INSERT INTO hold (id, performance_id, user_id, sale_phase_id, status, idempotency_key, expires_at, c"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.069,
+      "max_ms": 52.3,
+      "query": "SELECT id FROM hold WHERE user_id = $1 AND idempotency_key = $2"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.057,
+      "max_ms": 47.6,
+      "query": "SELECT 1 FROM ONLY \"public\".\"hold\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.057,
+      "max_ms": 43.5,
+      "query": "SELECT performance_id FROM ga_inventory WHERE id = $1"
+    },
+    {
+      "calls": 30005,
+      "mean_ms": 0.055,
+      "max_ms": 44.0,
+      "query": "SELECT 1 FROM ONLY \"public\".\"venue\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+    }
+  ],
+  "db": {
+    "calls": 300232,
+    "exec_ms": 617341,
+    "calls_per_request": 10.01,
+    "exec_ms_per_request": 20.578
+  },
+  "ledger_drain_s": 0.1,
+  "postgres_checkpoints_during_run": 0,
+  "prometheus": {
+    "app_cpu_avg": 0.706,
+    "hikari_pending_max": 180.0,
+    "hikari_acquire_avg_s": 0.055,
+    "pg_commits_per_s": 3172.686,
+    "pg_rollbacks_per_s": 0.0,
+    "retries_bucket_empty": null,
+    "retries_deadlock": null,
+    "bucket_lock_all": null
+  }
+}

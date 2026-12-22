@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
+import com.ticketing.campaign.Quota;
 import com.ticketing.inventory.GaAvailability;
 
 @Repository
@@ -79,9 +80,9 @@ class InventoryRepository {
 
     void insertHold(Hold h) {
         jdbc.sql("""
-                INSERT INTO hold (id, performance_id, user_id, status, idempotency_key, expires_at, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)""")
-                .params(h.id(), h.performanceId(), h.userId(), h.status().name(), h.idempotencyKey(),
+                INSERT INTO hold (id, performance_id, user_id, sale_phase_id, status, idempotency_key, expires_at, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""")
+                .params(h.id(), h.performanceId(), h.userId(), h.salePhaseId(), h.status().name(), h.idempotencyKey(),
                         Timestamp.from(h.expiresAt()), Timestamp.from(h.createdAt()))
                 .update();
         for (Hold.Item item : h.items()) {
@@ -93,12 +94,12 @@ class InventoryRepository {
 
     Optional<Hold> findHold(UUID id) {
         return jdbc.sql("""
-                SELECT id, performance_id, user_id, status, idempotency_key, expires_at, created_at
+                SELECT id, performance_id, user_id, sale_phase_id, status, idempotency_key, expires_at, created_at
                 FROM hold WHERE id = ?""")
                 .param(id)
                 .query((rs, i) -> new Hold(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3),
-                        Hold.Status.valueOf(rs.getString(4)), rs.getString(5),
-                        rs.getTimestamp(6).toInstant(), rs.getTimestamp(7).toInstant(), List.of()))
+                        rs.getObject(4, Long.class), Hold.Status.valueOf(rs.getString(5)), rs.getString(6),
+                        rs.getTimestamp(7).toInstant(), rs.getTimestamp(8).toInstant(), List.of()))
                 .optional()
                 .map(h -> h.withItems(findItems(h.id())));
     }
@@ -136,6 +137,17 @@ class InventoryRepository {
                 RETURNING id""")
                 .params(Timestamp.from(now), limit)
                 .query(UUID.class).list();
+    }
+
+    /** Quota các hold này đang chiếm (bỏ qua hold không gắn đợt bán). */
+    List<Quota> quotasOf(List<UUID> holdIds) {
+        return jdbc.sql("""
+                SELECT h.user_id, h.sale_phase_id, sum(hi.quantity)::int
+                FROM hold h JOIN hold_item hi ON hi.hold_id = h.id
+                WHERE h.id = ANY(?) AND h.sale_phase_id IS NOT NULL
+                GROUP BY h.user_id, h.sale_phase_id""")
+                .param(new SqlArrayValue("uuid", holdIds.toArray()))
+                .query((rs, i) -> new Quota(rs.getLong(1), rs.getLong(2), rs.getInt(3))).list();
     }
 
     /** Trả kho cho các hold đã kết thúc (EXPIRED/RELEASED). Tăng nguyên tử, không read-modify-write. */
@@ -192,11 +204,11 @@ class InventoryRepository {
         }
         return jdbc.sql("""
                 WITH e AS (
-                    SELECT * FROM unnest(?, ?, ?, ?, ?, ?, ?, ?)
-                        AS t(id, performance_id, user_id, idempotency_key, expires_ms, created_ms, ga, quantity)),
+                    SELECT * FROM unnest(?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        AS t(id, performance_id, user_id, idempotency_key, expires_ms, created_ms, ga, quantity, sale_phase_id)),
                 h AS (
-                    INSERT INTO hold (id, performance_id, user_id, status, idempotency_key, expires_at, created_at)
-                    SELECT id, performance_id, user_id, 'ACTIVE', idempotency_key,
+                    INSERT INTO hold (id, performance_id, user_id, sale_phase_id, status, idempotency_key, expires_at, created_at)
+                    SELECT id, performance_id, user_id, sale_phase_id, 'ACTIVE', idempotency_key,
                            to_timestamp(expires_ms / 1000.0), to_timestamp(created_ms / 1000.0) FROM e
                     ON CONFLICT DO NOTHING RETURNING id),
                 i AS (
@@ -206,7 +218,8 @@ class InventoryRepository {
                 .params(array("uuid", events, HoldEvent::holdId), array("bigint", events, HoldEvent::performanceId),
                         array("bigint", events, HoldEvent::userId), array("text", events, HoldEvent::idempotencyKey),
                         array("bigint", events, HoldEvent::expiresAtMs), array("bigint", events, HoldEvent::createdAtMs),
-                        array("bigint", events, HoldEvent::gaInventoryId), array("int", events, HoldEvent::quantity))
+                        array("bigint", events, HoldEvent::gaInventoryId), array("int", events, HoldEvent::quantity),
+                        array("bigint", events, HoldEvent::salePhaseId))
                 .query(UUID.class).list();
     }
 
@@ -234,13 +247,14 @@ class InventoryRepository {
     List<Hold> overdueGaHolds(Instant now, Hold after, int limit) {
         return jdbc.sql("""
                 SELECT h.id, h.performance_id, h.user_id, h.idempotency_key, h.expires_at, h.created_at,
-                       hi.ga_inventory_id, hi.quantity, hi.bucket_no
+                       hi.ga_inventory_id, hi.quantity, hi.bucket_no, h.sale_phase_id
                 FROM hold h JOIN hold_item hi ON hi.hold_id = h.id AND hi.ga_inventory_id IS NOT NULL
                 WHERE h.status = 'ACTIVE' AND h.expires_at < ? AND (h.expires_at, h.id) > (?, ?)
                 ORDER BY h.expires_at, h.id LIMIT ?""")
                 .params(Timestamp.from(now), Timestamp.from(after == null ? Instant.EPOCH : after.expiresAt()),
                         after == null ? new UUID(0, 0) : after.id(), limit)
-                .query((rs, i) -> new Hold(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3), Hold.Status.ACTIVE,
+                .query((rs, i) -> new Hold(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3),
+                        rs.getObject(10, Long.class), Hold.Status.ACTIVE,
                         rs.getString(4), rs.getTimestamp(5).toInstant(), rs.getTimestamp(6).toInstant(),
                         List.of(new Hold.Item(null, rs.getLong(7), rs.getInt(8), rs.getObject(9, Integer.class)))))
                 .list();

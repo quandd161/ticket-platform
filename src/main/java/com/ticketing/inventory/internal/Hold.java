@@ -6,7 +6,8 @@ import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
-record Hold(UUID id, long performanceId, long userId, Status status, String idempotencyKey,
+/** @param salePhaseId đợt bán đã tính quota; null = hold tạo trước khi có module campaign, không chiếm quota. */
+record Hold(UUID id, long performanceId, long userId, Long salePhaseId, Status status, String idempotencyKey,
         Instant expiresAt, Instant createdAt, List<Item> items) {
 
     enum Status {
@@ -18,6 +19,6 @@ record Hold(UUID id, long performanceId, long userId, Status status, String idem
     }
 
     Hold withItems(List<Item> newItems) {
-        return new Hold(id, performanceId, userId, status, idempotencyKey, expiresAt, createdAt, newItems);
+        return new Hold(id, performanceId, userId, salePhaseId, status, idempotencyKey, expiresAt, createdAt, newItems);
     }
 }

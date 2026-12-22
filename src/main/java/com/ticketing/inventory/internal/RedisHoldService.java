@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ticketing.campaign.CampaignApi;
+import com.ticketing.campaign.SalePhase;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.shared.Ids;
 
@@ -32,15 +34,19 @@ class RedisHoldService implements Holds {
 
     private final RedisStock stock;
     private final InventoryRepository repo;
+    private final CampaignApi campaign;
+    private final HoldReturns returns;
     private final InventoryProperties props;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final MeterRegistry meters;
 
-    RedisHoldService(RedisStock stock, InventoryRepository repo, InventoryProperties props, TransactionTemplate tx,
-            Clock clock, MeterRegistry meters) {
+    RedisHoldService(RedisStock stock, InventoryRepository repo, CampaignApi campaign, HoldReturns returns,
+            InventoryProperties props, TransactionTemplate tx, Clock clock, MeterRegistry meters) {
         this.stock = stock;
         this.repo = repo;
+        this.campaign = campaign;
+        this.returns = returns;
         this.props = props;
         this.tx = tx;
         this.clock = clock;
@@ -53,13 +59,21 @@ class RedisHoldService implements Holds {
             throw BusinessException.invalid("quantity must be > 0");
         }
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS); // Redis và event lưu theo ms
-        Hold hold = new Hold(Ids.uuidV7(), performanceId, userId, Hold.Status.ACTIVE, idempotencyKey,
+        SalePhase phase;
+        try {
+            phase = campaign.openPhase(performanceId, now);
+        } catch (BusinessException notOpen) {
+            // Gửi lại request cũ sau giờ đóng bán vẫn phải nhận lại hold cũ.
+            UUID old = stock.findReplay(userId, idempotencyKey).orElseThrow(() -> notOpen);
+            return new HoldResult(get(old, userId), true);
+        }
+        Hold hold = new Hold(Ids.uuidV7(), performanceId, userId, phase.id(), Hold.Status.ACTIVE, idempotencyKey,
                 now.plus(props.holdTtl()), now, List.of(new Hold.Item(null, gaInventoryId, quantity, null)));
-        RedisStock.Reservation r = stock.reserve(hold, now);
+        RedisStock.Reservation r = stock.reserve(hold, phase, now);
         if (r.outcome() == RedisStock.Outcome.NOT_LOADED) {
             var db = repo.stockOf(gaInventoryId).orElseThrow(() -> BusinessException.notFound("ga_inventory", gaInventoryId));
             stock.load(gaInventoryId, db.performanceId(), db.available());
-            r = stock.reserve(hold, now);
+            r = stock.reserve(hold, phase, now);
         }
         return switch (r.outcome()) {
             case OK -> {
@@ -70,6 +84,10 @@ class RedisHoldService implements Holds {
             case SOLD_OUT -> {
                 count("sold-out");
                 throw new BusinessException(HttpStatus.CONFLICT, "sold-out", "Not enough tickets left");
+            }
+            case LIMIT_EXCEEDED -> {
+                count("limit-exceeded");
+                throw phase.limitExceeded();
             }
             case WRONG_PERFORMANCE -> throw BusinessException.invalid(
                     "ga_inventory " + gaInventoryId + " does not belong to performance " + performanceId);
@@ -92,7 +110,7 @@ class RedisHoldService implements Holds {
             case OK -> countEnded("user", 1);
             case MISSING -> tx.executeWithoutResult(s -> { // hold tạo trước v3 hoặc Redis mất key: sửa DB, đối soát lo Redis
                 if (repo.transitionFromActive(holdId, userId, Hold.Status.RELEASED)) {
-                    repo.returnStock(List.of(holdId));
+                    returns.giveBack(List.of(holdId));
                     countEnded("user", 1);
                 }
             });
@@ -134,7 +152,7 @@ class RedisHoldService implements Holds {
         return Boolean.TRUE.equals(tx.execute(s -> {
             boolean changed = repo.transitionFromActive(h.id(), h.userId(), Hold.Status.EXPIRED);
             if (changed) {
-                repo.returnStock(List.of(h.id()));
+                returns.giveBack(List.of(h.id()));
             }
             return changed;
         }));

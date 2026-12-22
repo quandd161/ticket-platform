@@ -1,7 +1,7 @@
 # ADR-0008: Đường ống v3 — Redis Lua → Kafka → Postgres
 
 - Trạng thái: Accepted — 2026-12-22. Chi tiết hoá phần P2 v3 của [ADR-0002](0002-redis-and-kafka.md); không đổi chiến lược
-  mặc định.
+  mặc định. Key Kafka được đổi thành `performanceId` ở [ADR-0009](0009-sale-phase-and-user-quota.md).
 - Dữ liệu: [benchmark P2 v3](../benchmarks/2026-12-22-p2-v3-redis-kafka.md)
 
 ## Bối cảnh

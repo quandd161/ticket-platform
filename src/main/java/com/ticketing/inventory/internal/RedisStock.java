@@ -14,6 +14,8 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
+import com.ticketing.campaign.SalePhase;
+
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -22,7 +24,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <ul>
  * <li>{@code ga:<id>} hash: perf, available, unsettled (số event chưa ghi xong vào DB), version (tăng mỗi lần đổi kho)</li>
  * <li>{@code hold:<id>} hash và {@code idem:<user>:<key>}: có TTL dài hơn thời hạn hold</li>
- * <li>{@code ga:events} stream: event chờ {@link EventRelay} gửi sang Kafka</li>
+ * <li>{@code quota:<phase>:<user>}: số vé user đang chiếm trong đợt bán, sống tới khi mọi hold của đợt đã xong. Thiếu key
+ * = 0; nếu thiếu vì Redis mất dữ liệu thì {@link LedgerWriter} chặn hold vượt giới hạn ở DB</li>
+ * <li>{@code ga:events} stream: event chờ {@link EventRelay} gửi sang Kafka, kèm key Kafka</li>
  * </ul>
  * Script đụng nhiều key khác hash slot: chỉ dùng với Redis một node, chưa dùng được với Redis Cluster.
  */
@@ -36,7 +40,7 @@ class RedisStock {
     private static final Duration KEEP_AFTER_EXPIRY = Duration.ofHours(1);
 
     enum Outcome {
-        OK, REPLAY, NOT_LOADED, WRONG_PERFORMANCE, SOLD_OUT
+        OK, REPLAY, NOT_LOADED, WRONG_PERFORMANCE, SOLD_OUT, LIMIT_EXCEEDED
     }
 
     record Reservation(Outcome outcome, String replayedHoldId) {
@@ -57,19 +61,32 @@ class RedisStock {
             if not s[1] then return {'NOT_LOADED', ''} end
             if s[1] ~= ARGV[1] then return {'WRONG_PERFORMANCE', ''} end
             if tonumber(s[2]) < tonumber(ARGV[2]) then return {'SOLD_OUT', ''} end
+            if tonumber(redis.call('GET', KEYS[5]) or '0') + tonumber(ARGV[2]) > tonumber(ARGV[12]) then
+                return {'LIMIT_EXCEEDED', ''}
+            end
+            redis.call('INCRBY', KEYS[5], ARGV[2])
+            redis.call('PEXPIREAT', KEYS[5], ARGV[13])
             redis.call('HINCRBY', KEYS[1], 'available', -tonumber(ARGV[2]))
             redis.call('HINCRBY', KEYS[1], 'unsettled', 1)
             redis.call('HINCRBY', KEYS[1], 'version', 1)
             redis.call('HSET', KEYS[2], 'status', 'ACTIVE', 'ga', ARGV[3], 'perf', ARGV[1], 'qty', ARGV[2],
-                       'user', ARGV[5], 'key', ARGV[6], 'expires', ARGV[7], 'created', ARGV[8])
+                       'user', ARGV[5], 'key', ARGV[6], 'expires', ARGV[7], 'created', ARGV[8], 'phase', ARGV[11])
             redis.call('PEXPIRE', KEYS[2], ARGV[9])
             redis.call('SET', KEYS[3], ARGV[4], 'PX', ARGV[9])
-            redis.call('XADD', KEYS[4], '*', 'ga', ARGV[3], 'event', ARGV[10])
+            redis.call('XADD', KEYS[4], '*', 'key', ARGV[1], 'event', ARGV[10])
             return {'OK', ''}
             """, List.class);
 
-    /** ACTIVE → trạng thái cuối, trả kho và ghi event. Chạy lặp không trả kho hai lần. */
-    private static final RedisScript<String> END = new DefaultRedisScript<>("""
+    /** Hàm Lua dùng chung: trả quota, không xuống dưới 0. Key thiếu (hold cũ không có đợt bán, đã hết hạn) → bỏ qua. */
+    private static final String GIVE_BACK_QUOTA = """
+            local function giveBackQuota(key, qty)
+                local used = tonumber(redis.call('GET', key) or '0')
+                if used > 0 then redis.call('DECRBY', key, math.min(used, tonumber(qty))) end
+            end
+            """;
+
+    /** ACTIVE → trạng thái cuối, trả kho + quota và ghi event. Chạy lặp không trả kho hai lần. */
+    private static final RedisScript<String> END = new DefaultRedisScript<>(GIVE_BACK_QUOTA + """
             local h = redis.call('HMGET', KEYS[2], 'status', 'qty')
             if not h[1] then return 'MISSING' end
             if h[1] ~= 'ACTIVE' then return 'NOT_ACTIVE' end
@@ -79,7 +96,8 @@ class RedisStock {
                 redis.call('HINCRBY', KEYS[1], 'unsettled', 1)
                 redis.call('HINCRBY', KEYS[1], 'version', 1)
             end
-            redis.call('XADD', KEYS[3], '*', 'ga', ARGV[2], 'event', ARGV[3])
+            giveBackQuota(KEYS[4], h[2])
+            redis.call('XADD', KEYS[3], '*', 'key', ARGV[2], 'event', ARGV[3])
             return 'OK'
             """, String.class);
 
@@ -96,8 +114,8 @@ class RedisStock {
             return n
             """, Long.class);
 
-    /** DB từ chối một hold mà Redis đã nhận. ARGV[1] = '1': trả vé về Redis. */
-    private static final RedisScript<Long> REJECT = new DefaultRedisScript<>("""
+    /** DB từ chối một hold mà Redis đã nhận. ARGV[1] = '1': trả vé về Redis; ARGV[2] = '1': trả quota. */
+    private static final RedisScript<Long> REJECT = new DefaultRedisScript<>(GIVE_BACK_QUOTA + """
             local h = redis.call('HMGET', KEYS[2], 'status', 'qty')
             if h[1] ~= 'ACTIVE' then return 0 end
             redis.call('HSET', KEYS[2], 'status', 'RELEASED')
@@ -105,6 +123,7 @@ class RedisStock {
                 redis.call('HINCRBY', KEYS[1], 'available', h[2])
                 redis.call('HINCRBY', KEYS[1], 'version', 1)
             end
+            if ARGV[2] == '1' then giveBackQuota(KEYS[3], h[2]) end
             return 1
             """, Long.class);
 
@@ -132,24 +151,27 @@ class RedisStock {
         this.json = json;
     }
 
-    Reservation reserve(Hold h, Instant now) {
+    Reservation reserve(Hold h, SalePhase phase, Instant now) {
         Hold.Item item = h.items().getFirst();
         String ga = item.gaInventoryId().toString();
         long ttlMs = Math.max(0, Duration.between(now, h.expiresAt()).toMillis()) + KEEP_AFTER_EXPIRY.toMillis();
+        long quotaUntilMs = phase.endsAt().toEpochMilli() + ttlMs; // hold cuối của đợt còn trả được quota
         List<?> r = redis.execute(RESERVE,
-                List.of(stockKey(item.gaInventoryId()), holdKey(h.id()), "idem:" + h.userId() + ":" + h.idempotencyKey(), EVENTS),
+                List.of(stockKey(item.gaInventoryId()), holdKey(h.id()), replayKey(h.userId(), h.idempotencyKey()), EVENTS,
+                        quotaKey(phase.id(), h.userId())),
                 Long.toString(h.performanceId()), Integer.toString(item.quantity()), ga, h.id().toString(),
                 Long.toString(h.userId()), h.idempotencyKey(), Long.toString(h.expiresAt().toEpochMilli()),
                 Long.toString(h.createdAt().toEpochMilli()), Long.toString(ttlMs),
-                json.writeValueAsString(HoldEvent.of(HoldEvent.Type.RESERVED, h)));
+                json.writeValueAsString(HoldEvent.of(HoldEvent.Type.RESERVED, h)), Long.toString(phase.id()),
+                Integer.toString(phase.perUserLimit()), Long.toString(quotaUntilMs));
         return new Reservation(Outcome.valueOf((String) r.get(0)), (String) r.get(1));
     }
 
     /** @param type RELEASED hoặc EXPIRED */
     EndOutcome end(Hold h, HoldEvent.Type type) {
         long ga = h.items().getFirst().gaInventoryId();
-        return EndOutcome.valueOf(redis.execute(END, List.of(stockKey(ga), holdKey(h.id()), EVENTS),
-                type.name(), Long.toString(ga), json.writeValueAsString(HoldEvent.of(type, h))));
+        return EndOutcome.valueOf(redis.execute(END, List.of(stockKey(ga), holdKey(h.id()), EVENTS, quotaKey(h.salePhaseId(), h.userId())),
+                type.name(), Long.toString(h.performanceId()), json.writeValueAsString(HoldEvent.of(type, h))));
     }
 
     void settle(long gaInventoryId, List<HoldEvent> events) {
@@ -158,8 +180,9 @@ class RedisStock {
         redis.execute(SETTLE, keys, events.stream().map(e -> e.type().name()).toArray());
     }
 
-    void reject(HoldEvent e, boolean returnStock) {
-        redis.execute(REJECT, List.of(stockKey(e.gaInventoryId()), holdKey(e.holdId())), returnStock ? "1" : "0");
+    void reject(HoldEvent e, boolean returnStock, boolean returnQuota) {
+        redis.execute(REJECT, List.of(stockKey(e.gaInventoryId()), holdKey(e.holdId()), quotaKey(e.salePhaseId(), e.userId())),
+                returnStock ? "1" : "0", returnQuota ? "1" : "0");
     }
 
     /** Nạp kho từ DB nếu Redis chưa có. */
@@ -184,16 +207,30 @@ class RedisStock {
         return ids == null ? List.of() : ids.stream().map(Long::valueOf).sorted().toList();
     }
 
+    Optional<UUID> findReplay(long userId, String idempotencyKey) {
+        return Optional.ofNullable(redis.opsForValue().get(replayKey(userId, idempotencyKey))).map(UUID::fromString);
+    }
+
     Optional<Hold> findHold(UUID id) {
         Map<String, String> m = redis.<String, String>opsForHash().entries(holdKey(id));
         return m.isEmpty() ? Optional.empty() : Optional.of(new Hold(id, Long.parseLong(m.get("perf")),
-                Long.parseLong(m.get("user")), Hold.Status.valueOf(m.get("status")), m.get("key"),
+                Long.parseLong(m.get("user")), m.get("phase") == null ? null : Long.valueOf(m.get("phase")),
+                Hold.Status.valueOf(m.get("status")), m.get("key"),
                 Instant.ofEpochMilli(Long.parseLong(m.get("expires"))), Instant.ofEpochMilli(Long.parseLong(m.get("created"))),
                 List.of(new Hold.Item(null, Long.valueOf(m.get("ga")), Integer.parseInt(m.get("qty")), null))));
     }
 
     private static String stockKey(long gaInventoryId) {
         return "ga:" + gaInventoryId;
+    }
+
+    private static String replayKey(long userId, String idempotencyKey) {
+        return "idem:" + userId + ":" + idempotencyKey;
+    }
+
+    /** @param salePhaseId null (hold cũ) → key không bao giờ tồn tại */
+    static String quotaKey(Long salePhaseId, long userId) {
+        return "quota:" + salePhaseId + ":" + userId;
     }
 
     private static String holdKey(UUID id) {

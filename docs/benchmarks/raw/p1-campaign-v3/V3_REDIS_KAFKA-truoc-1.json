@@ -1,0 +1,96 @@
+{
+  "strategy": "V3_REDIS_KAFKA-truoc",
+  "tickets": 70000,
+  "requests": 60000,
+  "vus": 200,
+  "performanceId": 219,
+  "holdsCreated": 60000,
+  "soldOut": 0,
+  "overloaded": 0,
+  "errors": 0,
+  "oversold": 0,
+  "finishedAt": "2026-12-22T06:34:49.858Z",
+  "http": {
+    "rps": 1983.6,
+    "p50_ms": 97.0,
+    "p95_ms": 201.5,
+    "p99_ms": 274.1,
+    "max_ms": 903.1,
+    "duration_s": 31
+  },
+  "invariants": {
+    "performanceId": 219,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 219,
+        "total": 70000,
+        "available": 10000,
+        "held": 60000,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0,
+    "redis": [
+      {
+        "gaInventoryId": 219,
+        "redisAvailable": 10000,
+        "dbAvailable": 10000,
+        "unsettled": 0,
+        "ok": true
+      }
+    ]
+  },
+  "pg_stat_statements": [
+    {
+      "calls": 328,
+      "mean_ms": 16.074,
+      "max_ms": 73.3,
+      "query": "WITH e AS ( SELECT * FROM unnest($1, $2, $3, $4, $5, $6, $7, $8) AS t(id, performance_id, user_id, i"
+    },
+    {
+      "calls": 60000,
+      "mean_ms": 0.01,
+      "max_ms": 2.5,
+      "query": "SELECT 1 FROM ONLY \"public\".\"hold\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+    },
+    {
+      "calls": 328,
+      "mean_ms": 0.241,
+      "max_ms": 4.0,
+      "query": "SELECT id FROM hold WHERE id = ANY($1)"
+    },
+    {
+      "calls": 328,
+      "mean_ms": 0.12,
+      "max_ms": 0.6,
+      "query": "UPDATE ga_inventory SET available = available + $1, version = version + 1 WHERE id = $2 AND availabl"
+    },
+    {
+      "calls": 330,
+      "mean_ms": 0.002,
+      "max_ms": 0.0,
+      "query": "BEGIN"
+    }
+  ],
+  "db": {
+    "calls": 61513,
+    "exec_ms": 6306,
+    "calls_per_request": 1.03,
+    "exec_ms_per_request": 0.105
+  },
+  "ledger_drain_s": 0.8,
+  "postgres_checkpoints_during_run": 1,
+  "prometheus": {
+    "app_cpu_avg": 0.987,
+    "hikari_pending_max": 0.0,
+    "hikari_acquire_avg_s": 0.0,
+    "pg_commits_per_s": 16.4,
+    "pg_rollbacks_per_s": 0.0,
+    "retries_bucket_empty": null,
+    "retries_deadlock": null,
+    "bucket_lock_all": null
+  }
+}

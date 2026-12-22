@@ -33,7 +33,7 @@ cache được mãi; availability nhỏ và đổi liên tục.
 | POST | `/api/admin/venues` | Tạo venue + sections (+ sinh ghế theo hàng/số ghế) |
 | POST | `/api/admin/events` | Tạo event |
 | POST | `/api/admin/performances` | Tạo suất, khu giá, gán ghế/khu GA vào khu giá, **khởi tạo inventory** |
-| POST | `/api/admin/performances/{perfId}/sale-phases` | Tạo đợt bán |
+| POST | `/api/admin/performances/{perfId}/sale-phases` | Tạo đợt bán `{startsAt, endsAt, perUserLimit}` (`kind` mặc định `GENERAL`; loại khác → `501` tới P4). `409 sale-phase-overlap` nếu chồng giờ |
 
 ## 3. Hold (giữ vé)
 
@@ -54,7 +54,7 @@ X-User-Id: 42
 ```
 
 Lỗi: `409 seat-unavailable` (kèm danh sách ghế đã mất), `409 sold-out`, `422 limit-exceeded`,
-`403 sale-not-open`.
+`403 sale-not-open` (cả khi suất chưa có đợt bán nào).
 
 Hold ghế là **all-or-nothing**: giữ được tất cả ghế yêu cầu hoặc không giữ ghế nào.
 

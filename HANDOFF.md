@@ -175,10 +175,20 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - `kill -9` app giữa lúc bán: không mất hold. Chưa thử Redis/Redpanda chết và nhiều instance (kịch bản 5, P7).
 - Chiến lược mặc định vẫn là `V2B_LOCK_LATE_PRECHECK`.
 
+### Đã xong (phiên 2026-12-22 — P1 `campaign`)
+
+- Module `campaign`: đợt bán `GENERAL`, giới hạn vé mỗi user, trả quota khi huỷ/hết hạn; chạy với mọi chiến lược v0–v3.
+  Migration `V4__sale_phase_no_overlap.sql`, ADR-0009. Tổng 53 test pass.
+- **Suất diễn phải có đợt bán đang mở mới giữ được vé** (`403 sale-not-open`). `k6/lib/setup.js` đã tự tạo đợt bán.
+- v3: key Kafka đổi sang `performanceId`; event mang thêm `salePhaseId`.
+- Chi phí (`docs/benchmarks/2026-12-22-p1-campaign-cost.md`), median req/s trước → sau: v2b 1.225 → 769 (−37%, chưa rõ
+  hết nguyên nhân); v3 1.984 → 2.034 (trong mức nhiễu).
+
 ### Việc tiếp theo
 
-1. Hoàn thiện P1 còn thiếu: module `campaign` (sale_phase, giới hạn/user qua `user_purchase`), `order` (checkout từ hold,
+1. Hoàn thiện P1 còn thiếu: module `order` (checkout từ hold,
    state machine CAS), `payment` (mock gateway + webhook idempotent + reconciler), API `GET /api/events` danh sách.
-   Lưu ý: `order` chuyển hold sang `CONVERTED` phải đi qua Redis khi chạy v3 (ADR-0008).
+   Lưu ý: `order` chuyển hold sang `CONVERTED` phải đi qua Redis khi chạy v3 (ADR-0008), và giữ nguyên quota (ADR-0009).
 2. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.
-3. Thí nghiệm tuỳ chọn: `synchronous_commit=off` để thấy sàn fsync (không làm mặc định).
+3. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` và bỏ khoá ngoại
+   `user_purchase → sale_phase` để tìm nguyên nhân −37% của `campaign` trên v2b.

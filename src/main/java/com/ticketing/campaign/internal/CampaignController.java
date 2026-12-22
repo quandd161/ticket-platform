@@ -1,0 +1,39 @@
+package com.ticketing.campaign.internal;
+
+import java.time.Instant;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.ticketing.campaign.SalePhase;
+import com.ticketing.shared.BusinessException;
+
+/** Admin (P1 chưa có auth). Đọc đợt bán: xem GET /api/performances/{id}. */
+@RestController
+class CampaignController {
+
+    private final CampaignService campaign;
+
+    CampaignController(CampaignService campaign) {
+        this.campaign = campaign;
+    }
+
+    /** @param kind bỏ trống = GENERAL */
+    record CreateSalePhase(SalePhase.Kind kind, Instant startsAt, Instant endsAt, int perUserLimit) {
+    }
+
+    @PostMapping("/api/admin/performances/{performanceId}/sale-phases")
+    @ResponseStatus(HttpStatus.CREATED)
+    SalePhase create(@PathVariable long performanceId, @RequestBody CreateSalePhase req) {
+        if (req.startsAt() == null || req.endsAt() == null) {
+            throw BusinessException.invalid("startsAt and endsAt are required");
+        }
+        var kind = req.kind() == null ? SalePhase.Kind.GENERAL : req.kind();
+        return campaign.createPhase(performanceId,
+                new SalePhase(0, kind, req.startsAt(), req.endsAt(), req.perUserLimit()));
+    }
+}

@@ -3,6 +3,7 @@ package com.ticketing.catalog.internal;
 import java.time.Instant;
 import java.util.List;
 
+import com.ticketing.campaign.SalePhase;
 import com.ticketing.inventory.GaAvailability;
 
 final class CatalogDtos {
@@ -48,6 +49,6 @@ final class CatalogDtos {
     }
 
     record PerformanceView(long id, long eventId, long venueId, Instant startsAt, String status,
-            List<PriceZoneView> priceZones, List<GaAvailability> gaInventories, Instant serverTime) {
+            List<PriceZoneView> priceZones, List<GaAvailability> gaInventories, List<SalePhase> salePhases, Instant serverTime) {
     }
 }

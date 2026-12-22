@@ -10,7 +10,10 @@ function post(baseUrl, path, body) {
   return res.json();
 }
 
-/** Tạo venue + event + suất diễn có một khu vé đứng (GA) với `capacity` vé. */
+/**
+ * Tạo venue + event + suất diễn có một khu vé đứng (GA) với `capacity` vé, và một đợt bán đang mở.
+ * SALE_PHASE=0: bỏ đợt bán, chỉ để đo bản app cũ chưa có module campaign.
+ */
 export function createGaPerformance(baseUrl, capacity, label) {
   const venue = post(baseUrl, '/api/admin/venues', {
     name: `Load Arena ${label}`, city: 'HCM',
@@ -22,6 +25,13 @@ export function createGaPerformance(baseUrl, capacity, label) {
     startsAt: new Date(Date.now() + 7 * 86400e3).toISOString(),
     priceZones: [{ code: 'GA', name: 'GA', price: 1500000, sectionCodes: ['GA'] }],
   });
+  if (__ENV.SALE_PHASE !== '0') {
+    post(baseUrl, `/api/admin/performances/${perf.id}/sale-phases`, {
+      startsAt: new Date(Date.now() - 60e3).toISOString(),
+      endsAt: new Date(Date.now() + 86400e3).toISOString(),
+      perUserLimit: parseInt(__ENV.PER_USER_LIMIT || '4'),
+    });
+  }
   return { performanceId: perf.id, gaInventoryId: perf.gaInventories[0].gaInventoryId };
 }
 

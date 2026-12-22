@@ -1,0 +1,102 @@
+{
+  "strategy": "V3_REDIS_KAFKA-truoc",
+  "tickets": 70000,
+  "requests": 60000,
+  "vus": 200,
+  "performanceId": 225,
+  "holdsCreated": 60000,
+  "soldOut": 0,
+  "overloaded": 0,
+  "errors": 0,
+  "oversold": 0,
+  "finishedAt": "2026-12-22T06:38:15.538Z",
+  "http": {
+    "rps": 2247.2,
+    "p50_ms": 75.7,
+    "p95_ms": 185.8,
+    "p99_ms": 275.8,
+    "max_ms": 2357.4,
+    "duration_s": 32
+  },
+  "invariants": {
+    "performanceId": 225,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 225,
+        "total": 70000,
+        "available": 10000,
+        "held": 60000,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0,
+    "redis": [
+      {
+        "gaInventoryId": 225,
+        "redisAvailable": 10000,
+        "dbAvailable": 10000,
+        "unsettled": 0,
+        "ok": true
+      }
+    ]
+  },
+  "pg_stat_statements": [
+    {
+      "calls": 328,
+      "mean_ms": 13.92,
+      "max_ms": 67.2,
+      "query": "WITH e AS ( SELECT * FROM unnest($1, $2, $3, $4, $5, $6, $7, $8) AS t(id, performance_id, user_id, i"
+    },
+    {
+      "calls": 60000,
+      "mean_ms": 0.009,
+      "max_ms": 5.7,
+      "query": "SELECT 1 FROM ONLY \"public\".\"hold\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+    },
+    {
+      "calls": 328,
+      "mean_ms": 0.225,
+      "max_ms": 1.9,
+      "query": "SELECT id FROM hold WHERE id = ANY($1)"
+    },
+    {
+      "calls": 328,
+      "mean_ms": 0.118,
+      "max_ms": 2.4,
+      "query": "UPDATE ga_inventory SET available = available + $1, version = version + 1 WHERE id = $2 AND availabl"
+    },
+    {
+      "calls": 200,
+      "mean_ms": 0.024,
+      "max_ms": 0.1,
+      "query": "SELECT performance_id, available FROM ga_inventory WHERE id = $1"
+    },
+    {
+      "calls": 330,
+      "mean_ms": 0.002,
+      "max_ms": 0.0,
+      "query": "BEGIN"
+    }
+  ],
+  "db": {
+    "calls": 61707,
+    "exec_ms": 6146,
+    "calls_per_request": 1.03,
+    "exec_ms_per_request": 0.102
+  },
+  "ledger_drain_s": 0.1,
+  "postgres_checkpoints_during_run": 0,
+  "prometheus": {
+    "app_cpu_avg": 0.882,
+    "hikari_pending_max": 0.0,
+    "hikari_acquire_avg_s": 0.006,
+    "pg_commits_per_s": 25.133,
+    "pg_rollbacks_per_s": 0.0,
+    "retries_bucket_empty": null,
+    "retries_deadlock": null,
+    "bucket_lock_all": null
+  }
+}

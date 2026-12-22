@@ -1,0 +1,106 @@
+{
+  "strategy": "V2B_LOCK_LATE_PRECHECK-truoc",
+  "tickets": 40000,
+  "requests": 30000,
+  "vus": 200,
+  "performanceId": 213,
+  "holdsCreated": 30000,
+  "soldOut": 0,
+  "overloaded": 0,
+  "errors": 0,
+  "oversold": 0,
+  "finishedAt": "2026-12-22T06:31:18.576Z",
+  "http": {
+    "rps": 1295.3,
+    "p50_ms": 93.4,
+    "p95_ms": 506.6,
+    "p99_ms": 979.2,
+    "max_ms": 3303.5,
+    "duration_s": 25
+  },
+  "invariants": {
+    "performanceId": 213,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 213,
+        "total": 40000,
+        "available": 10000,
+        "held": 30000,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0,
+    "redis": []
+  },
+  "pg_stat_statements": [
+    {
+      "calls": 30000,
+      "mean_ms": 12.797,
+      "max_ms": 365.6,
+      "query": "UPDATE ga_inventory SET available = available - $1, version = version + 1 WHERE id = $2 AND availabl"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.117,
+      "max_ms": 33.5,
+      "query": "INSERT INTO hold_item (hold_id, seat_id, ga_inventory_id, quantity, bucket_no) VALUES ($1, $2, $3, $"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.079,
+      "max_ms": 28.5,
+      "query": "INSERT INTO hold (id, performance_id, user_id, status, idempotency_key, expires_at, created_at) VALU"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.036,
+      "max_ms": 1.3,
+      "query": "SELECT id FROM hold WHERE user_id = $1 AND idempotency_key = $2"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.034,
+      "max_ms": 9.1,
+      "query": "SELECT 1 FROM ONLY \"public\".\"hold\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.034,
+      "max_ms": 1.3,
+      "query": "SELECT performance_id FROM ga_inventory WHERE id = $1"
+    },
+    {
+      "calls": 30000,
+      "mean_ms": 0.032,
+      "max_ms": 2.8,
+      "query": "SELECT available FROM ga_inventory WHERE id = $1"
+    },
+    {
+      "calls": 30002,
+      "mean_ms": 0.001,
+      "max_ms": 0.1,
+      "query": "BEGIN"
+    }
+  ],
+  "db": {
+    "calls": 240147,
+    "exec_ms": 394079,
+    "calls_per_request": 8.0,
+    "exec_ms_per_request": 13.136
+  },
+  "ledger_drain_s": 0.1,
+  "postgres_checkpoints_during_run": 0,
+  "prometheus": {
+    "app_cpu_avg": 0.909,
+    "hikari_pending_max": 180.0,
+    "hikari_acquire_avg_s": 0.037,
+    "pg_commits_per_s": 4842.2,
+    "pg_rollbacks_per_s": 0.0,
+    "retries_bucket_empty": null,
+    "retries_deadlock": null,
+    "bucket_lock_all": null
+  }
+}

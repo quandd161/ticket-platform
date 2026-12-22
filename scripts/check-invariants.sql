@@ -32,10 +32,19 @@ FROM hold_item hi JOIN hold h ON h.id = hi.hold_id
 WHERE h.performance_id = :perf AND hi.seat_id IS NOT NULL AND h.status IN ('ACTIVE', 'CONVERTED')
 GROUP BY hi.seat_id HAVING count(*) > 1;
 
-\echo '--- #2 Không có hai hold cùng (user, idempotency_key) — được UNIQUE chặn; kiểm tra giới hạn/user khi có sale_phase'
-SELECT up.user_id, up.sale_phase_id, up.quantity, sp.per_user_limit
-FROM user_purchase up JOIN sale_phase sp ON sp.id = up.sale_phase_id
-WHERE sp.performance_id = :perf AND up.quantity > sp.per_user_limit;
+\echo '--- #2 Giới hạn/user: bộ đếm user_purchase khớp với hold và không vượt per_user_limit'
+WITH held AS (
+    SELECT h.user_id, h.sale_phase_id, sum(hi.quantity) AS quantity
+    FROM hold h JOIN hold_item hi ON hi.hold_id = h.id
+    WHERE h.performance_id = :perf AND h.status IN ('ACTIVE', 'CONVERTED') AND h.sale_phase_id IS NOT NULL
+    GROUP BY h.user_id, h.sale_phase_id),
+counted AS (
+    SELECT up.user_id, up.sale_phase_id, up.quantity, sp.per_user_limit
+    FROM user_purchase up JOIN sale_phase sp ON sp.id = up.sale_phase_id
+    WHERE sp.performance_id = :perf)
+SELECT user_id, sale_phase_id, c.quantity AS counted, held.quantity AS held, c.per_user_limit
+FROM counted c FULL JOIN held USING (user_id, sale_phase_id)
+WHERE coalesce(c.quantity, 0) <> coalesce(held.quantity, 0) OR c.quantity > c.per_user_limit;
 
 \echo '--- #3 Hold quá hạn > 30s vẫn ACTIVE (sweeper chậm/hỏng)'
 SELECT id, user_id, expires_at FROM hold

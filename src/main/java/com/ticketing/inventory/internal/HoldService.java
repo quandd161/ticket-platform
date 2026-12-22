@@ -15,6 +15,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ticketing.campaign.CampaignApi;
+import com.ticketing.campaign.Quota;
+import com.ticketing.campaign.SalePhase;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.shared.Ids;
 
@@ -29,16 +32,25 @@ class HoldService implements Holds {
     /** Số lần chọn một bucket trước khi chuyển sang khoá mọi bucket (v2c). */
     private static final int MAX_BUCKET_PICKS = 2;
 
+    /** User đã chạm giới hạn của đợt bán. Ném trong transaction để rollback cả hold. */
+    private static final class LimitExceeded extends RuntimeException {
+    }
+
     private final InventoryRepository repo;
+    private final CampaignApi campaign;
+    private final HoldReturns returns;
     private final GaReservationStrategy gaStrategy;
     private final InventoryProperties props;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final MeterRegistry meters;
 
-    HoldService(InventoryRepository repo, List<GaReservationStrategy> strategies, InventoryProperties props,
-            TransactionTemplate tx, Clock clock, MeterRegistry meters) {
+    HoldService(InventoryRepository repo, CampaignApi campaign, HoldReturns returns,
+            List<GaReservationStrategy> strategies, InventoryProperties props, TransactionTemplate tx, Clock clock,
+            MeterRegistry meters) {
         this.repo = repo;
+        this.campaign = campaign;
+        this.returns = returns;
         Map<InventoryProperties.GaStrategy, GaReservationStrategy> byKind = strategies.stream()
                 .collect(Collectors.toMap(GaReservationStrategy::kind, Function.identity()));
         this.gaStrategy = byKind.get(props.gaStrategy());
@@ -67,6 +79,8 @@ class HoldService implements Holds {
         }
 
         Instant now = clock.instant();
+        SalePhase phase = campaign.openPhase(performanceId, now);
+        Quota quota = new Quota(userId, phase.id(), quantity);
         UUID holdId = Ids.uuidV7();
         Placement placement = gaStrategy.plan(gaInventoryId, quantity);
         try {
@@ -75,8 +89,9 @@ class HoldService implements Holds {
                 Hold hold = null;
                 try {
                     hold = tx.execute(status -> {
-                        Hold created = createHold(target, gaInventoryId, quantity, bucketNo -> new Hold(holdId,
-                                performanceId, userId, Hold.Status.ACTIVE, idempotencyKey, now.plus(props.holdTtl()), now,
+                        Hold created = createHold(target, gaInventoryId, quota, bucketNo -> new Hold(holdId,
+                                performanceId, userId, phase.id(), Hold.Status.ACTIVE, idempotencyKey,
+                                now.plus(props.holdTtl()), now,
                                 List.of(new Hold.Item(null, gaInventoryId, quantity, bucketNo))));
                         if (created == null) {
                             status.setRollbackOnly(); // không trừ được kho: bỏ cả hold đã INSERT lẫn lock
@@ -101,6 +116,14 @@ class HoldService implements Holds {
                 countRetry("bucket-empty");
                 placement = attempt < MAX_BUCKET_PICKS ? gaStrategy.plan(gaInventoryId, quantity) : Placement.ALL_BUCKETS;
             }
+        } catch (LimitExceeded e) {
+            // Bản song song cùng Idempotency-Key có thể vừa chiếm hết quota: đó là replay, không phải vượt giới hạn.
+            var winner = repo.findHoldIdByIdempotencyKey(userId, idempotencyKey);
+            if (winner.isPresent()) {
+                return new HoldResult(repo.findHold(winner.get()).orElseThrow(), true);
+            }
+            countRequest("limit-exceeded");
+            throw phase.limitExceeded();
         } catch (DuplicateKeyException e) {
             // Hai request cùng Idempotency-Key chạy song song: request thua trả về hold của request thắng.
             UUID winner = repo.findHoldIdByIdempotencyKey(userId, idempotencyKey).orElseThrow(() -> e);
@@ -110,19 +133,34 @@ class HoldService implements Holds {
         throw new BusinessException(HttpStatus.CONFLICT, "sold-out", "Not enough tickets left");
     }
 
-    /** Chạy trong transaction. @return null nếu không trừ được kho ở {@code target}. */
-    private Hold createHold(Placement target, long gaInventoryId, int quantity, Function<Integer, Hold> newHold) {
+    /**
+     * Chạy trong transaction. Quota luôn lấy trước kho (cùng thứ tự khoá với {@link HoldReturns}).
+     *
+     * @return null nếu không trừ được kho ở {@code target}
+     */
+    private Hold createHold(Placement target, long gaInventoryId, Quota quota, Function<Integer, Hold> newHold) {
+        int quantity = quota.quantity();
         if (target.kind() == Placement.Kind.ALL_BUCKETS) {
+            acquire(quota);
             // Chỉ biết bucket sau khi khoá, nên INSERT sau: lock dài hơn, chấp nhận vì nhánh này hiếm.
             var bucket = gaStrategy.reserveAcrossBuckets(gaInventoryId, quantity);
             return bucket.isPresent() ? insert(newHold.apply(bucket.getAsInt())) : null;
         }
         Hold hold = newHold.apply(target.bucketNo());
         if (gaStrategy.lockLate()) {
-            insert(hold); // không đụng dòng nóng; trừ kho (lấy lock) là câu cuối trước COMMIT
+            insert(hold);
+            acquire(quota);
+            // Tới đây chưa đụng dòng nóng; trừ kho (lấy lock) là câu cuối trước COMMIT.
             return reserve(target, gaInventoryId, quantity) ? hold : null;
         }
+        acquire(quota);
         return reserve(target, gaInventoryId, quantity) ? insert(hold) : null;
+    }
+
+    private void acquire(Quota quota) {
+        if (!campaign.tryAcquire(List.of(quota))) {
+            throw new LimitExceeded();
+        }
     }
 
     private Hold insert(Hold hold) {
@@ -156,7 +194,7 @@ class HoldService implements Holds {
         get(holdId, userId);
         tx.executeWithoutResult(status -> {
             if (repo.transitionFromActive(holdId, userId, Hold.Status.RELEASED)) {
-                repo.returnStock(List.of(holdId));
+                returns.giveBack(List.of(holdId));
                 meters.counter("ticketing.hold.releases", "reason", "user").increment();
             }
         });
@@ -167,7 +205,7 @@ class HoldService implements Holds {
         Integer n = tx.execute(status -> {
             List<UUID> ids = repo.expireBatch(clock.instant(), props.sweeper().batchSize());
             if (!ids.isEmpty()) {
-                repo.returnStock(ids);
+                returns.giveBack(ids);
             }
             return ids.size();
         });

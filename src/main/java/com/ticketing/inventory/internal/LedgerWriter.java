@@ -2,6 +2,7 @@ package com.ticketing.inventory.internal;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -16,14 +17,17 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ticketing.campaign.CampaignApi;
+import com.ticketing.campaign.Quota;
+
 import io.micrometer.core.instrument.MeterRegistry;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Ghi event kho vào Postgres theo lô: một transaction, và mỗi dòng {@code ga_inventory} chỉ UPDATE một lần (câu cuối).
+ * Ghi event kho vào Postgres theo lô: một transaction, và mỗi dòng {@code ga_inventory} chỉ UPDATE một lần (câu cuối, sau quota).
  * Nhận trùng an toàn: INSERT hold ON CONFLICT DO NOTHING, kết thúc hold bằng CAS, chỉ tính kho cho dòng thật sự đổi.
  * <p>
- * Postgres vẫn là chốt chặn cuối: nếu Redis cho qua nhiều hơn kho thật (ví dụ Redis mất dữ liệu), hold thừa bị từ chối.
+ * Postgres vẫn là chốt chặn cuối: nếu Redis cho qua nhiều hơn kho thật hoặc quá giới hạn mỗi user (ví dụ Redis mất dữ liệu), hold thừa bị từ chối.
  */
 @Component
 @V3Only
@@ -32,18 +36,26 @@ class LedgerWriter {
     static final String TOPIC = "inventory.reservations";
     private static final Logger log = LoggerFactory.getLogger(LedgerWriter.class);
 
-    /** Kho trong DB không đủ cho cả lô. */
+    /** DB không nhận được cả lô: hết kho, hoặc user vượt giới hạn của đợt bán. */
     private static final class ShortageException extends RuntimeException {
+        final boolean stock;
+
+        ShortageException(boolean stock) {
+            this.stock = stock;
+        }
     }
 
     private final InventoryRepository repo;
+    private final CampaignApi campaign;
     private final RedisStock stock;
     private final TransactionTemplate tx;
     private final JsonMapper json;
     private final MeterRegistry meters;
 
-    LedgerWriter(InventoryRepository repo, RedisStock stock, TransactionTemplate tx, JsonMapper json, MeterRegistry meters) {
+    LedgerWriter(InventoryRepository repo, CampaignApi campaign, RedisStock stock, TransactionTemplate tx, JsonMapper json,
+            MeterRegistry meters) {
         this.repo = repo;
+        this.campaign = campaign;
         this.stock = stock;
         this.tx = tx;
         this.json = json;
@@ -64,7 +76,8 @@ class LedgerWriter {
                 try {
                     applyInOneTransaction(List.of(event));
                 } catch (ShortageException one) {
-                    reject(event, false, "stock");
+                    // Bên nào Redis đếm thiếu thì giữ nguyên số đã trừ/cộng, chỉ trả bên còn lại.
+                    reject(event, !one.stock, one.stock, one.stock ? "stock" : "limit");
                 }
             }
         }
@@ -85,27 +98,45 @@ class LedgerWriter {
             }
             // Gộp mọi thay đổi kho của lô; TreeMap → khoá các dòng kho theo thứ tự id.
             Map<Long, Integer> delta = new TreeMap<>();
+            Map<QuotaKey, Integer> quota = new HashMap<>();
             for (HoldEvent e : events) {
                 boolean changed = e.type() == HoldEvent.Type.RESERVED ? inserted.remove(e.holdId()) : ended.remove(e.holdId());
                 if (changed) {
-                    delta.merge(e.gaInventoryId(), e.type() == HoldEvent.Type.RESERVED ? -e.quantity() : e.quantity(), Integer::sum);
+                    int taken = e.type() == HoldEvent.Type.RESERVED ? e.quantity() : -e.quantity();
+                    delta.merge(e.gaInventoryId(), -taken, Integer::sum);
+                    if (e.salePhaseId() != null) {
+                        quota.merge(new QuotaKey(e.userId(), e.salePhaseId()), taken, Integer::sum);
+                    }
                 }
+            }
+            campaign.giveBack(quotas(quota, -1));
+            if (!campaign.tryAcquire(quotas(quota, 1))) {
+                throw new ShortageException(false);
             }
             delta.forEach((ga, d) -> {
                 if (d != 0 && !repo.adjustStock(ga, d)) {
-                    throw new ShortageException();
+                    throw new ShortageException(true);
                 }
             });
             // Không INSERT được và cũng không phải nhận trùng: user đã có hold khác với cùng Idempotency-Key.
             Set<UUID> present = new HashSet<>(repo.existingHolds(ids(reserved)));
             return reserved.stream().filter(e -> !present.contains(e.holdId())).toList();
         });
-        conflicts.forEach(e -> reject(e, true, "duplicate-key"));
+        conflicts.forEach(e -> reject(e, true, true, "duplicate-key"));
     }
 
-    private void reject(HoldEvent e, boolean returnStock, String reason) {
+    private record QuotaKey(long userId, long salePhaseId) {
+    }
+
+    /** Các thay đổi quota cùng dấu với {@code sign}, đổi sang số dương. */
+    private static List<Quota> quotas(Map<QuotaKey, Integer> changes, int sign) {
+        return changes.entrySet().stream().filter(c -> c.getValue() * sign > 0)
+                .map(c -> new Quota(c.getKey().userId(), c.getKey().salePhaseId(), c.getValue() * sign)).toList();
+    }
+
+    private void reject(HoldEvent e, boolean returnStock, boolean returnQuota, String reason) {
         if (e.type() == HoldEvent.Type.RESERVED) {
-            stock.reject(e, returnStock);
+            stock.reject(e, returnStock, returnQuota);
             log.error("Ledger rejected hold {} of ga_inventory {} ({})", e.holdId(), e.gaInventoryId(), reason);
             meters.counter("ticketing.ledger.rejected", "reason", reason).increment();
         }

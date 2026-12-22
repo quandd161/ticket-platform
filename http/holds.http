@@ -22,6 +22,12 @@ Content-Type: application/json
     { "code": "GA",  "name": "Vé đứng", "price": 800000,  "sectionCodes": ["GA"] },
     { "code": "VIP", "name": "VIP",     "price": 3000000, "sectionCodes": ["VIP"] } ] }
 
+### Mở bán: tối đa 4 vé mỗi người (chưa có đợt bán đang mở → giữ vé trả 403 sale-not-open)
+POST http://localhost:8080/api/admin/performances/1/sale-phases
+Content-Type: application/json
+
+{ "startsAt": "2026-12-01T00:00:00Z", "endsAt": "2027-03-01T00:00:00Z", "perUserLimit": 4 }
+
 ### Giữ 2 vé đứng
 POST http://localhost:8080/api/performances/1/holds
 Content-Type: application/json

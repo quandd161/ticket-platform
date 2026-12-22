@@ -1,0 +1,109 @@
+{
+  "strategy": "V3_REDIS_KAFKA-sau",
+  "tickets": 70000,
+  "requests": 60000,
+  "vus": 200,
+  "performanceId": 223,
+  "holdsCreated": 60000,
+  "soldOut": 0,
+  "overloaded": 0,
+  "errors": 0,
+  "oversold": 0,
+  "finishedAt": "2026-12-22T06:37:07.998Z",
+  "http": {
+    "rps": 2033.7,
+    "p50_ms": 90.2,
+    "p95_ms": 212.9,
+    "p99_ms": 295.5,
+    "max_ms": 600.3,
+    "duration_s": 30
+  },
+  "invariants": {
+    "performanceId": 223,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 223,
+        "total": 70000,
+        "available": 10000,
+        "held": 60000,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "overdueActiveHolds": 0,
+    "quotaViolations": 0,
+    "redis": [
+      {
+        "gaInventoryId": 223,
+        "redisAvailable": 10000,
+        "dbAvailable": 10000,
+        "unsettled": 0,
+        "ok": true
+      }
+    ]
+  },
+  "pg_stat_statements": [
+    {
+      "calls": 347,
+      "mean_ms": 13.626,
+      "max_ms": 71.0,
+      "query": "WITH e AS ( SELECT * FROM unnest($1, $2, $3, $4, $5, $6, $7, $8, $9) AS t(id, performance_id, user_i"
+    },
+    {
+      "calls": 347,
+      "mean_ms": 8.191,
+      "max_ms": 66.2,
+      "query": "INSERT INTO user_purchase AS up (user_id, sale_phase_id, quantity) SELECT q.user_id, q.sale_phase_id"
+    },
+    {
+      "calls": 60005,
+      "mean_ms": 0.01,
+      "max_ms": 1.9,
+      "query": "SELECT 1 FROM ONLY \"public\".\"venue\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+    },
+    {
+      "calls": 60000,
+      "mean_ms": 0.009,
+      "max_ms": 3.7,
+      "query": "SELECT 1 FROM ONLY \"public\".\"hold\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x"
+    },
+    {
+      "calls": 347,
+      "mean_ms": 0.26,
+      "max_ms": 4.7,
+      "query": "SELECT id FROM hold WHERE id = ANY($1)"
+    },
+    {
+      "calls": 347,
+      "mean_ms": 0.119,
+      "max_ms": 0.5,
+      "query": "UPDATE ga_inventory SET available = available + $1, version = version + 1 WHERE id = $2 AND availabl"
+    },
+    {
+      "calls": 349,
+      "mean_ms": 0.003,
+      "max_ms": 0.4,
+      "query": "BEGIN"
+    }
+  ],
+  "db": {
+    "calls": 121931,
+    "exec_ms": 9258,
+    "calls_per_request": 2.03,
+    "exec_ms_per_request": 0.154
+  },
+  "ledger_drain_s": 0.2,
+  "postgres_checkpoints_during_run": 0,
+  "prometheus": {
+    "app_cpu_avg": 0.979,
+    "hikari_pending_max": 0.0,
+    "hikari_acquire_avg_s": 0.0,
+    "pg_commits_per_s": 19.12,
+    "pg_rollbacks_per_s": 0.0,
+    "retries_bucket_empty": null,
+    "retries_deadlock": null,
+    "bucket_lock_all": null
+  }
+}
