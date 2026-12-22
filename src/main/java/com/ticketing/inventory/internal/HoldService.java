@@ -219,13 +219,13 @@ class HoldService implements Holds {
 
     @Override
     public boolean convert(UUID holdId) {
-        return repo.convert(holdId);
+        return Boolean.TRUE.equals(tx.execute(status -> repo.convert(holdId)));
     }
 
     @Override
     public int expireOverdue(Collection<UUID> keep) {
         Integer n = tx.execute(status -> {
-            List<UUID> ids = repo.expireBatch(clock.instant(), keep, props.sweeper().batchSize());
+            List<UUID> ids = repo.expireBatch(clock.instant(), keep, false, props.sweeper().batchSize());
             if (!ids.isEmpty()) {
                 returns.giveBack(ids);
             }

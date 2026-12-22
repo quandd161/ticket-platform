@@ -1,6 +1,5 @@
 package com.ticketing.catalog.internal;
 
-import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
@@ -20,18 +19,14 @@ import com.ticketing.catalog.internal.CatalogDtos.EventView;
 import com.ticketing.catalog.internal.CatalogDtos.ListedStatus;
 import com.ticketing.catalog.internal.CatalogDtos.PerformanceView;
 import com.ticketing.catalog.internal.CatalogDtos.VenueView;
-import com.ticketing.inventory.GaAvailability;
-import com.ticketing.inventory.InventoryApi;
 
 @RestController
 class CatalogController {
 
     private final CatalogService catalog;
-    private final InventoryApi inventory;
 
-    CatalogController(CatalogService catalog, InventoryApi inventory) {
+    CatalogController(CatalogService catalog) {
         this.catalog = catalog;
-        this.inventory = inventory;
     }
 
     // ---------- admin (P1 chưa có auth) ----------
@@ -70,10 +65,5 @@ class CatalogController {
     @GetMapping("/api/performances/{performanceId}")
     PerformanceView performance(@PathVariable long performanceId) {
         return catalog.performance(performanceId);
-    }
-
-    @GetMapping("/api/performances/{performanceId}/availability")
-    List<GaAvailability> availability(@PathVariable long performanceId) {
-        return inventory.gaAvailability(performanceId);
     }
 }

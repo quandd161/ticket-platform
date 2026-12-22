@@ -39,8 +39,30 @@ Idempotency-Key: demo-1
 
 { "gaInventoryId": 1, "quantity": 2 }
 
-### Kho còn lại
+### Sơ đồ ghế (tĩnh)
+GET http://localhost:8080/api/performances/1/seat-map
+
+### Giữ hai ghế tự chọn (thay id ghế lấy từ seat-map)
+POST http://localhost:8080/api/performances/1/holds
+Content-Type: application/json
+X-User-Id: 43
+Idempotency-Key: demo-seats-1
+
+{ "seatIds": [1, 2] }
+
+### Giữ hai ghế liền nhau tốt nhất (thay priceZoneId của khu VIP)
+POST http://localhost:8080/api/performances/1/holds
+Content-Type: application/json
+X-User-Id: 44
+Idempotency-Key: demo-best-1
+
+{ "bestAvailable": { "priceZoneId": 2, "quantity": 2 } }
+
+### Kho còn lại và ghế không còn trống
 GET http://localhost:8080/api/performances/1/availability
+
+### Theo dõi trực tiếp (dùng curl -N cho dễ xem)
+GET http://localhost:8080/api/performances/1/availability/stream
 
 ### Huỷ hold (thay holdId)
 DELETE http://localhost:8080/api/holds/REPLACE_ME

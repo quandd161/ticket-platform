@@ -20,6 +20,7 @@ import com.ticketing.catalog.internal.CatalogDtos.PerformanceSummary;
 import com.ticketing.catalog.internal.CatalogDtos.PriceZoneView;
 import com.ticketing.catalog.internal.CatalogDtos.SectionKind;
 import com.ticketing.catalog.internal.CatalogDtos.SectionView;
+import com.ticketing.inventory.SeatPosition;
 
 @Repository
 class CatalogRepository {
@@ -58,10 +59,25 @@ class CatalogRepository {
                 .list();
     }
 
-    long[] seatIds(long sectionId) {
-        return jdbc.sql("SELECT id FROM seat WHERE section_id = ? ORDER BY id")
-                .param(sectionId).query(Long.class).list()
-                .stream().mapToLong(Long::longValue).toArray();
+    List<SeatPosition> seatPositions(long sectionId) {
+        return jdbc.sql("""
+                SELECT id, dense_rank() OVER (ORDER BY y), seat_number FROM seat
+                WHERE section_id = ? ORDER BY y, seat_number""")
+                .param(sectionId)
+                .query((rs, i) -> new SeatPosition(rs.getLong(1), rs.getInt(2), rs.getInt(3))).list();
+    }
+
+    record PlacedSeat(long sectionId, String sectionCode, String sectionName, long seatId, String rowLabel, int number, int x, int y) {
+    }
+
+    List<PlacedSeat> seats(Collection<Long> sectionIds) {
+        return jdbc.sql("""
+                SELECT s.id, s.code, s.name, t.id, t.row_label, t.seat_number, t.x, t.y
+                FROM section s JOIN seat t ON t.section_id = s.id
+                WHERE s.id = ANY(?) ORDER BY s.id, t.y, t.seat_number""")
+                .param(new SqlArrayValue("bigint", sectionIds.toArray()))
+                .query((rs, i) -> new PlacedSeat(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getString(5),
+                        rs.getInt(6), rs.getInt(7), rs.getInt(8))).list();
     }
 
     boolean venueExists(long id) {

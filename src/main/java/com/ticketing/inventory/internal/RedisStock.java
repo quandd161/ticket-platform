@@ -14,6 +14,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
+import com.ticketing.campaign.Quota;
 import com.ticketing.campaign.SalePhase;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -38,6 +39,9 @@ class RedisStock {
     private static final String KNOWN = "ga:known";
     /** Hold ở Redis sống lâu hơn thời hạn giữ vé, để huỷ/hết hạn/ghi DB trễ vẫn thấy nó. */
     private static final Duration KEEP_AFTER_EXPIRY = Duration.ofHours(1);
+
+    /** Dài hơn nhiều so với một lần ghi DB (chờ connection 5 giây). Hết hạn khi app chết giữa chừng. */
+    private static final Duration CLAIM_TTL = Duration.ofSeconds(30);
 
     enum Outcome {
         OK, REPLAY, NOT_LOADED, WRONG_PERFORMANCE, SOLD_OUT, LIMIT_EXCEEDED
@@ -156,6 +160,27 @@ class RedisStock {
             return 1
             """, Long.class);
 
+    /**
+     * Hold ghế nằm ở Postgres nhưng dùng chung giới hạn mỗi user với vé đứng, nên phải chiếm quota ở đây trước. Key
+     * Idempotency được đặt tạm (TTL ngắn) để bản song song cùng key chờ kết quả thay vì bị tính vượt giới hạn.
+     */
+    private static final RedisScript<String> CLAIM = new DefaultRedisScript<>("""
+            local old = redis.call('GET', KEYS[2])
+            if old then return old end
+            if tonumber(redis.call('GET', KEYS[1]) or '0') + tonumber(ARGV[1]) > tonumber(ARGV[2]) then return '-' end
+            redis.call('INCRBY', KEYS[1], ARGV[1])
+            redis.call('PEXPIREAT', KEYS[1], ARGV[3])
+            redis.call('SET', KEYS[2], ARGV[4], 'PX', ARGV[5])
+            return ''
+            """, String.class);
+
+    /** ARGV[2]: id hold của chính lần chiếm này, để không xoá key của request khác. '' = chỉ trả quota. */
+    private static final RedisScript<Long> UNCLAIM = new DefaultRedisScript<>(GIVE_BACK_QUOTA + """
+            giveBackQuota(KEYS[1], ARGV[1])
+            if KEYS[2] and redis.call('GET', KEYS[2]) == ARGV[2] then redis.call('DEL', KEYS[2]) end
+            return 1
+            """, Long.class);
+
     private static final RedisScript<Long> LOAD = new DefaultRedisScript<>("""
             redis.call('SADD', KEYS[2], ARGV[3])
             if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
@@ -222,6 +247,35 @@ class RedisStock {
         return ConvertOutcome.valueOf(redis.execute(CONVERT,
                 List.of(stockKey(h.items().getFirst().gaInventoryId()), holdKey(h.id()), EVENTS),
                 Long.toString(h.performanceId()), json.writeValueAsString(HoldEvent.of(HoldEvent.Type.CONVERTED, h))));
+    }
+
+    record Claim(Outcome outcome, UUID replayedHoldId) {
+    }
+
+    /** Chiếm quota cho một hold ghế sắp ghi vào Postgres. OK → phải gọi tiếp {@link #keepClaim} hoặc {@link #dropClaim}. */
+    Claim claimSeatQuota(long userId, String idempotencyKey, UUID holdId, int quantity, SalePhase phase, Duration holdTtl) {
+        long quotaUntilMs = phase.endsAt().plus(holdTtl).plus(KEEP_AFTER_EXPIRY).toEpochMilli();
+        String r = redis.execute(CLAIM, List.of(quotaKey(phase.id(), userId), replayKey(userId, idempotencyKey)),
+                Integer.toString(quantity), Integer.toString(phase.perUserLimit()), Long.toString(quotaUntilMs),
+                holdId.toString(), Long.toString(CLAIM_TTL.toMillis()));
+        return switch (r) {
+            case "" -> new Claim(Outcome.OK, null);
+            case "-" -> new Claim(Outcome.LIMIT_EXCEEDED, null);
+            default -> new Claim(Outcome.REPLAY, UUID.fromString(r));
+        };
+    }
+
+    void keepClaim(long userId, String idempotencyKey, Duration holdTtl) {
+        redis.expire(replayKey(userId, idempotencyKey), holdTtl.plus(KEEP_AFTER_EXPIRY));
+    }
+
+    void dropClaim(Quota quota, String idempotencyKey, UUID holdId) {
+        redis.execute(UNCLAIM, List.of(quotaKey(quota.salePhaseId(), quota.userId()), replayKey(quota.userId(), idempotencyKey)),
+                Integer.toString(quota.quantity()), holdId.toString());
+    }
+
+    void giveBackQuota(Quota quota) {
+        redis.execute(UNCLAIM, List.of(quotaKey(quota.salePhaseId(), quota.userId())), Integer.toString(quota.quantity()), "");
     }
 
     void settle(long gaInventoryId, List<HoldEvent> events) {

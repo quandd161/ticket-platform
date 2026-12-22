@@ -64,6 +64,15 @@ ticketing:
     sweeper:
       interval: 5s
       batch-size: 500
+    # Vé có ghế (ADR-0012). Luôn ghi thẳng Postgres, không phụ thuộc ga-strategy.
+    seats:
+      strategy: CONDITIONAL_UPDATE   # SELECT_FOR_UPDATE, CONDITIONAL_UPDATE (ADR-0003), SKIP_LOCKED
+      precheck: true
+      max-per-hold: 20
+      # Tuổi tối đa của trạng thái ghế trả cho client và dùng để chọn ghế tự động
+      availability-cache: 1s
+      stream-interval: 1s
+      max-viewers: 5000
   order:
     # Vé của đơn đang chờ tiền về được giữ thêm chừng này sau hạn của đơn (ADR-0003)
     payment-grace: 2m

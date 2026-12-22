@@ -1,0 +1,48 @@
+{
+  "label": "CONDITIONAL_UPDATE+precheck-pick",
+  "mode": "pick",
+  "halls": 3,
+  "users": 10000,
+  "seats": 200,
+  "qty": 2,
+  "vus": 500,
+  "performanceIds": [
+    273,
+    274,
+    275
+  ],
+  "created": 253,
+  "refused": 29747,
+  "failed": 0,
+  "http": {
+    "med": 99.137388,
+    "p(95)": 259.843722,
+    "p(99)": 279.1994912,
+    "max": 289.456728,
+    "min": 0.906137
+  },
+  "created_ms": {
+    "p(99)": 279.21135032,
+    "max": 289.456728,
+    "min": 5.477848,
+    "med": 114.425641,
+    "p(95)": 270.1267118
+  },
+  "refused_ms": {
+    "max": 1117.161616,
+    "min": 0.366446,
+    "med": 88.607373,
+    "p(95)": 338.9761864999999,
+    "p(99)": 517.023833580001
+  },
+  "seconds": 7.075,
+  "iterations": 30000,
+  "iteration_rate": 4240.282685512368,
+  "db": {
+    "calls": 38118,
+    "exec_ms": 4512,
+    "hold_exec_ms": 374
+  },
+  "app_cpu_ms": 12640,
+  "pg_cpu_ms": 12858
+}

@@ -24,11 +24,13 @@ sequenceDiagram
     API->>INV: ghế không trống
     U->>API: POST /performances/{id}/holds {seatIds} + Idempotency-Key
     API->>CMP: đợt bán đang mở? (theo now() server)
+    API->>INV: đọc trạng thái ghế, không lock → đã mất thì 409 ngay
     API->>DB: BEGIN
+    API->>DB: INSERT hold, hold_item
     API->>CMP: UPDATE user_purchase SET quantity = quantity + n WHERE quantity + n <= limit
     API->>INV: UPDATE seat_inventory SET status='HELD', hold_id=:h<br/>WHERE perf=:p AND seat_id IN (:ids) AND status='AVAILABLE'
     alt số dòng cập nhật == số ghế yêu cầu
-        API->>DB: INSERT hold, hold_item; COMMIT
+        API->>DB: COMMIT
         API-->>U: 201 {holdId, expiresAt = now()+10'}
     else thiếu ghế
         API->>DB: ROLLBACK (all-or-nothing)
@@ -55,8 +57,8 @@ sequenceDiagram
 
 - Một câu `UPDATE ... WHERE status='AVAILABLE'` vừa kiểm tra vừa ghi → không có khoảng hở
   giữa đọc và ghi (khác với v0 ngây thơ). So `rowsUpdated` với số ghế để quyết định.
-- Thứ tự khoá: luôn cập nhật ghế theo `seat_id` tăng dần để hai hold chồng nhau không
-  deadlock (Postgres khoá dòng theo thứ tự quét; `IN (...)` qua PK index đi theo thứ tự tăng).
+- Thứ tự khoá: hold → quota → ghế, ghế khoá sau cùng để giữ lock ngắn nhất. Trong một câu `UPDATE`, Postgres khoá các ghế
+  theo thứ tự quét, thường là `seat_id` tăng dần nhưng không được đảm bảo; nếu deadlock thì chạy lại transaction.
 - Bộ đếm `user_purchase` cập nhật trong cùng transaction → invariant #2.
 
 ## 2. Thanh toán: webhook trùng / trễ / mất

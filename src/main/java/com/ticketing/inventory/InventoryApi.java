@@ -1,6 +1,7 @@
 package com.ticketing.inventory;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** API công khai của module inventory cho các module khác. */
@@ -10,7 +11,10 @@ public interface InventoryApi {
     long initializeGa(long performanceId, long sectionId, long priceZoneId, int total);
 
     /** Khởi tạo kho ghế: mỗi ghế một dòng AVAILABLE. */
-    void initializeSeats(long performanceId, long priceZoneId, long[] seatIds);
+    void initializeSeats(long performanceId, long sectionId, long priceZoneId, List<SeatPosition> seats);
+
+    /** Khu có ghế của suất diễn → khu giá. */
+    Map<Long, Long> seatedSections(long performanceId);
 
     List<GaAvailability> gaAvailability(long performanceId);
 

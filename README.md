@@ -43,6 +43,12 @@ thu thêm invariant / pg_stat_statements / Prometheus):
 TICKETS=60000 REQUESTS=50000 scripts/bench-ga.sh     # STRATEGIES="V1_SELECT_FOR_UPDATE V2_CONDITIONAL_UPDATE" để chọn
 ```
 
+Vé có ghế, kịch bản "10.000 người tranh 200 ghế" (~10 phút):
+
+```bash
+scripts/bench-seats.sh     # CONFIGS="CONDITIONAL_UPDATE:true:best" để chọn <chiến lược>:<precheck>:<pick|best>
+```
+
 Chiến lược app dùng: `ticketing.inventory.ga-strategy` (`GA_STRATEGY=... docker compose --profile app up -d app`). Kiểm tra invariant bằng SQL:
 
 ```bash

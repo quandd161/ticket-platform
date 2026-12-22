@@ -85,6 +85,7 @@ hết hạn/huỷ. Một câu UPDATE có điều kiện → không cần lock ri
 
 ```sql
 seat_inventory (performance_id BIGINT, seat_id BIGINT, price_zone_id BIGINT,
+                section_id BIGINT, row_no INT, seat_number INT,   -- V7: chép từ catalog, để tìm ghế liền nhau
                 status TEXT CHECK (status IN ('AVAILABLE','HELD','SOLD','BLOCKED')),
                 hold_id UUID NULL, order_id UUID NULL,
                 version INT NOT NULL DEFAULT 0,
@@ -123,6 +124,8 @@ Lựa chọn thiết kế:
 - **Một dòng / ghế / suất** trong `seat_inventory` thay vì sinh dòng khi bán: trạng thái ghế
   luôn tồn tại, hold ghế = một `UPDATE ... WHERE status='AVAILABLE'`, đếm invariant dễ.
   50.000 ghế × N suất là nhỏ với Postgres.
+- **Vị trí ghế được chép sang `seat_inventory`** (V7). `inventory` không được đọc bảng của `catalog`, còn vị trí thì không
+  đổi sau khi tạo suất diễn, nên bản chép không bị lệch.
 - `hold` là khoá tạm trên kho (thuộc `inventory`); `orders` là ý định mua (thuộc `order`).
   Tách ra vì vòng đời khác nhau: hold có thể hết hạn khi chưa có đơn; ở P5 inventory thành
   service riêng.

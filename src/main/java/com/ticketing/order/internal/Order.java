@@ -15,6 +15,7 @@ record Order(UUID id, long userId, long performanceId, Long salePhaseId, UUID ho
         PENDING, RESERVED, PAYMENT_PROCESSING, PAID, TICKET_ISSUED, EXPIRED, CANCELLED, PAYMENT_FAILED, REFUNDED
     }
 
-    record Item(long gaInventoryId, long priceZoneId, long unitPrice, int quantity) {
+    /** Đúng một trong {@code seatId} và {@code gaInventoryId} khác null. */
+    record Item(Long seatId, Long gaInventoryId, long priceZoneId, long unitPrice, int quantity) {
     }
 }

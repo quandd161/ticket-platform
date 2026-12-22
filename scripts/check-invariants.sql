@@ -18,19 +18,17 @@ HAVING g.available < 0 OR bk.min_available < 0
     OR g.total <> g.available + bk.available
                 + coalesce(sum(hi.quantity) FILTER (WHERE h.status IN ('ACTIVE', 'CONVERTED')), 0);
 
-\echo '--- #1b Ghế: HELD phải có hold ACTIVE tương ứng chứa đúng ghế đó'
-SELECT si.seat_id, si.hold_id, h.status
-FROM seat_inventory si
-LEFT JOIN hold h ON h.id = si.hold_id
-WHERE si.performance_id = :perf AND si.status = 'HELD'
-  AND (h.id IS NULL OR h.status <> 'ACTIVE'
-       OR NOT EXISTS (SELECT 1 FROM hold_item hi WHERE hi.hold_id = h.id AND hi.seat_id = si.seat_id));
-
-\echo '--- #1b Ghế: một ghế không nằm trong hai hold ACTIVE/CONVERTED'
-SELECT hi.seat_id, count(*) AS holds
-FROM hold_item hi JOIN hold h ON h.id = hi.hold_id
-WHERE h.performance_id = :perf AND hi.seat_id IS NOT NULL AND h.status IN ('ACTIVE', 'CONVERTED')
-GROUP BY hi.seat_id HAVING count(*) > 1;
+\echo '--- #1b Ghế: HELD ↔ đúng một hold ACTIVE, SOLD ↔ đúng một hold CONVERTED của cùng đơn'
+SELECT coalesce(a.seat_id, e.seat_id) AS seat_id, a.status AS seat_status, a.hold_id, a.order_id,
+       e.status AS hold_status, e.hold_id AS expected_hold, e.order_id AS expected_order
+FROM (SELECT * FROM seat_inventory WHERE performance_id = :perf AND status IN ('HELD', 'SOLD')) a
+FULL JOIN (SELECT hi.seat_id, h.id AS hold_id, h.order_id, h.status
+           FROM hold h JOIN hold_item hi ON hi.hold_id = h.id
+           WHERE h.performance_id = :perf AND h.status IN ('ACTIVE', 'CONVERTED') AND hi.seat_id IS NOT NULL) e
+     ON e.seat_id = a.seat_id
+    AND ((a.status = 'HELD' AND e.status = 'ACTIVE' AND a.hold_id = e.hold_id)
+         OR (a.status = 'SOLD' AND e.status = 'CONVERTED' AND a.order_id = e.order_id))
+WHERE a.seat_id IS NULL OR e.seat_id IS NULL;
 
 \echo '--- #2 Giới hạn/user: bộ đếm user_purchase khớp với hold và không vượt per_user_limit'
 WITH held AS (

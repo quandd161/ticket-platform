@@ -1,5 +1,7 @@
 package com.ticketing.shared;
 
+import java.util.Map;
+
 import org.springframework.http.HttpStatus;
 
 /**
@@ -9,11 +11,22 @@ public class BusinessException extends RuntimeException {
 
     private final HttpStatus status;
     private final String type;
+    private final transient Map<String, Object> properties;
 
     public BusinessException(HttpStatus status, String type, String detail) {
+        this(status, type, detail, Map.of());
+    }
+
+    /** @param properties trường thêm vào body lỗi, ví dụ các ghế đã mất */
+    public BusinessException(HttpStatus status, String type, String detail, Map<String, Object> properties) {
         super(detail);
         this.status = status;
         this.type = type;
+        this.properties = properties;
+    }
+
+    public Map<String, Object> properties() {
+        return properties;
     }
 
     public HttpStatus status() {

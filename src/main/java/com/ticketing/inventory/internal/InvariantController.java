@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Kiểm tra invariant #1 (không oversell), #2 (giới hạn mỗi user), #3 (hold quá hạn đã trả kho) và #5 (Redis = DB, v3)
+ * Kiểm tra invariant #1 (không oversell, cả vé đứng lẫn ghế), #2 (giới hạn mỗi user), #3 (hold quá hạn đã trả kho) và #5 (Redis = DB, v3)
  * cho một suất diễn. Cùng logic với scripts/check-invariants.sql. Chỉ dùng cho dev/load test.
  */
 @RestController
@@ -31,7 +31,11 @@ class InvariantController {
     record GaCheck(long gaInventoryId, int total, int available, int held, int sold, int oversold, boolean ok) {
     }
 
-    record Report(long performanceId, boolean ok, List<GaCheck> ga, long overdueActiveHolds, long quotaViolations, long orderMismatches,
+    /** @param mismatches ghế và hold không khớp nhau: hai hold cùng giữ một ghế, ghế bị giữ mà không có hold, bán sai đơn... */
+    record SeatCheck(int total, int available, int held, int sold, long mismatches) {
+    }
+
+    record Report(long performanceId, boolean ok, List<GaCheck> ga, SeatCheck seats, long overdueActiveHolds, long quotaViolations, long orderMismatches,
             long paymentMismatches,
             List<RedisCheck> redis) {
     }
@@ -58,6 +62,7 @@ class InvariantController {
                     return new GaCheck(rs.getLong(1), total, available, held, sold, oversold, ok);
                 })
                 .list();
+        SeatCheck seats = seats(performanceId);
         long overdue = jdbc.sql("""
                 SELECT count(*) FROM hold
                 WHERE performance_id = ? AND status = 'ACTIVE' AND expires_at < now() - interval '30 seconds'""")
@@ -94,8 +99,30 @@ class InvariantController {
         redisStock.ifAvailable(stock -> ga.forEach(g -> stock.level(g.gaInventoryId()).ifPresent(l -> redis.add(
                 new RedisCheck(g.gaInventoryId(), l.available(), g.available(), l.unsettled(),
                         l.unsettled() == 0 && l.available() == g.available())))));
-        boolean ok = ga.stream().allMatch(GaCheck::ok) && overdue == 0 && quota == 0 && orders == 0 && payments == 0
+        boolean ok = ga.stream().allMatch(GaCheck::ok) && seats.mismatches() == 0 && overdue == 0 && quota == 0 && orders == 0 && payments == 0
                 && redis.stream().allMatch(RedisCheck::ok);
-        return new Report(performanceId, ok, ga, overdue, quota, orders, payments, redis);
+        return new Report(performanceId, ok, ga, seats, overdue, quota, orders, payments, redis);
+    }
+
+    /** Mỗi ghế HELD ứng với đúng một hold ACTIVE, mỗi ghế SOLD ứng với đúng một hold CONVERTED của cùng đơn, và ngược lại. */
+    private SeatCheck seats(long performanceId) {
+        return jdbc.sql("""
+                WITH expected AS (
+                    SELECT hi.seat_id, h.id AS hold_id, h.order_id, h.status
+                    FROM hold h JOIN hold_item hi ON hi.hold_id = h.id
+                    WHERE h.performance_id = :perf AND h.status IN ('ACTIVE', 'CONVERTED') AND hi.seat_id IS NOT NULL),
+                actual AS (SELECT * FROM seat_inventory WHERE performance_id = :perf),
+                mismatches AS (
+                    SELECT 1 FROM (SELECT * FROM actual WHERE status IN ('HELD', 'SOLD')) a
+                    FULL JOIN expected e ON e.seat_id = a.seat_id
+                         AND ((a.status = 'HELD' AND e.status = 'ACTIVE' AND a.hold_id = e.hold_id)
+                              OR (a.status = 'SOLD' AND e.status = 'CONVERTED' AND a.order_id = e.order_id))
+                    WHERE a.seat_id IS NULL OR e.seat_id IS NULL)
+                SELECT count(*), count(*) FILTER (WHERE status = 'AVAILABLE'), count(*) FILTER (WHERE status = 'HELD'),
+                       count(*) FILTER (WHERE status = 'SOLD'), (SELECT count(*) FROM mismatches)
+                FROM actual""")
+                .param("perf", performanceId)
+                .query((rs, i) -> new SeatCheck(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getLong(5)))
+                .single();
     }
 }

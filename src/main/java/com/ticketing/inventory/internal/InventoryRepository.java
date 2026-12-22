@@ -50,16 +50,6 @@ class InventoryRepository {
         return id;
     }
 
-    void insertSeats(long performanceId, long priceZoneId, long[] seatIds) {
-        jdbc.sql("""
-                INSERT INTO seat_inventory (performance_id, seat_id, price_zone_id)
-                SELECT ?, unnest(?), ?""")
-                .param(performanceId)
-                .param(new SqlArrayValue("bigint", (Object[]) boxed(seatIds)))
-                .param(priceZoneId)
-                .update();
-    }
-
     List<GaAvailability> gaAvailability(long performanceId) {
         return jdbc.sql("""
                 SELECT g.id, g.section_id, g.price_zone_id, g.total,
@@ -86,6 +76,11 @@ class InventoryRepository {
                 .params(h.id(), h.performanceId(), h.userId(), h.salePhaseId(), h.status().name(), h.idempotencyKey(),
                         Timestamp.from(h.expiresAt()), Timestamp.from(h.createdAt()))
                 .update();
+        if (h.seated()) {
+            jdbc.sql("INSERT INTO hold_item (hold_id, seat_id, quantity) SELECT ?, unnest(?), 1")
+                    .params(h.id(), new SqlArrayValue("bigint", h.seatIds().toArray())).update();
+            return;
+        }
         for (Hold.Item item : h.items()) {
             jdbc.sql("INSERT INTO hold_item (hold_id, seat_id, ga_inventory_id, quantity, bucket_no) VALUES (?, ?, ?, ?, ?)")
                     .params(h.id(), item.seatId(), item.gaInventoryId(), item.quantity(), item.bucketNo())
@@ -146,10 +141,20 @@ class InventoryRepository {
                 .params(proposedOrderId, holdId, Timestamp.from(now)).query(UUID.class).optional();
     }
 
-    /** ACTIVE → CONVERTED. Đã CONVERTED cũng là true: một hold chỉ có một đơn nên chính đơn đó đã bán nó. */
+    /**
+     * ACTIVE → CONVERTED, ghế HELD → SOLD. Gọi trong transaction. Đã CONVERTED cũng là true: một hold chỉ có một đơn nên
+     * chính đơn đó đã bán nó.
+     */
     boolean convert(UUID holdId) {
-        return transitionFromActive(holdId, Hold.Status.CONVERTED)
-                || findHold(holdId).filter(h -> h.status() == Hold.Status.CONVERTED).isPresent();
+        if (transitionFromActive(holdId, Hold.Status.CONVERTED)) {
+            jdbc.sql("""
+                    UPDATE seat_inventory s SET status = 'SOLD', order_id = h.order_id, hold_id = NULL,
+                                                version = s.version + 1, updated_at = now()
+                    FROM hold h WHERE h.id = ? AND s.hold_id = h.id AND s.status = 'HELD'""")
+                    .param(holdId).update();
+            return true;
+        }
+        return findHold(holdId).filter(h -> h.status() == Hold.Status.CONVERTED).isPresent();
     }
 
     long priceZoneOfGa(long gaInventoryId) {
@@ -157,16 +162,22 @@ class InventoryRepository {
                 .query(Long.class).single();
     }
 
-    /** Chọn và đánh dấu EXPIRED một lô hold quá hạn. SKIP LOCKED → nhiều instance chạy song song an toàn. */
-    List<UUID> expireBatch(Instant now, Collection<UUID> keep, int limit) {
+    /**
+     * Chọn và đánh dấu EXPIRED một lô hold quá hạn. SKIP LOCKED → nhiều instance chạy song song an toàn.
+     *
+     * @param onlySeated v3: chỉ hold ghế, vì hold vé đứng phải kết thúc ở Redis trước
+     */
+    List<UUID> expireBatch(Instant now, Collection<UUID> keep, boolean onlySeated, int limit) {
         return jdbc.sql("""
                 UPDATE hold SET status = 'EXPIRED', updated_at = now()
                 WHERE id IN (SELECT id FROM hold
                              WHERE status = 'ACTIVE' AND expires_at < ? AND id <> ALL(?)
+                               AND (NOT ? OR EXISTS (SELECT 1 FROM hold_item hi
+                                                     WHERE hi.hold_id = hold.id AND hi.seat_id IS NOT NULL))
                              ORDER BY expires_at LIMIT ?
                              FOR UPDATE SKIP LOCKED)
                 RETURNING id""")
-                .params(Timestamp.from(now), new SqlArrayValue("uuid", keep.toArray()), limit)
+                .params(Timestamp.from(now), new SqlArrayValue("uuid", keep.toArray()), onlySeated, limit)
                 .query(UUID.class).list();
     }
 
@@ -293,13 +304,5 @@ class InventoryRepository {
 
     private static <T> SqlArrayValue array(String type, List<T> rows, Function<T, ?> column) {
         return new SqlArrayValue(type, rows.stream().map(column).toArray());
-    }
-
-    private static Long[] boxed(long[] values) {
-        Long[] out = new Long[values.length];
-        for (int i = 0; i < values.length; i++) {
-            out[i] = values[i];
-        }
-        return out;
     }
 }

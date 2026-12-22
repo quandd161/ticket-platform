@@ -2,6 +2,7 @@ package com.ticketing.inventory.internal;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -16,6 +17,18 @@ record Hold(UUID id, long performanceId, long userId, Long salePhaseId, Status s
 
     /** @param bucketNo bucket đã trừ (v2c), để trả kho về đúng chỗ; null = trừ ở dòng ga_inventory. */
     record Item(Long seatId, Long gaInventoryId, int quantity, @JsonIgnore Integer bucketNo) {
+    }
+
+    boolean seated() {
+        return items.stream().anyMatch(i -> i.seatId() != null);
+    }
+
+    List<Long> seatIds() {
+        return items.stream().map(Item::seatId).filter(Objects::nonNull).toList();
+    }
+
+    int quantity() {
+        return items.stream().mapToInt(Item::quantity).sum();
     }
 
     Hold withItems(List<Item> newItems) {

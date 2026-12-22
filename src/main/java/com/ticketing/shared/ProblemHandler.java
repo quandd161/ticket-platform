@@ -21,6 +21,7 @@ class ProblemHandler {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(e.status(), e.getMessage());
         pd.setType(URI.create(TYPE_PREFIX + e.type()));
         pd.setTitle(e.type());
+        e.properties().forEach(pd::setProperty);
         return pd;
     }
 

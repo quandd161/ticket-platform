@@ -2,7 +2,9 @@ package com.ticketing.inventory.internal;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,12 +22,18 @@ import com.ticketing.shared.BusinessException;
 class HoldController {
 
     private final Holds holds;
+    private final SeatHoldService seatHolds;
 
-    HoldController(Holds holds) {
+    HoldController(Holds holds, SeatHoldService seatHolds) {
         this.holds = holds;
+        this.seatHolds = seatHolds;
     }
 
-    record CreateHoldRequest(Long gaInventoryId, int quantity, List<Long> seatIds) {
+    record BestAvailable(long priceZoneId, int quantity) {
+    }
+
+    /** Đúng một trong ba: vé đứng ({@code gaInventoryId} + {@code quantity}), ghế tự chọn, hoặc ghế do hệ thống chọn. */
+    record CreateHoldRequest(Long gaInventoryId, Integer quantity, List<Long> seatIds, BestAvailable bestAvailable) {
     }
 
     record HoldResponse(UUID holdId, String status, Instant expiresAt, Instant serverTime, List<Hold.Item> items) {
@@ -39,13 +47,24 @@ class HoldController {
             @RequestHeader("X-User-Id") long userId,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestBody CreateHoldRequest req) {
-        if (req.seatIds() != null && !req.seatIds().isEmpty()) {
-            throw new BusinessException(HttpStatus.NOT_IMPLEMENTED, "not-implemented", "Seated holds arrive in P3");
+        if (Stream.of(req.gaInventoryId(), req.seatIds(), req.bestAvailable()).filter(Objects::nonNull).count() != 1) {
+            throw BusinessException.invalid("exactly one of gaInventoryId, seatIds, bestAvailable is required");
         }
-        if (req.gaInventoryId() == null) {
-            throw BusinessException.invalid("gaInventoryId is required");
+        Holds.HoldResult result;
+        if (req.seatIds() != null) {
+            if (req.seatIds().contains(null)) {
+                throw BusinessException.invalid("seatIds contains null");
+            }
+            result = seatHolds.hold(userId, performanceId, idempotencyKey, req.seatIds());
+        } else if (req.bestAvailable() != null) {
+            result = seatHolds.holdBestAvailable(userId, performanceId, idempotencyKey, req.bestAvailable().priceZoneId(),
+                    req.bestAvailable().quantity());
+        } else {
+            if (req.quantity() == null) {
+                throw BusinessException.invalid("quantity is required");
+            }
+            result = holds.holdGa(userId, performanceId, idempotencyKey, req.gaInventoryId(), req.quantity());
         }
-        var result = holds.holdGa(userId, performanceId, idempotencyKey, req.gaInventoryId(), req.quantity());
         return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
                 .body(HoldResponse.of(result.hold()));
     }

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.campaign.CampaignApi;
+import com.ticketing.campaign.Quota;
 import com.ticketing.campaign.SalePhase;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.shared.Ids;
@@ -115,7 +116,8 @@ class RedisHoldService implements Holds {
 
     private void release(Hold hold, boolean byUser) {
         UUID id = hold.id();
-        switch (stock.end(hold, HoldEvent.Type.RELEASED, byUser)) {
+        // Hold ghế chỉ nằm trong Postgres.
+        switch (hold.seated() ? RedisStock.EndOutcome.MISSING : stock.end(hold, HoldEvent.Type.RELEASED, byUser)) {
             case OK -> countEnded("user", 1);
             case MISSING -> { // hold tạo trước v3 hoặc Redis mất key: sửa DB, đối soát lo Redis
                 boolean released = Boolean.TRUE.equals(tx.execute(s -> {
@@ -126,6 +128,7 @@ class RedisHoldService implements Holds {
                     return changed;
                 }));
                 if (released) {
+                    giveBackSeatQuota(hold);
                     countEnded("user", 1);
                 } else if (byUser && repo.isInCheckout(id)) {
                     throw Holds.inCheckout();
@@ -156,10 +159,10 @@ class RedisHoldService implements Holds {
     @Override
     public boolean convert(UUID holdId) {
         Hold hold = find(holdId).orElseThrow(() -> BusinessException.notFound("hold", holdId));
-        return switch (stock.convert(hold)) {
+        return switch (hold.seated() ? RedisStock.ConvertOutcome.MISSING : stock.convert(hold)) {
             case OK -> true;
             case NOT_ACTIVE -> false;
-            case MISSING -> repo.convert(holdId);
+            case MISSING -> Boolean.TRUE.equals(tx.execute(s -> repo.convert(holdId)));
             case NOT_SETTLED -> throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "hold-not-settled",
                     "The hold is still being written, retry shortly");
         };
@@ -195,10 +198,37 @@ class RedisHoldService implements Holds {
                 after = h;
             }
         } while (page.size() == limit);
+        ended += expireSeats(now, keep, limit);
         if (ended > 0) {
             countEnded("expired", ended);
         }
         return ended;
+    }
+
+    private int expireSeats(Instant now, Collection<UUID> keep, int limit) {
+        int total = 0;
+        List<UUID> ids;
+        do {
+            ids = tx.execute(s -> {
+                List<UUID> expired = repo.expireBatch(now, keep, true, limit);
+                if (!expired.isEmpty()) {
+                    returns.giveBack(expired);
+                }
+                return expired;
+            });
+            if (!ids.isEmpty()) {
+                repo.quotasOf(ids).forEach(stock::giveBackQuota);
+            }
+            total += ids.size();
+        } while (ids.size() == limit);
+        return total;
+    }
+
+    /** Sau COMMIT. Chết trước bước này: Redis đếm thừa, user mất một phần giới hạn chứ không mua vượt được. */
+    private void giveBackSeatQuota(Hold h) {
+        if (h.seated() && h.salePhaseId() != null) {
+            stock.giveBackQuota(new Quota(h.userId(), h.salePhaseId(), h.quantity()));
+        }
     }
 
     private boolean endInDb(Hold h, Hold.Status to) {

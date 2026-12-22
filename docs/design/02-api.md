@@ -10,7 +10,7 @@
 |---|---|
 | Idempotency | Mọi POST tạo tài nguyên bắt buộc header `Idempotency-Key` (UUID do client sinh). Lặp lại cùng key + cùng user → trả lại kết quả cũ (200/201), không tạo mới. |
 | Thời gian | Server trả `serverTime` trong response liên quan đến mở bán/hold để client đếm ngược theo đồng hồ server. |
-| Cache | Dữ liệu tĩnh (catalog, layout seat map) có `ETag` + `Cache-Control: public, max-age`. Dữ liệu động (availability) `max-age` ngắn (1–2 s) hoặc push real-time (P3). |
+| Cache | Dữ liệu tĩnh (catalog, layout seat map) có `ETag` + `Cache-Control: public, max-age`. Dữ liệu động (availability) `max-age` 1 s hoặc đẩy real-time qua SSE. |
 | Mã lỗi nghiệp vụ | `409 seat-unavailable`, `409 sold-out`, `422 limit-exceeded`, `403 sale-not-open`, `410 hold-expired`, `429 rate-limited` |
 
 ## 1. Catalog (đọc)
@@ -20,8 +20,19 @@
 | GET | `/api/events?status=PUBLISHED&after=&limit=20` | Danh sách sự kiện, mới nhất trước → `{ "items": [{ "id", "name", "organizer", "status", "nextPerformanceAt" }], "nextCursor" }`. Phân trang bằng con trỏ: truyền `nextCursor` vào `after`. `status`: `PUBLISHED` hoặc `CANCELLED`; `limit` 1–100 |
 | GET | `/api/events/{eventId}` | Chi tiết + danh sách suất diễn |
 | GET | `/api/performances/{perfId}` | Chi tiết suất: venue, khu giá, đợt bán, `serverTime` |
-| GET | `/api/performances/{perfId}/seat-map` | **Layout tĩnh**: section, ghế (id, row, number, x, y, priceZone). Cache lâu. |
-| GET | `/api/performances/{perfId}/availability` | **Động**: số còn lại theo khu giá + danh sách ghế không còn trống (compact: mảng seatId hoặc bitmap base64). |
+| GET | `/api/performances/{perfId}/seat-map` | **Layout tĩnh** của các khu có ghế → `{ "priceZones", "sections": [{ "id", "code", "name", "priceZoneId", "rows": [{ "label", "y", "seats": [{ "id", "number", "x" }] }] }] }`. Có `ETag`, `max-age` 1 ngày, nén gzip |
+| GET | `/api/performances/{perfId}/availability` | **Động** → `{ "serverTime", "asOf", "ga": [{ "gaInventoryId", "total", "available", ... }], "unavailableSeatIds": [...] }`. Trễ tối đa 1 giây (`asOf` là lúc đọc DB) |
+| GET | `/api/performances/{perfId}/availability/stream` | Server-Sent Events cho người đang xem, xem dưới. `503 too-many-viewers` → chuyển sang gọi `/availability` định kỳ |
+
+Stream gửi một `snapshot` khi vừa nối, rồi `change` khi có gì đổi (tối đa một lần mỗi giây):
+```
+event:snapshot
+data:{"version":1,"ga":[...],"unavailableSeatIds":[1001,1002]}
+
+event:change
+data:{"version":2,"taken":[1003],"freed":[1001],"ga":null}
+```
+`ga` là null khi vé đứng không đổi. Nối lại (trình duyệt tự làm) thì nhận `snapshot` mới, client thay toàn bộ trạng thái cũ.
 
 Tách layout tĩnh và availability động là quyết định quan trọng: layout nặng (50k ghế) nhưng
 cache được mãi; availability nhỏ và đổi liên tục.
@@ -44,17 +55,20 @@ X-User-Id: 42
 
 { "seatIds": [1001, 1002] }                         # vé có ghế
 { "gaInventoryId": 7, "quantity": 2 }               # vé đứng
-{ "bestAvailable": { "priceZoneId": 3, "quantity": 4 } }   # P3
+{ "bestAvailable": { "priceZoneId": 3, "quantity": 4 } }   # hệ thống chọn ghế liền nhau
 ```
 
 `201 Created`
 ```json
 { "holdId": "0194...", "status": "ACTIVE", "expiresAt": "2026-12-21T10:10:00Z",
-  "serverTime": "2026-12-21T10:00:00Z", "items": [ ... ], "totalAmount": 3000000 }
+  "serverTime": "2026-12-21T10:00:00Z", "items": [ ... ] }
 ```
 
-Lỗi: `409 seat-unavailable` (kèm danh sách ghế đã mất), `409 sold-out`, `422 limit-exceeded`,
-`403 sale-not-open` (cả khi suất chưa có đợt bán nào).
+Body có đúng một trong ba dạng trên. Tối đa 20 ghế mỗi hold, và giới hạn mỗi user tính chung ghế với vé đứng.
+
+Lỗi: `409 seat-unavailable` (kèm `seatIds`: các ghế đã mất), `409 sold-out`, `409 no-adjacent-seats` (`bestAvailable`: còn ghế
+nhưng không đủ ghế liền nhau), `422 limit-exceeded`, `403 sale-not-open` (cả khi suất chưa có đợt bán nào).
+Gọi lại được với cùng key: `503 quota-not-settled` (v3), `409 request-in-progress` (v3).
 
 Hold ghế là **all-or-nothing**: giữ được tất cả ghế yêu cầu hoặc không giữ ghế nào.
 

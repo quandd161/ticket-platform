@@ -67,7 +67,7 @@ class GaReservationConcurrencyTests {
     @EnumSource(value = GaStrategy.class, names = { "V1_SELECT_FOR_UPDATE", "V2_CONDITIONAL_UPDATE", "V2B_LOCK_LATE", "V2B_LOCK_LATE_PRECHECK" })
     void rejectsQuantityLargerThanStock(GaStrategy kind) {
         GaReservationStrategy strategy = strategies.stream().filter(s -> s.kind() == kind).findFirst().orElseThrow();
-        long gaId = repo.insertGa(9_100 + kind.ordinal(), 1, 1, 3);
+        long gaId = repo.insertGa(8_500 + kind.ordinal(), 1, 1, 3);
         assertThat(reserve(strategy, gaId, 4)).isFalse();
         assertThat(reserve(strategy, gaId, 3)).isTrue();
         assertThat(reserve(strategy, gaId, 1)).isFalse();

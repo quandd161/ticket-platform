@@ -19,7 +19,7 @@ import com.ticketing.TestcontainersConfiguration;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "ticketing.inventory.hold-ttl=1s",
+        "ticketing.inventory.hold-ttl=1s", "ticketing.inventory.seats.availability-cache=0s",
         "ticketing.inventory.sweeper.interval=200ms" })
 class GaHoldIntegrationTests {
 
@@ -71,8 +71,8 @@ class GaHoldIntegrationTests {
 
     @SuppressWarnings("unchecked")
     private int available(long perf) {
-        var list = http.get().uri("/api/performances/{p}/availability", perf).retrieve().body(List.class);
-        return ((Number) ((Map<String, Object>) list.getFirst()).get("available")).intValue();
+        Map<String, Object> body = http.get().uri("/api/performances/{p}/availability", perf).retrieve().body(Map.class);
+        return ((Number) ((List<Map<String, Object>>) body.get("ga")).getFirst().get("available")).intValue();
     }
 
     @Test

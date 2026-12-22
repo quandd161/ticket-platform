@@ -58,6 +58,19 @@ final class CatalogDtos {
     record CreatePerformance(long eventId, long venueId, Instant startsAt, List<PriceZoneSpec> priceZones) {
     }
 
+    record Seat(long id, int number, int x) {
+    }
+
+    record SeatRow(String label, int y, List<Seat> seats) {
+    }
+
+    record SeatedSection(long id, String code, String name, long priceZoneId, List<SeatRow> rows) {
+    }
+
+    /** Phần tĩnh của sơ đồ ghế. Trạng thái ghế lấy ở {@code /availability}. */
+    record SeatMap(long performanceId, List<PriceZoneView> priceZones, List<SeatedSection> sections) {
+    }
+
     record PriceZoneView(long id, String code, String name, long price, String currency) {
     }
 

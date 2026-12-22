@@ -24,6 +24,7 @@ docker compose up -d              # hạ tầng
 ./gradlew test                    # cần Docker (Testcontainers); Gradle tự tải JDK 25 nếu thiếu
 ./gradlew bootRun                 # app trên host
 TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark chiến lược trừ kho
+scripts/bench-seats.sh            # 10.000 người tranh 200 ghế, nhiều cách khoá (~10 phút)
 scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền ↔ đơn ↔ vé (~5 phút)
 ```
 
@@ -36,6 +37,8 @@ scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền
 - Chiến lược trừ kho vé đứng: interface `GaReservationStrategy`, chọn bằng `ticketing.inventory.ga-strategy`.
   Mặc định `V2B_LOCK_LATE_PRECHECK` (ADR-0006): trừ kho phải là **câu cuối trước COMMIT**, và chỉ là
   một `UPDATE` đơn giản. `V2C_BUCKETED` (ADR-0007) chỉ có lợi khi Postgres còn dư CPU.
+- Ghế (ADR-0012) luôn ghi thẳng Postgres, kể cả với v3; thứ tự khoá hold → quota → ghế. Hold ghế tạo ở `SeatHoldService`, sau đó đi
+  chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Quota mỗi user (`campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
   Suất diễn phải có đợt bán đang mở mới giữ được vé; test dùng `SaleFixtures.openSale`.
 - Đơn chỉ thành `PAID` khi chuyển được hold `ACTIVE → CONVERTED` (ADR-0010). Hold đã checkout chỉ trả vé qua huỷ đơn.
@@ -54,6 +57,7 @@ scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền
 - `SELECT ... FOR UPDATE` bỏ qua một dòng sau khi chờ (WHERE không còn đúng) nhưng **vẫn giữ lock dòng đó** → dễ deadlock.
 - Lần đo đầu của mỗi chiến lược thường chậm hơn hẳn dù đã warm-up. Thấy số tụt bất thường thì đo lại cả batch.
 - Counter Micrometer tên kết thúc bằng `.created` bị Prometheus bỏ hậu tố → dùng tag `outcome` thay vì đặt tên như vậy.
+- Test chọn sẵn id suất diễn dùng chung DB khi rơi vào cùng fork: kiểm tra dải id chưa ai dùng trước khi thêm test.
 - Máy có thể khởi động lại giữa phiên: kiểm tra `docker compose ps` trước khi đo (`bench-ga.sh` tự `up -d`).
 - Kiểm tra invariant (`/api/admin/invariants/{perfId}`, `scripts/check-invariants.sql`) sau mọi load test; số hold
   không vượt số vé chưa chắc đã đúng (v0 làm kho "phình").

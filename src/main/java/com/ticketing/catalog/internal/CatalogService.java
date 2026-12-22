@@ -112,7 +112,7 @@ class CatalogService implements CatalogApi {
                 if (section.kind() == SectionKind.GA) {
                     inventory.initializeGa(performanceId, section.id(), zoneId, section.capacity());
                 } else {
-                    inventory.initializeSeats(performanceId, zoneId, repo.seatIds(section.id()));
+                    inventory.initializeSeats(performanceId, section.id(), zoneId, repo.seatPositions(section.id()));
                 }
             }
         }

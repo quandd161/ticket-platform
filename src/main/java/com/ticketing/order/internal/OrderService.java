@@ -106,7 +106,7 @@ class OrderService implements OrderApi, HoldExpiryGuard {
             }
             currency = price.currency();
             total = Math.addExact(total, Math.multiplyExact(price.amount(), i.quantity()));
-            items.add(new Order.Item(i.gaInventoryId(), i.priceZoneId(), price.amount(), i.quantity()));
+            items.add(new Order.Item(i.seatId(), i.gaInventoryId(), i.priceZoneId(), price.amount(), i.quantity()));
         }
         return new Order(tickets.orderId(), userId, tickets.performanceId(), tickets.salePhaseId(), tickets.holdId(),
                 Status.RESERVED, total, currency, idempotencyKey, tickets.expiresAt(), items);

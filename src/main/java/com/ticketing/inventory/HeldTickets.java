@@ -7,6 +7,7 @@ import java.util.UUID;
 /** Vé của một hold đã vào checkout. {@code orderId}: id duy nhất đơn của hold này được dùng. */
 public record HeldTickets(UUID holdId, UUID orderId, long performanceId, Long salePhaseId, Instant expiresAt, List<Item> items) {
 
-    public record Item(long gaInventoryId, long priceZoneId, int quantity) {
+    /** Đúng một trong {@code seatId} (ghế) và {@code gaInventoryId} (vé đứng) khác null. */
+    public record Item(Long seatId, Long gaInventoryId, long priceZoneId, int quantity) {
     }
 }

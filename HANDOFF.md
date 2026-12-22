@@ -206,8 +206,16 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Đối soát thanh toán hỏi cổng song song (`job-concurrency: 8`): một vòng 600 giao dịch từ 33,4 s còn 4,3 s.
 - **P1 và P2 đã xong.** Tổng 101 test pass. UI không nằm trong P1 (§2).
 
+### Đã xong (phiên 2026-12-22 — P3)
+
+- Giữ ghế (`seatIds`, được hết hoặc không được gì), chọn ghế tự động (`bestAvailable`), `/seat-map` tĩnh có `ETag`, `/availability`
+  động, SSE cho người đang xem. Chạy với v2b và v3; ghế luôn ghi Postgres. Migration `V7__seat_position.sql`, ADR-0012. Tổng 135 test pass.
+- **`/availability` đổi định dạng**: từ mảng sang object `{ ga, unavailableSeatIds, ... }`.
+- Kịch bản 2 (`scripts/bench-seats.sh`, `docs/benchmarks/2026-12-22-p3-seats.md`): 0 ghế bán trùng. Ba cách khoá ngang nhau, ~1.000 req/s;
+  có precheck thì 1.700–4.200 req/s. p99 < 200 ms chưa đạt. 2.000 người xem nhận thay đổi sau tối đa 1,5 giây.
+
 ### Việc tiếp theo
 
-1. P3: hold ghế (`seatIds`, all-or-nothing, hiện trả `501`), seat-map layout/availability tách riêng.
+1. P4 (đợt bán & phòng chờ), theo thứ tự ở §7: presale, Verified Fan bốc thăm, virtual queue, chống bot.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` và bỏ khoá ngoại
    `user_purchase → sale_phase` để tìm nguyên nhân −37% của `campaign` trên v2b.

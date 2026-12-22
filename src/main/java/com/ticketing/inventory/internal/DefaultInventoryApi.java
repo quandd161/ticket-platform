@@ -1,6 +1,7 @@
 package com.ticketing.inventory.internal;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -8,16 +9,19 @@ import org.springframework.stereotype.Service;
 import com.ticketing.inventory.GaAvailability;
 import com.ticketing.inventory.HeldTickets;
 import com.ticketing.inventory.InventoryApi;
+import com.ticketing.inventory.SeatPosition;
 
 @Service
 class DefaultInventoryApi implements InventoryApi {
 
     private final InventoryRepository repo;
+    private final SeatRepository seatRepo;
     private final InventoryProperties props;
     private final Holds holds;
 
-    DefaultInventoryApi(InventoryRepository repo, InventoryProperties props, Holds holds) {
+    DefaultInventoryApi(InventoryRepository repo, SeatRepository seatRepo, InventoryProperties props, Holds holds) {
         this.repo = repo;
+        this.seatRepo = seatRepo;
         this.props = props;
         this.holds = holds;
     }
@@ -28,10 +32,15 @@ class DefaultInventoryApi implements InventoryApi {
     }
 
     @Override
-    public void initializeSeats(long performanceId, long priceZoneId, long[] seatIds) {
-        if (seatIds.length > 0) {
-            repo.insertSeats(performanceId, priceZoneId, seatIds);
+    public void initializeSeats(long performanceId, long sectionId, long priceZoneId, List<SeatPosition> seats) {
+        if (!seats.isEmpty()) {
+            seatRepo.insert(performanceId, sectionId, priceZoneId, seats);
         }
+    }
+
+    @Override
+    public Map<Long, Long> seatedSections(long performanceId) {
+        return seatRepo.sections(performanceId);
     }
 
     @Override
@@ -43,8 +52,10 @@ class DefaultInventoryApi implements InventoryApi {
     public HeldTickets beginCheckout(UUID holdId, long userId, UUID proposedOrderId) {
         var checkout = holds.beginCheckout(holdId, userId, proposedOrderId);
         Hold h = checkout.hold();
-        var items = h.items().stream().map(i -> new HeldTickets.Item(i.gaInventoryId(),
-                repo.priceZoneOfGa(i.gaInventoryId()), i.quantity())).toList();
+        Map<Long, Long> zoneOfSeat = h.seated() ? seatRepo.priceZones(h.performanceId(), h.seatIds()) : Map.of();
+        var items = h.items().stream().map(i -> new HeldTickets.Item(i.seatId(), i.gaInventoryId(),
+                i.seatId() != null ? zoneOfSeat.get(i.seatId()) : repo.priceZoneOfGa(i.gaInventoryId()),
+                i.quantity())).toList();
         return new HeldTickets(h.id(), checkout.orderId(), h.performanceId(), h.salePhaseId(), h.expiresAt(), items);
     }
 

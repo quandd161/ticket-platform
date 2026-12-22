@@ -30,12 +30,16 @@ import com.ticketing.order.OrderApi;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = { "ticketing.inventory.hold-ttl=1h", "ticketing.inventory.sweeper.interval=200ms",
-        "ticketing.order.sweeper-interval=200ms", "ticketing.order.payment-grace=2m" })
+        "ticketing.order.sweeper-interval=200ms",
+        "ticketing.inventory.seats.availability-cache=0s", "ticketing.inventory.seats.stream-interval=200ms", "ticketing.order.payment-grace=2m" })
 @SuppressWarnings({ "unchecked", "rawtypes" })
 public abstract class SaleFlowTest {
 
     protected static final int CAPACITY = 100;
     protected static final long PRICE = 1_500_000;
+    protected static final int ROWS = 3;
+    protected static final int SEATS_PER_ROW = 10;
+    protected static final long VIP_PRICE = 4_000_000;
     protected static final long USER = 1;
 
     @LocalServerPort
@@ -56,11 +60,13 @@ public abstract class SaleFlowTest {
         http = RestClient.builder().baseUrl("http://localhost:" + port)
                 .defaultStatusHandler(s -> true, (req, res) -> { }).build();
         var venue = admin("/api/admin/venues", Map.of("name", "Arena", "city", "HCM", "sections",
-                List.of(Map.of("code", "GA", "name", "Standing", "kind", "GA", "capacity", CAPACITY))));
+                List.of(Map.of("code", "GA", "name", "Standing", "kind", "GA", "capacity", CAPACITY),
+                        Map.of("code", "VIP", "name", "VIP", "kind", "SEATED", "rows", ROWS, "seatsPerRow", SEATS_PER_ROW))));
         var event = admin("/api/admin/events", Map.of("name", "Concert", "organizer", "Org"));
         var view = admin("/api/admin/performances", Map.of("eventId", event.get("id"), "venueId", venue.get("id"),
                 "startsAt", Instant.now().plusSeconds(86_400).toString(), "priceZones",
-                List.of(Map.of("code", "GA", "name", "GA", "price", PRICE, "sectionCodes", List.of("GA")))));
+                List.of(Map.of("code", "GA", "name", "GA", "price", PRICE, "sectionCodes", List.of("GA")),
+                        Map.of("code", "VIP", "name", "VIP", "price", VIP_PRICE, "sectionCodes", List.of("VIP")))));
         perf = ((Number) view.get("id")).longValue();
         ga = ((Number) ((List<Map>) view.get("gaInventories")).getFirst().get("gaInventoryId")).longValue();
         admin("/api/admin/performances/" + perf + "/sale-phases", Map.of("startsAt", Instant.now().minusSeconds(60).toString(),

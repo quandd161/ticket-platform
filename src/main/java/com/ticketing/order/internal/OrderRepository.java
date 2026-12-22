@@ -37,9 +37,9 @@ class OrderRepository {
                 .update();
         for (Order.Item i : o.items()) {
             jdbc.sql("""
-                    INSERT INTO order_item (order_id, ga_inventory_id, price_zone_id, unit_price, quantity)
-                    VALUES (?, ?, ?, ?, ?)""")
-                    .params(o.id(), i.gaInventoryId(), i.priceZoneId(), i.unitPrice(), i.quantity()).update();
+                    INSERT INTO order_item (order_id, seat_id, ga_inventory_id, price_zone_id, unit_price, quantity)
+                    VALUES (?, ?, ?, ?, ?, ?)""")
+                    .params(o.id(), i.seatId(), i.gaInventoryId(), i.priceZoneId(), i.unitPrice(), i.quantity()).update();
         }
     }
 
@@ -70,10 +70,11 @@ class OrderRepository {
 
     private List<Order.Item> items(UUID orderId) {
         return jdbc.sql("""
-                SELECT ga_inventory_id, price_zone_id, unit_price, quantity FROM order_item
+                SELECT seat_id, ga_inventory_id, price_zone_id, unit_price, quantity FROM order_item
                 WHERE order_id = ? ORDER BY id""")
                 .param(orderId)
-                .query((rs, i) -> new Order.Item(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getInt(4))).list();
+                .query((rs, i) -> new Order.Item(rs.getObject(1, Long.class), rs.getObject(2, Long.class),
+                        rs.getLong(3), rs.getLong(4), rs.getInt(5))).list();
     }
 
     /** CAS. @return true nếu chính lời gọi này chuyển trạng thái. */
