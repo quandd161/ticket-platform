@@ -1,0 +1,13 @@
+{
+  "mode": "priority",
+  "ticketMails": {
+    "sent": 100,
+    "p50Ms": 72,
+    "maxMs": 276
+  },
+  "bulk": {
+    "sent": 10100,
+    "perSecond": 515
+  },
+  "delivered": 10100
+}

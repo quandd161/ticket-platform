@@ -21,3 +21,6 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0014](0014-waiting-room.md) | Phòng chờ ảo | Accepted |
 | [0015](0015-identity-and-rate-limit.md) | Tài khoản, JWT và rate limit | Accepted |
 | [0016](0016-split-services.md) | Tách service core / inventory / queue, saga và outbox | Accepted |
+| [0017](0017-voucher.md) | Voucher số lượng có hạn | Accepted |
+| [0018](0018-qr-tickets-and-gate.md) | Vé QR và soát vé, kể cả khi mất mạng | Accepted |
+| [0019](0019-notifications.md) | Hàng đợi thông báo | Accepted |

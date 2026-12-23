@@ -18,6 +18,9 @@ public interface InventoryApi {
 
     List<GaAvailability> gaAvailability(long performanceId);
 
+    /** Còn vé nào chưa ai giữ không, tính cả ghế và vé đứng. */
+    boolean hasTicketsLeft(long performanceId);
+
     /**
      * Gắn hold với một đơn. Từ lúc này user không huỷ thẳng hold được nữa. Gọi lại trả về {@code orderId} của lần đầu,
      * bỏ qua {@code proposedOrderId}, nên lần checkout bị hỏng giữa chừng làm lại được.

@@ -2,3 +2,6 @@
 ticketing:
   rate-limit:
     enabled: false
+  tickets:
+    # Phần lớn test dừng ở đơn PAID; test cần vé thì bật lại
+    issuing: false

@@ -195,6 +195,8 @@ abstract class PaymentFlowTests extends SaleFlowTest {
         await("refunded", () -> paymentStatus(payment.get("paymentId")).equals("REFUNDED"));
         assertThat(gatewayStatus(payment.get("paymentId"))).isEqualTo("REFUNDED");
         assertThat(orderStatus(orderId)).isEqualTo("EXPIRED");
+        assertThat(jdbc.sql("SELECT count(*) FROM notification WHERE dedup_key = ?").param("refund:" + payment.get("paymentId"))
+                .query(Long.class).single()).isEqualTo(1);
         awaitConsistent(CAPACITY);
     }
 

@@ -107,6 +107,15 @@ class IdentityTests {
                 "admin-only");
         assertThat(http.get().uri("/api/admin/invariants/1").header("Authorization", admin).retrieve().toEntity(Map.class)
                 .getStatusCode().value()).isEqualTo(200);
+        String gate = "Bearer " + tokens.issue(new Tokens.Identity(9, "GATE")).accessToken();
+        for (String path : new String[] { "/api/gate/performances/1/bundle", "/mock-mail/inbox?to=a@b.c" }) {
+            assertProblem(http.get().uri(path).retrieve().toEntity(Map.class), 401, "unauthenticated");
+            assertThat(http.get().uri(path).header("Authorization", user).retrieve().toEntity(Map.class).getStatusCode().value()).as(path).isEqualTo(403);
+        }
+        assertThat(http.get().uri("/api/gate/performances/1/bundle").header("Authorization", gate).retrieve().toEntity(Map.class)
+                .getStatusCode().value()).isEqualTo(200);
+        assertProblem(http.get().uri("/api/admin/invariants/1").header("Authorization", gate).retrieve().toEntity(Map.class), 403,
+                "admin-only"); // mất máy quét không mất quyền admin
         assertThat(http.get().uri("/api/events").retrieve().toEntity(Map.class).getStatusCode().value()).isEqualTo(200); // công khai
         assertThat(Instant.now()).isBefore(tokens.issue(new Tokens.Identity(1, "USER")).expiresAt());
     }

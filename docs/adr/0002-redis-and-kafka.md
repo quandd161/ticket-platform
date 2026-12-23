@@ -19,7 +19,7 @@ bất đồng bộ qua queue.
 
 **Kafka (Redpanda khi chạy local)** (từ P2 v3):
 - Topic `inventory.reservations`: Redis trừ kho thành công → event → worker ghi DB theo batch.
-- Topic sự kiện miền (`order.paid`, `ticket.issued`) cho notification, dashboard (P6–P7).
+- Topic sự kiện miền (`order.paid`, `ticket.issued`) cho dashboard (P7). Phát vé và notification không dùng Kafka (ADR-0018, 0019).
 - Redpanda vì một binary, khởi động nhanh, tương thích Kafka API; code dùng client Kafka chuẩn.
 
 **Trước P2 v3 không dùng hai thứ này** trên đường ghi: v0–v2 chỉ Postgres, để có baseline đo.

@@ -109,6 +109,9 @@ services:
       # Không đặt trong .env thì app dùng giá trị dev
       JWT_SECRET:
       QUEUE_PASS_SECRET:
+      TICKET_PRIVATE_KEY:
+      TICKET_PUBLIC_KEY:
+      NOTIFICATION_RATE:
       # Heap 70%: để 75% thì v3 đã dùng tới 1.013/1.024 MB
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError
     ports: ["127.0.0.1:${APP_PORT:-8080}:8080"]
@@ -161,6 +164,9 @@ services:
       # Ba service phải có cùng giá trị. Không đặt trong .env thì dùng giá trị dev
       JWT_SECRET:
       QUEUE_PASS_SECRET:
+      TICKET_PRIVATE_KEY:
+      TICKET_PUBLIC_KEY:
+      NOTIFICATION_RATE:
       INTERNAL_TOKEN:
       # Heap 50%: ngoài heap JVM này cần thêm ~280 MB (đo ở inventory chạy v3). Để 70% thì inventory từng bị giết vì hết RAM.
       # ExitOnOutOfMemoryError: không có thì JVM hết heap vẫn sống dở, không nhận kết nối mà cũng không ai khởi động lại nó.

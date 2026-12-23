@@ -119,3 +119,38 @@ X-User-Id: 42
 
 ### Bỏ phòng chờ
 DELETE http://localhost:8080/api/admin/performances/1/waiting-room
+
+### Voucher: tạo mã (admin), rồi dùng lúc checkout
+POST http://localhost:8080/api/admin/vouchers
+Content-Type: application/json
+
+{ "code": "SUMMER26", "percentOff": 10, "maxDiscount": 200000, "startsAt": "2026-12-01T00:00:00Z", "endsAt": "2027-12-01T00:00:00Z", "total": 100 }
+
+###
+POST http://localhost:8080/api/holds/REPLACE_ME/checkout
+X-User-Id: 42
+Idempotency-Key: demo-checkout-2
+Content-Type: application/json
+
+{ "voucherCode": "SUMMER26" }
+
+### Vé của đơn đã trả tiền (thay orderId), rồi ảnh QR (thay ticketId)
+GET http://localhost:8080/api/orders/REPLACE_ME/tickets
+X-User-Id: 42
+
+###
+GET http://localhost:8080/api/tickets/REPLACE_ME/qr.svg
+X-User-Id: 42
+
+### Soát vé (dán qr ở trên; scanId phải mới cho mỗi lượt quét)
+POST http://localhost:8080/api/gate/check-ins
+Content-Type: application/json
+
+{ "performanceId": 1, "device": "gate-A1", "scans": [{ "scanId": "7c1f0c1e-0000-4000-8000-000000000001", "qr": "REPLACE_ME", "admitted": false }] }
+
+### Báo tôi khi có vé trả lại
+PUT http://localhost:8080/api/performances/1/restock-watch
+X-User-Id: 42
+
+### Hộp thư giả lập
+GET http://localhost:8080/mock-mail/inbox?to=user-42@dev.invalid

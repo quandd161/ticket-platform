@@ -1,0 +1,24 @@
+{
+  "mode": "exhausted",
+  "performanceId": 8,
+  "code": "HOT-1797997722324",
+  "vus": 64,
+  "seconds": 10,
+  "ordersPerSecond": 0,
+  "ok": 0,
+  "exhausted": 33624,
+  "failed": 0,
+  "checkoutMs": {
+    "max": 103.548536,
+    "avg": 10.178398911134849,
+    "med": 7.0392209999999995,
+    "p(95)": 30.71085805,
+    "p(99)": 46.38229080999988
+  },
+  "jitMs": 190,
+  "cpuMs": {
+    "app": 20127,
+    "postgres": 12873
+  },
+  "invariantsOk": true
+}

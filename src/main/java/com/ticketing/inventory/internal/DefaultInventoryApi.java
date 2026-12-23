@@ -54,6 +54,11 @@ class DefaultInventoryApi implements InventoryApi, HoldSettlement {
     }
 
     @Override
+    public boolean hasTicketsLeft(long performanceId) {
+        return repo.gaAvailability(performanceId).stream().anyMatch(ga -> ga.available() > 0) || seatRepo.anyAvailable(performanceId);
+    }
+
+    @Override
     public HeldTickets beginCheckout(UUID holdId, long userId, UUID proposedOrderId) {
         var checkout = holds.beginCheckout(holdId, userId, proposedOrderId);
         Hold h = checkout.hold();

@@ -47,7 +47,7 @@ r.update(strategy=s, unfinishedPayments=int(left), settleS=int(settle), db=json.
          invariants=json.load(open(f"{out}/.inv.json")),
          paymentMetrics={re.search('outcome="([^"]+)"', l)[1]: float(l.split()[-1]) for l in open(f"{out}/.metrics.txt")})
 json.dump(r, open(f, "w"), indent=2, ensure_ascii=False)
-paid = r["db"]["orders"].get("PAID", 0)
+paid = sum(r["db"]["orders"].get(s, 0) for s in ("PAID", "TICKET_ISSUED"))   # có vé rồi vẫn là đơn đã trả tiền
 print(f"gateway thu tiền={r['gatewayPaid']} đơn PAID={paid} payments={r['db']['payments']} luồng lỗi={r['flowFailed']} "
       f"chưa xong={left} sau {settle}s | vi phạm SQL={violations} invariants_ok={r['invariants']['ok']}\n  metrics={r['paymentMetrics']}")
 PY

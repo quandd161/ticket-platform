@@ -54,6 +54,8 @@ scripts/bench-seats.sh     # CONFIGS="CONDITIONAL_UPDATE:true:best" để chọn
 
 Phòng chờ và bốc thăm với 500.000 người (~4 phút): `scripts/bench-waiting-room.sh`.
 
+Sau khi bán: phát vé, giờ mở cổng, gửi thư, voucher nóng (~6 phút): `scripts/bench-after-sale.sh` (`PART=gate` để chạy một phần).
+
 Tách service (ADR-0016): so với monolith và thử giết service, `scripts/bench-split.sh` (~30 phút; `PART=load` hoặc `PART=chaos` để chạy một phần).
 
 Chiến lược app dùng: `ticketing.inventory.ga-strategy` (`GA_STRATEGY=... docker compose --profile app up -d app`). Kiểm tra invariant bằng SQL:
@@ -75,6 +77,9 @@ src/main/java/com/ticketing/
   inventory/   kho ghế / vé đứng, hold, sweeper, giới hạn vé mỗi user, chiến lược trừ kho (v0 → v3)
   order/       đơn hàng
   payment/     thanh toán, webhook, hoàn tiền, cổng giả lập
+  promotion/   voucher số lượng có hạn
+  ticketing/   vé QR có chữ ký, soát vé (kể cả máy quét mất mạng)
+  notification/ hàng đợi email, nhắc giờ mở bán, báo có vé trả lại, hộp thư giả lập
   audit/       kiểm tra invariant
   remote/      nối các service khi chạy tách: HTTP nội bộ, outbox, saga qua Kafka
 src/main/resources/db/   Flyway: migration, core, inventory; baseline = schema ban đầu của từng service

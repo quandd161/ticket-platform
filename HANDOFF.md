@@ -238,12 +238,24 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
   thì `inventory` không khởi động lại được.
 - `docs/benchmarks/raw/20261222-split-discarded/`: không dùng để so sánh monolith với bản tách, chỉ là bằng chứng cho phần JIT.
 
+### Đã xong (phiên 2026-12-23 — P6)
+
+- Module `promotion` (voucher, ADR-0017), `ticketing` (vé QR ký Ed25519, soát vé online và offline, ADR-0018), `notification` (hàng đợi email có ưu tiên,
+  nhắc giờ mở bán, báo có vé trả lại, ADR-0019). Email chỉ là giả lập (`/mock-mail`). Tổng 210 test pass. Migration `V13`.
+- **Đơn đã trả tiền giờ đi tiếp `PAID → TICKET_ISSUED`** trong khoảng nửa giây; code và script hỏi "đã trả tiền chưa" phải tính cả hai.
+- Kết quả (`docs/benchmarks/2026-12-23-p6-after-sale.md`): kịch bản 4 với 40.000 vé, quét p99 22 ms; 240 bản sao lọt qua máy offline, server tìm ra đủ.
+  Thư báo vé p50 72 ms giữa đợt 10.000 thư (xếp chung hàng: 15 giây). Voucher nóng làm số đơn/giây giảm ~60% khi Postgres có 2 CPU.
+- **Máy khác: lần đầu chạy bản này, job sẽ phát vé và gửi thư giả lập cho mọi đơn `PAID` cũ trong DB dev.** Đã thử trên bản sao DB dev
+  của máy chính: 5.397 đơn có vé sau 7 giây, thư cần khoảng 30 giây ở tốc độ mặc định; tránh đo lúc đó.
+
 ### Việc tiếp theo
 
-1. P6 (sau khi bán), theo §7: vé QR, check-in offline, notification, voucher.
+1. P7 (đánh bóng), theo §7 và §8.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: Redis không đặt `maxmemory` (đầy thì bị giết thay vì từ chối ghi); chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.
 4. Còn hở từ P5: chưa thử nhiều instance mỗi service, chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.
+5. Còn hở từ P6: máy quét offline không biết vé đã dùng ở cổng khác; thư đã gửi chưa được dọn; tốc độ gửi thư tính theo từng instance; đơn 0 đồng vẫn đi qua
+   cổng thanh toán; chưa có hoàn vé sau khi đã phát; dashboard Grafana chưa có panel cho P6; chưa đo voucher khi Postgres có hơn 2 CPU.

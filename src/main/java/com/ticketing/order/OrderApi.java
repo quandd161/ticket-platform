@@ -1,10 +1,12 @@
 package com.ticketing.order;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * API công khai của module order, dành cho module payment. Mọi lời gọi đều idempotent, và chạy được trong transaction của
+ * API công khai của module order, dành cho module payment và ticketing. Mọi lời gọi đều idempotent, và chạy được trong transaction của
  * bên gọi (không tự đánh dấu rollback).
  */
 public interface OrderApi {
@@ -43,4 +45,25 @@ public interface OrderApi {
 
     /** PAYMENT_PROCESSING → PAYMENT_FAILED. User được trả lại cho tới khi đơn hết hạn. Trạng thái khác: không làm gì. */
     void paymentFailed(UUID orderId);
+
+    /** Người mua, để báo tin về đơn. */
+    long buyerOf(UUID orderId);
+
+    // ---------- phát vé: chính bảng đơn là hàng đợi, đơn PAID là đơn chưa có vé ----------
+
+    record PaidOrder(UUID orderId, long userId, long performanceId, List<Item> items) {
+
+        /** {@code seatId} null = vé đứng */
+        public record Item(long orderItemId, Long seatId, long priceZoneId, int quantity) {
+        }
+    }
+
+    /** Đơn PAID, cũ nhất trước, trừ các đơn trong {@code except}. */
+    List<UUID> awaitingTickets(int limit, Collection<UUID> except);
+
+    /** Khoá các đơn này tới hết transaction của bên gọi. Đơn không còn PAID hoặc đang bị khoá thì không có trong kết quả. */
+    List<PaidOrder> lockPaid(Collection<UUID> orderIds);
+
+    /** PAID → TICKET_ISSUED. Gọi trong cùng transaction với việc ghi vé. */
+    void ticketsIssued(Collection<UUID> orderIds);
 }

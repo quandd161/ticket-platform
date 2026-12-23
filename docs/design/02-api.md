@@ -97,15 +97,19 @@ Hold ghế là **all-or-nothing**: giữ được tất cả ghế yêu cầu ho
 ```http
 POST /api/holds/{holdId}/checkout
 Idempotency-Key: ...
-{ "voucherCode": null }
+{ "voucherCode": "SUMMER26" }        # không bắt buộc
 ```
-`201` → `{ "orderId", "holdId", "status": "RESERVED", "totalAmount", "currency", "expiresAt", "serverTime", "items" }`.
+`201` → `{ "orderId", "holdId", "status": "RESERVED", "totalAmount", "discountAmount", "currency", "expiresAt", "serverTime", "items" }`.
 Mở thanh toán là lời gọi riêng, xem §5.
 
-Trạng thái `CONFIRMING` (P5): tiền đã về, đang chờ inventory xác nhận vé; client poll tiếp.
+Trạng thái `CONFIRMING` (P5): tiền đã về, đang chờ inventory xác nhận vé; client poll tiếp. `PAID` thành `TICKET_ISSUED` khi có mã QR, thường dưới
+1 giây.
 
 Checkout lại cùng hold → `200` với đơn cũ, kể cả khi Idempotency-Key khác. Key đã dùng cho hold khác →
-`409 idempotency-key-reused`. Có `voucherCode` → `501` tới P6.
+`409 idempotency-key-reused`. `totalAmount` là số phải trả, đã trừ `discountAmount`.
+
+Voucher: `422 voucher-invalid` (mã sai, hết hạn, không hợp với đơn), `409 voucher-exhausted`, `409 voucher-already-used`. Khi đó chưa có đơn nào,
+gọi lại được không cần mã.
 
 `expiresAt` của đơn **không vượt** `expiresAt` của hold (không kéo dài thời gian giữ vé
 bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
@@ -113,6 +117,8 @@ bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
 | Method | Path | Mô tả |
 |---|---|---|
 | GET | `/api/orders/{orderId}` | Trạng thái đơn (client poll sau khi thanh toán) |
+| GET | `/api/orders/{orderId}/tickets` | Vé của đơn → `{ "tickets": [{ "id", "performanceId", "priceZoneId", "seatId", "status", "qr" }] }`. Rỗng khi chưa có vé |
+| GET | `/api/tickets/{ticketId}/qr.svg` | Ảnh mã QR |
 | POST | `/api/orders/{orderId}/cancel` | Huỷ đơn chưa thanh toán, trả vé. Idempotent. `409 payment-in-progress` khi đang trả tiền |
 
 ## 5. Payment
@@ -142,6 +148,44 @@ X-Signature: hmac-sha256=...
 Xử lý (một transaction): verify chữ ký (`401` nếu sai) → `INSERT payment_webhook_event ON CONFLICT DO NOTHING` (trùng → `200`
 ngay) → áp kết quả vào payment và đơn → `200`. Lỗi tạm thời → `503`, không lưu event, để gateway gửi lại. Sai `amount`, đơn đã
 đóng hoặc đã được trả bằng giao dịch khác → `200` và hoàn tiền (ADR-0011).
+
+## 5b. Sau khi bán (P6)
+
+**Soát vé** (tài khoản role `GATE`):
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/gate/performances/{perfId}/bundle` | Tải trước để soát vé khi mất mạng → `{ "keys": [{ "keyId", "publicKey" }], "revokedTicketIds", "asOf" }` |
+| POST | `/api/gate/check-ins` | 1–500 lượt quét, xem dưới. Idempotent theo `scanId` |
+
+```http
+POST /api/gate/check-ins
+{ "performanceId": 1, "device": "gate-A3",
+  "scans": [{ "scanId": "<uuid do máy sinh>", "qr": "AQ...", "scannedAt": "...", "admitted": false }] }
+```
+`admitted: true` khi máy đang offline và đã cho người đó vào. Trả về `results` theo đúng thứ tự, `result` là `ACCEPTED`, `ALREADY_USED` (kèm `usedAt`,
+`usedBy`), `REVOKED`, `WRONG_PERFORMANCE`, `UNKNOWN_TICKET` hoặc `INVALID_QR`.
+
+Mã QR là base64url của 109 byte: phiên bản (1) ‖ `keyId` (4) ‖ id vé (16) ‖ suất diễn (8) ‖ khu giá (8) ‖ ghế (8, 0 = vé đứng) ‖ chữ ký Ed25519 của
+45 byte trước đó (64).
+
+**Thông báo cho user:**
+
+| Method | Path | Mô tả |
+|---|---|---|
+| PUT, DELETE | `/api/sale-phases/{id}/reminder` | Nhắc trước giờ mở bán. `409 sale-already-open` |
+| PUT, DELETE | `/api/performances/{perfId}/restock-watch` | Báo một lần khi có vé trả lại |
+
+**Admin:**
+
+| Method | Path | Mô tả |
+|---|---|---|
+| POST | `/api/admin/vouchers` | `{code, percentOff \| amountOff, maxDiscount, minOrderAmount, performanceId, startsAt, endsAt, total}` |
+| GET | `/api/admin/vouchers/{code}` | Cả `remaining` |
+| POST | `/api/admin/tickets/{ticketId}/revoke` | Thu hồi vé. `409 ticket-already-used` |
+| GET | `/api/admin/performances/{perfId}/gate-report` | Số vé đã phát, đã vào, bị thu hồi, và các sự cố của máy offline |
+| GET, PUT | `/mock-mail/config` | Email giả lập: `latencyMs`, `failureRate`, `maxPerSecond` |
+| GET | `/mock-mail/inbox?to=` | Thư đã "gửi" tới một địa chỉ |
 
 ## 6. Vận hành / dev
 

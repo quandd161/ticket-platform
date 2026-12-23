@@ -23,9 +23,9 @@
 
 ## Hệ quả
 
-- **Chạy thật phải đặt** `TRUST_USER_HEADER=false`, `JWT_SECRET`, `QUEUE_PASS_SECRET`. Giá trị mặc định nằm trong repo, chỉ dùng cho dev.
-- Không thu hồi được token trước hạn. Chưa có đổi mật khẩu, xác minh email/SĐT (cần `notification`, P6), khoá tài khoản.
-- Chưa có API cấp quyền `ADMIN`, phải sửa trong DB.
+- **Chạy thật phải đặt** `TRUST_USER_HEADER=false`, `JWT_SECRET`, `QUEUE_PASS_SECRET`, và cặp khoá ký vé (ADR-0018). Giá trị mặc định nằm trong repo, chỉ dùng cho dev.
+- Không thu hồi được token trước hạn. Chưa có đổi mật khẩu, xác minh email/SĐT, khoá tài khoản.
+- Chưa có API cấp quyền `ADMIN` và `GATE` (máy quét vé), phải sửa trong DB.
 - Giới hạn IP dùng địa chỉ kết nối. Sau reverse proxy phải cấu hình `server.forward-headers-strategy`. Bot dùng nhiều IP và nhiều tài khoản vẫn lọt.
 - Load test tắt rate limit vì k6 gửi mọi request từ một IP (`compose.yaml`).
 

@@ -5,12 +5,14 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketing.catalog.CatalogApi;
+import com.ticketing.catalog.PerformanceInfo;
 import com.ticketing.catalog.Price;
 import com.ticketing.catalog.internal.CatalogDtos.CreateEvent;
 import com.ticketing.catalog.internal.CatalogDtos.CreatePerformance;
@@ -122,6 +124,11 @@ class CatalogService implements CatalogApi {
     @Override
     public Map<Long, Price> prices(Collection<Long> priceZoneIds) {
         return repo.prices(priceZoneIds);
+    }
+
+    @Override
+    public Optional<PerformanceInfo> performanceInfo(long performanceId) {
+        return repo.performanceInfo(performanceId);
     }
 
     PerformanceView performance(long id) {

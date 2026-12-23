@@ -14,6 +14,9 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ticketing.notification.Notifications;
+import com.ticketing.notification.Notifications.Message;
+import com.ticketing.notification.Notifications.Priority;
 import com.ticketing.order.OrderApi;
 import com.ticketing.payment.PaymentApi;
 import com.ticketing.payment.internal.GatewayClient.CreateTxn;
@@ -48,16 +51,18 @@ class PaymentService implements PaymentApi {
     private final PaymentRepository repo;
     private final OrderApi orders;
     private final GatewayClient gateway;
+    private final Notifications notifications;
     private final PaymentProperties props;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final MeterRegistry meters;
 
-    PaymentService(PaymentRepository repo, OrderApi orders, GatewayClient gateway, PaymentProperties props,
-            TransactionTemplate tx, Clock clock, MeterRegistry meters) {
+    PaymentService(PaymentRepository repo, OrderApi orders, GatewayClient gateway, Notifications notifications,
+            PaymentProperties props, TransactionTemplate tx, Clock clock, MeterRegistry meters) {
         this.repo = repo;
         this.orders = orders;
         this.gateway = gateway;
+        this.notifications = notifications;
         this.props = props;
         this.tx = tx;
         this.clock = clock;
@@ -178,10 +183,19 @@ class PaymentService implements PaymentApi {
     int refundPending() {
         return forEach(Status.REFUND_PENDING, clock.instant(), p -> {
             gateway.refund(p.id());
-            if (repo.transition(p.id(), Set.of(Status.REFUND_PENDING), Status.REFUNDED, null)) {
-                count("refunded");
-            }
+            tx.executeWithoutResult(s -> {
+                if (repo.transition(p.id(), Set.of(Status.REFUND_PENDING), Status.REFUNDED, null)) {
+                    notifications.enqueue(List.of(refundNotice(p)));
+                    count("refunded");
+                }
+            });
         });
+    }
+
+    private Message refundNotice(Payment p) {
+        return new Message(orders.buyerOf(p.orderId()), Priority.HIGH, "refund:" + p.id(), "Đã hoàn tiền cho đơn " + p.orderId(),
+                "Khoản %,d %s của đơn %s đã được hoàn lại. Tiền về tài khoản theo thời gian xử lý của ngân hàng.".formatted(p.amount(), p.currency(), p.orderId()),
+                clock.instant(), null);
     }
 
     /**

@@ -2,8 +2,11 @@ package com.ticketing.order.internal;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,6 +14,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
+import com.ticketing.order.OrderApi.PaidOrder;
 import com.ticketing.order.internal.Order.Status;
 
 @Repository
@@ -18,7 +22,7 @@ class OrderRepository {
 
     private static final String SELECT = """
             SELECT id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idempotency_key,
-                   expires_at
+                   expires_at, discount_amount
             FROM orders WHERE %s""";
 
     private final JdbcClient jdbc;
@@ -30,10 +34,11 @@ class OrderRepository {
     void insert(Order o) {
         jdbc.sql("""
                 INSERT INTO orders (id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency,
-                                    idempotency_key, expires_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
+                                    idempotency_key, expires_at, discount_amount)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
                 .params(o.id(), o.userId(), o.performanceId(), o.salePhaseId(), o.holdId(), o.status().name(),
-                        o.totalAmount(), o.currency(), o.idempotencyKey(), Timestamp.from(o.expiresAt()))
+                        o.totalAmount(), o.currency(), o.idempotencyKey(), Timestamp.from(o.expiresAt()),
+                        o.discountAmount())
                 .update();
         for (Order.Item i : o.items()) {
             jdbc.sql("""
@@ -60,12 +65,12 @@ class OrderRepository {
                 .query((rs, i) -> {
                     UUID id = rs.getObject(1, UUID.class);
                     return new Order(id, rs.getLong(2), rs.getLong(3), rs.getObject(4, Long.class),
-                            rs.getObject(5, UUID.class), Status.valueOf(rs.getString(6)), rs.getLong(7), rs.getString(8),
+                            rs.getObject(5, UUID.class), Status.valueOf(rs.getString(6)), rs.getLong(7), rs.getLong(11), rs.getString(8),
                             rs.getString(9), rs.getTimestamp(10).toInstant(), List.of());
                 })
                 .optional()
                 .map(o -> new Order(o.id(), o.userId(), o.performanceId(), o.salePhaseId(), o.holdId(), o.status(),
-                        o.totalAmount(), o.currency(), o.idempotencyKey(), o.expiresAt(), items(o.id())));
+                        o.totalAmount(), o.discountAmount(), o.currency(), o.idempotencyKey(), o.expiresAt(), items(o.id())));
     }
 
     private List<Order.Item> items(UUID orderId) {
@@ -94,17 +99,46 @@ class OrderRepository {
     }
 
     /** RESERVED quá hạn → EXPIRED theo lô. SKIP LOCKED → nhiều instance chạy song song an toàn. */
-    int expireReserved(Instant now, int limit) {
+    List<UUID> expireReserved(Instant now, int limit) {
         return jdbc.sql("""
                 UPDATE orders SET status = 'EXPIRED', version = version + 1, updated_at = now()
                 WHERE id IN (SELECT id FROM orders WHERE status = 'RESERVED' AND expires_at < ?
-                             ORDER BY expires_at LIMIT ? FOR UPDATE SKIP LOCKED)""")
-                .params(Timestamp.from(now), limit).update();
+                             ORDER BY expires_at LIMIT ? FOR UPDATE SKIP LOCKED)
+                RETURNING id""")
+                .params(Timestamp.from(now), limit).query(UUID.class).list();
     }
 
     List<UUID> overdue(Status status, Instant expiredBefore, int limit) {
         return jdbc.sql("SELECT id FROM orders WHERE status = ? AND expires_at < ? ORDER BY expires_at LIMIT ?")
                 .params(status.name(), Timestamp.from(expiredBefore), limit).query(UUID.class).list();
+    }
+
+    // ---------- phát vé ----------
+
+    List<UUID> awaitingTickets(int limit, Collection<UUID> except) {
+        return jdbc.sql("SELECT id FROM orders WHERE status = 'PAID' AND id <> ALL(?) ORDER BY expires_at LIMIT ?")
+                .params(new SqlArrayValue("uuid", except.toArray()), limit).query(UUID.class).list();
+    }
+
+    /** Bỏ qua đơn đang được instance khác phát vé. */
+    List<PaidOrder> lockPaid(Collection<UUID> ids) {
+        Map<UUID, List<PaidOrder.Item>> items = new HashMap<>();
+        var locked = jdbc.sql("SELECT id, user_id, performance_id FROM orders WHERE id = ANY(?) AND status = 'PAID' FOR UPDATE SKIP LOCKED")
+                .param(new SqlArrayValue("uuid", ids.toArray()))
+                .query((rs, i) -> new PaidOrder(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3),
+                        items.computeIfAbsent(rs.getObject(1, UUID.class), k -> new ArrayList<>()))).list();
+        jdbc.sql("SELECT order_id, id, seat_id, price_zone_id, quantity FROM order_item WHERE order_id = ANY(?) ORDER BY id")
+                .param(new SqlArrayValue("uuid", items.keySet().toArray()))
+                .query(rs -> {
+                    items.get(rs.getObject(1, UUID.class))
+                            .add(new PaidOrder.Item(rs.getLong(2), rs.getObject(3, Long.class), rs.getLong(4), rs.getInt(5)));
+                });
+        return locked;
+    }
+
+    void ticketsIssued(Collection<UUID> ids) {
+        jdbc.sql("UPDATE orders SET status = 'TICKET_ISSUED', version = version + 1, updated_at = now() WHERE id = ANY(?) AND status = 'PAID'")
+                .param(new SqlArrayValue("uuid", ids.toArray())).update();
     }
 
     List<UUID> waitingForInventory(Instant since, int limit) {

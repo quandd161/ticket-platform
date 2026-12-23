@@ -46,6 +46,11 @@ class InventoryEndpoints {
         return inventory.gaAvailability(performanceId);
     }
 
+    @GetMapping("/internal/performances/{performanceId}/tickets-left")
+    boolean hasTicketsLeft(@PathVariable long performanceId) {
+        return inventory.hasTicketsLeft(performanceId);
+    }
+
     @PostMapping("/internal/holds/{holdId}/checkout")
     HeldTickets beginCheckout(@PathVariable UUID holdId, @RequestBody InternalStock.Checkout r) {
         return inventory.beginCheckout(holdId, r.userId(), r.proposedOrderId());

@@ -62,6 +62,11 @@ class SeatRepository {
                 .param(performanceId).query(Long.class).list().stream().mapToLong(Long::longValue).toArray();
     }
 
+    boolean anyAvailable(long performanceId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM seat_inventory WHERE performance_id = ? AND status = 'AVAILABLE')")
+                .param(performanceId).query(Boolean.class).single();
+    }
+
     record SeatStatus(long seatId, boolean available) {
     }
 

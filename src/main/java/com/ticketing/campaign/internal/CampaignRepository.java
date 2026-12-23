@@ -3,6 +3,7 @@ package com.ticketing.campaign.internal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -37,6 +38,10 @@ class CampaignRepository {
     boolean hasAccess(long phaseId, long userId) {
         return jdbc.sql("SELECT count(*) FROM sale_phase_access WHERE sale_phase_id = ? AND user_id = ?")
                 .params(phaseId, userId).query(Long.class).single() > 0;
+    }
+
+    Optional<Long> performanceOf(long phaseId) {
+        return jdbc.sql("SELECT performance_id FROM sale_phase WHERE id = ?").param(phaseId).query(Long.class).optional();
     }
 
     List<SalePhase> phases(long performanceId) {

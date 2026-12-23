@@ -49,6 +49,11 @@ class InventoryClient implements InventoryApi {
     }
 
     @Override
+    public boolean hasTicketsLeft(long performanceId) {
+        return inventory.get(Boolean.class, "/internal/performances/{id}/tickets-left", performanceId);
+    }
+
+    @Override
     public HeldTickets beginCheckout(UUID holdId, long userId, UUID proposedOrderId) {
         return inventory.post(HeldTickets.class, "/internal/holds/{id}/checkout", new InternalStock.Checkout(userId, proposedOrderId), holdId);
     }

@@ -1,0 +1,53 @@
+{
+  "performanceId": 2,
+  "tickets": 40000,
+  "devices": 40,
+  "offlineDevices": 4,
+  "seconds": 60,
+  "scanMs": {
+    "med": 3.9735810000000003,
+    "p(95)": 11.531483949999972,
+    "p(99)": 22.311036509999994,
+    "max": 56.478495,
+    "avg": 4.978271281345324
+  },
+  "syncBatchMs": {
+    "avg": 435.5319546363635,
+    "med": 519.5728205,
+    "p(95)": 791.2161268999998,
+    "p(99)": 828.75978617,
+    "max": 836.674838
+  },
+  "onlineScans": 36720,
+  "results": {
+    "ACCEPTED": 36180,
+    "ALREADY_USED": 540,
+    "other": 0,
+    "error": 0,
+    "sync_ACCEPTED": 7640,
+    "sync_ALREADY_USED": 480,
+    "sync_other": 0,
+    "sync_error": 0
+  },
+  "expected": {
+    "rejectedOnline": 540,
+    "incidents": 240
+  },
+  "issueMs": 28872,
+  "issueCpuMs": {
+    "app": 39367,
+    "postgresWithSeeding": 8204
+  },
+  "scanCpuMs": {
+    "app": 76713,
+    "postgres": 38273
+  },
+  "report": {
+    "performanceId": 2,
+    "issued": 40000,
+    "checkedIn": 40000,
+    "revoked": 0,
+    "incidents": 240
+  },
+  "invariantsOk": true
+}

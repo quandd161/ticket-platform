@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
+import com.ticketing.catalog.PerformanceInfo;
 import com.ticketing.catalog.Price;
 import com.ticketing.catalog.internal.CatalogDtos.EventSummary;
 import com.ticketing.catalog.internal.CatalogDtos.EventView;
@@ -137,6 +138,14 @@ class CatalogRepository {
                 .param(id)
                 .query((rs, i) -> new PerformanceSummary(rs.getLong(1), rs.getLong(2),
                         rs.getTimestamp(3).toInstant(), rs.getString(4)))
+                .optional();
+    }
+
+    Optional<PerformanceInfo> performanceInfo(long id) {
+        return jdbc.sql("""
+                SELECT p.id, e.name, v.name, p.starts_at FROM performance p JOIN event e ON e.id = p.event_id JOIN venue v ON v.id = p.venue_id
+                WHERE p.id = ?""").param(id)
+                .query((rs, i) -> new PerformanceInfo(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant()))
                 .optional();
     }
 

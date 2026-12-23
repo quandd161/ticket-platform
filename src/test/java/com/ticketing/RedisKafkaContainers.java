@@ -19,6 +19,15 @@ public class RedisKafkaContainers {
     @Bean
     @ServiceConnection
     RedpandaContainer redpanda() {
-        return new RedpandaContainer("docker.redpanda.com/redpandadata/redpanda:latest");
+        return newRedpanda();
+    }
+
+    /**
+     * Mặc định mỗi Redpanda chiếm ~11.000 trong 65.536 suất AIO của cả máy, nên vài lớp test chạy song song là container không khởi động được
+     * ("Could not setup Async I/O"). Giới hạn này đưa nó về ~2.000.
+     */
+    public static RedpandaContainer newRedpanda() {
+        return new RedpandaContainer("docker.redpanda.com/redpandadata/redpanda:latest").withCommand("redpanda", "start", "--mode=dev-container",
+                "--smp=1", "--memory=1G", "--max-networking-io-control-blocks=1000");
     }
 }

@@ -15,6 +15,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.catalog.CatalogApi;
@@ -25,6 +27,7 @@ import com.ticketing.inventory.InventoryApi;
 import com.ticketing.order.InventorySteps;
 import com.ticketing.order.OrderApi;
 import com.ticketing.order.internal.Order.Status;
+import com.ticketing.promotion.PromotionApi;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.shared.Ids;
 
@@ -54,34 +57,50 @@ class OrderService implements OrderApi, HoldExpiryGuard {
     private final InventoryApi inventory;
     private final InventorySteps steps;
     private final CatalogApi catalog;
+    private final PromotionApi promotion;
     private final OrderProperties props;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final MeterRegistry meters;
 
-    OrderService(OrderRepository repo, InventoryApi inventory, InventorySteps steps, CatalogApi catalog, OrderProperties props,
-            TransactionTemplate tx, Clock clock, MeterRegistry meters) {
+    OrderService(OrderRepository repo, InventoryApi inventory, InventorySteps steps, CatalogApi catalog, PromotionApi promotion,
+            OrderProperties props, TransactionTemplate tx, Clock clock, MeterRegistry meters) {
         this.repo = repo;
         this.inventory = inventory;
         this.steps = steps;
         this.catalog = catalog;
+        this.promotion = promotion;
         this.props = props;
         this.tx = tx;
         this.clock = clock;
         this.meters = meters;
     }
 
-    /** Một hold có tối đa một đơn, nên checkout lại cùng hold luôn trả về đơn cũ, kể cả với Idempotency-Key khác. */
-    CheckoutResult checkout(UUID holdId, long userId, String idempotencyKey) {
+    /**
+     * Một hold có tối đa một đơn, nên checkout lại cùng hold luôn trả về đơn cũ, kể cả với Idempotency-Key hoặc voucher khác.
+     *
+     * @param voucherCode null = không dùng. Voucher bị từ chối thì chưa có đơn nào, checkout lại được với mã khác hoặc không mã
+     */
+    CheckoutResult checkout(UUID holdId, long userId, String idempotencyKey, String voucherCode) {
         var existing = findExisting(holdId, userId, idempotencyKey);
         if (existing.isPresent()) {
             return new CheckoutResult(existing.get(), true);
         }
+        if (voucherCode != null) {
+            promotion.check(voucherCode); // trước khi gắn hold với đơn, vì sau đó user không tự huỷ hold được nữa
+        }
         try {
             // Ngoài transaction: inventory có thể ở service khác. Chết sau bước này thì checkout lại nhận cùng id đơn.
             HeldTickets tickets = inventory.beginCheckout(holdId, userId, Ids.uuidV7());
-            Order order = price(tickets, userId, idempotencyKey);
-            tx.executeWithoutResult(status -> repo.insert(order));
+            Order full = price(tickets, userId, idempotencyKey);
+            var discount = voucherCode == null ? null : promotion.quote(voucherCode, full.performanceId(), full.totalAmount());
+            Order order = discount == null ? full : full.discounted(discount.amount());
+            tx.executeWithoutResult(status -> {
+                repo.insert(order);
+                if (discount != null) {
+                    promotion.redeem(discount, order.id(), userId);
+                }
+            });
             count("reserved");
             return new CheckoutResult(order, false);
         } catch (DuplicateKeyException e) {
@@ -114,7 +133,7 @@ class OrderService implements OrderApi, HoldExpiryGuard {
             items.add(new Order.Item(i.seatId(), i.gaInventoryId(), i.priceZoneId(), price.amount(), i.quantity()));
         }
         return new Order(tickets.orderId(), userId, tickets.performanceId(), tickets.salePhaseId(), tickets.holdId(),
-                Status.RESERVED, total, currency, idempotencyKey, tickets.expiresAt(), items);
+                Status.RESERVED, total, 0, currency, idempotencyKey, tickets.expiresAt(), items);
     }
 
     Order get(UUID orderId, long userId) {
@@ -128,6 +147,7 @@ class OrderService implements OrderApi, HoldExpiryGuard {
         tx.executeWithoutResult(status -> {
             if (repo.transition(orderId, CAN_BE_CANCELLED, Status.CANCELLED)) {
                 steps.releaseWithOrder(order.holdId());
+                promotion.release(List.of(orderId));
                 count("cancelled");
             }
         });
@@ -186,6 +206,7 @@ class OrderService implements OrderApi, HoldExpiryGuard {
             return outcomeOf(orderId);
         }
         if (!sold) {
+            promotion.release(List.of(orderId));
             return tooLate(orderId);
         }
         count("paid");
@@ -215,6 +236,28 @@ class OrderService implements OrderApi, HoldExpiryGuard {
         }
     }
 
+    @Override
+    public long buyerOf(UUID orderId) {
+        return repo.find(orderId).orElseThrow(() -> BusinessException.notFound("order", orderId)).userId();
+    }
+
+    @Override
+    public List<UUID> awaitingTickets(int limit, Collection<UUID> except) {
+        return repo.awaitingTickets(limit, except);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<PaidOrder> lockPaid(Collection<UUID> orderIds) {
+        return repo.lockPaid(orderIds);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void ticketsIssued(Collection<UUID> orderIds) {
+        repo.ticketsIssued(orderIds);
+    }
+
     // ---------- hết hạn ----------
 
     @Override
@@ -229,7 +272,11 @@ class OrderService implements OrderApi, HoldExpiryGuard {
         int total = 0;
         int n;
         do {
-            n = repo.expireReserved(now, batch);
+            n = tx.execute(status -> {
+                List<UUID> expired = repo.expireReserved(now, batch);
+                promotion.release(expired);
+                return expired.size();
+            });
             total += n;
         } while (n == batch);
         List<UUID> unpaid = new ArrayList<>(repo.overdue(Status.PAYMENT_FAILED, now, batch));
@@ -256,6 +303,7 @@ class OrderService implements OrderApi, HoldExpiryGuard {
                 repo.transition(orderId, Set.of(Status.EXPIRED), Status.PAID);
                 return false;
             }
+            promotion.release(List.of(orderId));
             return true;
         }));
     }

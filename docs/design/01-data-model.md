@@ -34,7 +34,9 @@ erDiagram
 | `inventory` ⭐ | `seat_inventory`, `ga_inventory`, `ga_inventory_bucket`, `hold`, `hold_item`, `user_purchase` | Lõi contention |
 | `order` | `orders`, `order_item` | State machine đơn |
 | `payment` | `payment`, `payment_webhook_event` | Idempotent theo `provider_event_id` |
-| `ticketing` | `ticket` | P6 |
+| `promotion` | `voucher`, `voucher_redemption` | Kho nóng thứ hai (ADR-0017) |
+| `ticketing` | `ticket`, `gate_incident` | Vé QR, soát vé (ADR-0018) |
+| `notification` | `notification`, `restock_watch` | Hàng đợi gửi email (ADR-0019) |
 | `remote` | `outbox_event` | Transactional outbox, chỉ khi chạy tách service (P5) |
 
 Chạy tách service (ADR-0016): DB `inventory` chứa bảng của `inventory`, DB `queue` chứa `waiting_room`, DB `core` chứa phần còn lại.
@@ -149,7 +151,7 @@ orders     (id UUID PK, user_id BIGINT, performance_id BIGINT, sale_phase_id BIG
             hold_id UUID UNIQUE,                 -- một hold → tối đa một đơn
             status TEXT CHECK (status IN ('PENDING','RESERVED','PAYMENT_PROCESSING','CONFIRMING','PAID',   -- V12: CONFIRMING
                                           'TICKET_ISSUED','EXPIRED','CANCELLED','PAYMENT_FAILED','REFUNDED')),
-            total_amount BIGINT, currency CHAR(3),
+            total_amount BIGINT, discount_amount BIGINT, currency CHAR(3),   -- total đã trừ discount (V13)
             idempotency_key TEXT, expires_at TIMESTAMPTZ,
             version INT NOT NULL DEFAULT 0, created_at, updated_at,
             UNIQUE (user_id, idempotency_key))
@@ -176,13 +178,22 @@ payment_webhook_event (provider TEXT, provider_event_id TEXT, payload JSONB,
                        PRIMARY KEY (provider, provider_event_id))   -- khử trùng webhook
 ```
 
-## 7. Ticket (P6) & Outbox
+## 7. Sau khi bán (P6, V13) & Outbox
 
 ```sql
-ticket       (id UUID PK, order_item_id BIGINT, performance_id BIGINT, seat_id BIGINT NULL,
-              code TEXT UNIQUE, signature TEXT,
-              status TEXT CHECK (status IN ('ISSUED','CHECKED_IN','VOID')))
+voucher            (id BIGINT PK, code TEXT UNIQUE, performance_id NULL, percent_off | amount_off, max_discount, min_order_amount,
+                    starts_at, ends_at, total INT, remaining INT CHECK (remaining BETWEEN 0 AND total))
+voucher_redemption (order_id UUID PK, voucher_id, user_id, discount, redeemed_at, released_at NULL)   -- không FK tới voucher (ADR-0017)
+                    -- UNIQUE (voucher_id, user_id) WHERE released_at IS NULL
+ticket       (id UUID PK, order_id, order_item_id, serial INT, user_id, performance_id, price_zone_id, seat_id NULL,
+              qr TEXT, status TEXT CHECK (status IN ('ISSUED','CHECKED_IN','VOID')), issued_at,
+              scan_id UUID NULL, checked_in_at, checked_in_by,
+              UNIQUE (order_item_id, serial))
               -- CREATE UNIQUE INDEX ON ticket(performance_id, seat_id) WHERE status <> 'VOID' AND seat_id IS NOT NULL
+gate_incident (scan_id UUID PK, ticket_id, performance_id, device, reason, scanned_at, recorded_at)
+notification  (id UUID PK, user_id, priority SMALLINT, dedup_key TEXT UNIQUE, subject, body,
+               status TEXT CHECK (status IN ('PENDING','SENT','FAILED','EXPIRED')), send_at, expires_at NULL, attempts, last_error, sent_at)
+restock_watch (performance_id, user_id, created_at, PRIMARY KEY (performance_id, user_id))
 outbox_event (id UUID PK, aggregate_type TEXT, aggregate_id TEXT, event_type TEXT,
               payload JSONB, created_at TIMESTAMPTZ)   -- gửi xong thì xoá
 ```
@@ -197,4 +208,6 @@ outbox_event (id UUID PK, aggregate_type TEXT, aggregate_id TEXT, event_type TEX
 | 2b | Vé đã bán ↔ đơn đã trả tiền | CAS hold `ACTIVE → CONVERTED` cùng lúc đơn → `PAID` (ADR-0010) | hold `CONVERTED` khi và chỉ khi có đơn `PAID`/`TICKET_ISSUED` |
 | 3 | Hết hạn trả kho | sweeper + Redis TTL | Không còn hold ACTIVE có `expires_at < now() - grace` |
 | 4 | Không thanh toán 2 lần | partial unique `payment(order_id) WHERE SUCCEEDED` | Đếm payment SUCCEEDED theo order > 1 |
+| 6 | Mỗi vé đã mua có đúng một mã QR | `UNIQUE(order_item_id, serial)` | `/api/admin/invariants`: `ticketMismatches` |
+| 7 | Voucher không dùng quá số lượt | `CHECK (remaining >= 0)`, partial unique theo user | `voucherMismatches`: `total - remaining` = số đơn còn sống dùng mã |
 | 5 | Redis = DB | — | Job đối soát (P2 v3) |

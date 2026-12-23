@@ -3,6 +3,7 @@ package com.ticketing.campaign.internal;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -11,10 +12,11 @@ import org.springframework.stereotype.Service;
 import com.ticketing.campaign.CampaignApi;
 import com.ticketing.campaign.OpenPhases;
 import com.ticketing.campaign.SalePhase;
+import com.ticketing.campaign.SalePhaseLookup;
 import com.ticketing.shared.BusinessException;
 
 @Service
-class CampaignService implements CampaignApi {
+class CampaignService implements CampaignApi, SalePhaseLookup {
 
     private static final String FOREIGN_KEY_VIOLATION = "23503";
     private static final String EXCLUSION_VIOLATION = "23P01";
@@ -66,6 +68,12 @@ class CampaignService implements CampaignApi {
     @Override
     public List<SalePhase> phases(long performanceId) {
         return repo.phases(performanceId);
+    }
+
+    @Override
+    public Optional<PhaseOf> phase(long salePhaseId) {
+        return repo.performanceOf(salePhaseId).flatMap(perf -> repo.phases(perf).stream().filter(p -> p.id() == salePhaseId).findFirst()
+                .map(p -> new PhaseOf(perf, p)));
     }
 
     @Override

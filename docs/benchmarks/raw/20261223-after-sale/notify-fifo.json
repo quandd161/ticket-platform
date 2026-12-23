@@ -1,0 +1,13 @@
+{
+  "mode": "fifo",
+  "ticketMails": {
+    "sent": 100,
+    "p50Ms": 15046,
+    "maxMs": 19510
+  },
+  "bulk": {
+    "sent": 10100,
+    "perSecond": 512
+  },
+  "delivered": 10100
+}

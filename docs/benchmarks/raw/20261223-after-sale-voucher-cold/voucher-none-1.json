@@ -1,0 +1,23 @@
+{
+  "mode": "none",
+  "performanceId": 2,
+  "code": "HOT-1797997181988",
+  "vus": 64,
+  "seconds": 10,
+  "ordersPerSecond": 335,
+  "ok": 3348,
+  "exhausted": 0,
+  "failed": 0,
+  "checkoutMs": {
+    "p(99)": 321.30930793999903,
+    "max": 567.457242,
+    "avg": 146.25443661947463,
+    "med": 131.5230825,
+    "p(95)": 274.4249149
+  },
+  "cpuMs": {
+    "app": 20520,
+    "postgres": 6992
+  },
+  "invariantsOk": true
+}

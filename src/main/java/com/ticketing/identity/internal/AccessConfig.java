@@ -1,5 +1,7 @@
 package com.ticketing.identity.internal;
 
+import java.util.Set;
+
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -31,13 +33,19 @@ class AccessConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         if (!props.trustUserHeader()) {
-            // mock-gateway/config điều khiển cổng thanh toán giả lập, cũng là việc của admin
-            registry.addInterceptor(new AdminOnly()).addPathPatterns("/api/admin/**", "/mock-gateway/config").order(0);
+            // mock-gateway và mock-mail giả lập hệ thống ngoài; điều khiển chúng và đọc thư của mọi người là việc của admin
+            registry.addInterceptor(new RoleOnly("ADMIN")).addPathPatterns("/api/admin/**", "/mock-gateway/config", "/mock-mail/config",
+                    "/mock-mail/inbox").order(0);
+            registry.addInterceptor(new RoleOnly("GATE", "ADMIN")).addPathPatterns("/api/gate/**").order(0);
         }
         registry.addInterceptor(limiter).addPathPatterns("/api/**").order(20);
     }
 
-    private static final class AdminOnly implements HandlerInterceptor {
+    private record RoleOnly(Set<String> allowed) implements HandlerInterceptor {
+
+        RoleOnly(String... roles) {
+            this(Set.of(roles));
+        }
 
         @Override
         public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
@@ -45,8 +53,9 @@ class AccessConfig implements WebMvcConfigurer {
             if (role == null) {
                 throw BusinessException.unauthenticated("Sign in first");
             }
-            if (!"ADMIN".equals(role)) {
-                throw new BusinessException(HttpStatus.FORBIDDEN, "admin-only", "This needs an admin account");
+            if (!(role instanceof String r) || !allowed.contains(r)) {
+                throw allowed.contains("GATE") ? new BusinessException(HttpStatus.FORBIDDEN, "gate-only", "This needs a gate scanner account")
+                        : new BusinessException(HttpStatus.FORBIDDEN, "admin-only", "This needs an admin account");
             }
             return true;
         }

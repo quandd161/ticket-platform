@@ -111,6 +111,8 @@ ticketing:
       - { endpoint: "POST /api/performances/{performanceId}/queue", by: USER, burst: 5, per-second: 1 }
       - { endpoint: "POST /api/performances/{performanceId}/queue", by: IP, burst: 200, per-second: 50 }
       - { endpoint: "GET /api/performances/{performanceId}/queue", by: USER, burst: 5, per-second: 1 }
+      # Chống dò mã voucher
+      - { endpoint: "POST /api/holds/{holdId}/checkout", by: USER, burst: 10, per-second: 0.5 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/access", by: USER, burst: 5, per-second: 0.1 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/access", by: IP, burst: 100, per-second: 5 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/registration", by: IP, burst: 100, per-second: 5 }
@@ -143,6 +145,31 @@ ticketing:
     # Hỏi cổng tuần tự thì vài trăm giao dịch đã làm trễ quá ân hạn. Giữ thấp hơn hẳn pool DB (20) để không giành connection
     # của request.
     job-concurrency: 8
+
+  tickets:
+    # Cặp khoá Ed25519 ký vé (openssl genpkey -algorithm ed25519; DER, base64). Giá trị mặc định nằm trong repo: chỉ cho dev, vì ai có private-key
+    # thì in được vé. Đổi khoá thì đưa public-key cũ vào retired-public-keys để vé đã phát còn dùng được.
+    private-key: ${TICKET_PRIVATE_KEY:MC4CAQAwBQYDK2VwBCIEIKM0TfCmdz2K6NZ3hOZLsoWJLKXB/XMaF4RNeHmvFg9U}
+    public-key: ${TICKET_PUBLIC_KEY:MCowBQYDK2VwAyEAFxVAzvg4sU1BdWpM4cPxknBXrEahVjM1aWTkChi2mAI=}
+    retired-public-keys: []
+    issuing: true
+    issue-interval: 500ms
+    issue-batch-size: 200
+  notification:
+    # Nhà cung cấp email giả lập nằm trong chính app (provider-url trống): không thư nào ra ngoài. Chỉ cho dev/load test.
+    mock-mail-enabled: true
+    provider-url: ""
+    provider-timeout: 3s
+    # Đặt thấp hơn giới hạn thật của nhà cung cấp. Tính cho mỗi instance.
+    rate-per-second: ${NOTIFICATION_RATE:200}
+    concurrency: 16
+    max-attempts: 8
+    lease: 60s
+    interval: 100ms
+    # Nhắc N người mất N / rate-per-second giây: 180.000 người là đủ 15 phút
+    reminder-lead: 15m
+    restock-interval: 10s
+    restock-batch: 100
 
 logging:
   level:

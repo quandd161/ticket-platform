@@ -30,6 +30,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.redpanda.RedpandaContainer;
 
+import com.ticketing.RedisKafkaContainers;
 import com.ticketing.TicketingPlatformApplication;
 import com.ticketing.inventory.HoldExpiryGuard;
 import com.ticketing.inventory.HoldSettlement;
@@ -69,7 +70,7 @@ abstract class SplitFlowTests {
     void startServices() throws Exception {
         postgres = new PostgreSQLContainer("postgres:18-alpine");
         redis = new GenericContainer<>("redis:8-alpine").withExposedPorts(6379);
-        kafka = new RedpandaContainer("docker.redpanda.com/redpandadata/redpanda:latest");
+        kafka = RedisKafkaContainers.newRedpanda();
         Stream.of(postgres, redis, kafka).parallel().forEach(GenericContainer::start);
         for (String db : List.of("core", "inventory", "queue")) {
             postgres.execInContainer("createdb", "-U", postgres.getUsername(), db);
@@ -97,7 +98,8 @@ abstract class SplitFlowTests {
                         "--spring.kafka.bootstrap-servers=" + kafka.getBootstrapServers(),
                         "--ticketing.inventory.ga-strategy=" + strategy, "--ticketing.inventory.sweeper.interval=200ms",
                         "--ticketing.order.sweeper-interval=200ms", "--ticketing.waiting-room.refresh=200ms",
-                        "--ticketing.waiting-room.tick=100ms", "--ticketing.payment.job-interval=500ms"))
+                        "--ticketing.waiting-room.tick=100ms", "--ticketing.payment.job-interval=500ms", "--ticketing.tickets.issuing=true", "--ticketing.tickets.issue-interval=100ms",
+                        "--ticketing.notification.restock-interval=200ms"))
                         .toArray(String[]::new));
     }
 
@@ -187,6 +189,11 @@ abstract class SplitFlowTests {
         return (String) call(HttpMethod.GET, "/api/orders/" + orderId, USER, null).getBody().get("status");
     }
 
+    /** Job phát vé chạy thật ở đây, nên đơn đã trả tiền sớm muộn cũng thành TICKET_ISSUED. */
+    private boolean isPaid(UUID orderId) {
+        return List.of("PAID", "TICKET_ISSUED").contains(orderStatus(orderId));
+    }
+
     private String holdStatus(UUID holdId) {
         return (String) call(HttpMethod.GET, "/api/holds/" + holdId, USER, null).getBody().get("status");
     }
@@ -236,13 +243,41 @@ abstract class SplitFlowTests {
         for (UUID holdId : List.of(standing, seated)) {
             UUID orderId = order(holdId);
             pay(orderId);
-            await("paid", () -> orderStatus(orderId).equals("PAID"));
+            await("paid", () -> isPaid(orderId));
             assertThat(paymentStatus(orderId)).isEqualTo("SUCCEEDED");
             assertThat(holdStatus(holdId)).isEqualTo("CONVERTED");
         }
         assertThat(tryHold(1).getBody()).containsEntry("title", "limit-exceeded");
         awaitConsistent(CAPACITY - 2);
         assertThat(coreDb.sql("SELECT count(*) FROM outbox_event").query(Long.class).single()).isZero();
+    }
+
+    /** Voucher, vé QR, soát vé và thông báo đều ở core; chỉ "còn vé không" là phải hỏi inventory. */
+    @Test
+    void afterSaleRunsAtCore() {
+        String code = "SPLIT-" + perf;
+        assertThat(post("/api/admin/vouchers", Map.of("code", code, "percentOff", 10, "total", 1, "startsAt", Instant.now().minusSeconds(60).toString(),
+                "endsAt", Instant.now().plusSeconds(600).toString())).getStatusCode().value()).isEqualTo(201);
+        UUID holdId = created(tryHold(1), "holdId");
+        var order = post("/api/holds/" + holdId + "/checkout", Map.of("voucherCode", code));
+        UUID orderId = created(order, "orderId");
+        assertThat(order.getBody()).containsEntry("totalAmount", 90_000);
+        pay(orderId);
+        await("tickets issued", () -> orderStatus(orderId).equals("TICKET_ISSUED"));
+        Map ticket = ((List<Map>) call(HttpMethod.GET, "/api/orders/" + orderId + "/tickets", USER, null).getBody().get("tickets")).getFirst();
+        var answer = post("/api/gate/check-ins", Map.of("performanceId", perf, "device", "g1", "scans",
+                List.of(Map.of("scanId", UUID.randomUUID().toString(), "qr", ticket.get("qr"), "admitted", false))));
+        assertThat(((List<Map>) answer.getBody().get("results")).getFirst()).containsEntry("result", "ACCEPTED");
+        await("confirmation sent", () -> mails("Vé của bạn đã sẵn sàng", "%" + orderId + "%") == 1);
+
+        assertThat(call(HttpMethod.PUT, "/api/performances/" + perf + "/restock-watch", USER, null).getStatusCode().value()).isEqualTo(204);
+        await("told about free tickets", () -> coreDb.sql("SELECT count(*) FROM notification WHERE dedup_key LIKE ? AND status = 'SENT'")
+                .param("restock:" + perf + ":%").query(Long.class).single() == 1);
+        awaitConsistent(CAPACITY - 1);
+    }
+
+    private long mails(String subject, String body) {
+        return coreDb.sql("SELECT count(*) FROM mock_mail WHERE subject = ? AND body LIKE ?").params(subject, body).query(Long.class).single();
     }
 
     private long seatZone() {
@@ -277,7 +312,7 @@ abstract class SplitFlowTests {
             assertThat(orderStatus(orderId)).isEqualTo("CONFIRMING");
             assertThat(holdStatus(holdId)).isEqualTo("ACTIVE");
         });
-        await("paid", () -> orderStatus(orderId).equals("PAID"));
+        await("paid", () -> isPaid(orderId));
         assertThat(paymentStatus(orderId)).isEqualTo("SUCCEEDED");
         awaitConsistent(CAPACITY - 1);
     }
@@ -341,7 +376,7 @@ abstract class SplitFlowTests {
         UUID holdId = created(tryHold(1), "holdId");
         UUID orderId = order(holdId);
         pay(orderId);
-        await("paid", () -> orderStatus(orderId).equals("PAID"));
+        await("paid", () -> isPaid(orderId));
         var json = core.getBean(JsonMapper.class);
         KafkaTemplate<String, String> producer = core.getBean(KafkaTemplate.class);
         var topics = core.getBean(Topics.class);
@@ -356,9 +391,9 @@ abstract class SplitFlowTests {
         // Một đơn khác đi qua cùng các topic sau đó: chứng tỏ các message trên đã không làm kẹt consumer.
         UUID next = order(created(tryHold(1), "holdId"));
         pay(next);
-        await("next paid", () -> orderStatus(next).equals("PAID"));
+        await("next paid", () -> isPaid(next));
         sleep(500);
-        assertThat(orderStatus(orderId)).isEqualTo("PAID");
+        assertThat(isPaid(orderId)).isTrue();
         assertThat(paymentStatus(orderId)).isEqualTo("SUCCEEDED");
         assertThat(holdStatus(holdId)).isEqualTo("CONVERTED");
         awaitConsistent(CAPACITY - 2);
@@ -381,7 +416,7 @@ abstract class SplitFlowTests {
         }
         UUID orderId = order(created(tryHold(1), "holdId"));
         pay(orderId);
-        await("paid", () -> orderStatus(orderId).equals("PAID"));
+        await("paid", () -> isPaid(orderId));
         awaitConsistent(CAPACITY - 1);
     }
 
@@ -391,7 +426,7 @@ abstract class SplitFlowTests {
         UUID holdId = created(tryHold(1), "holdId");
         UUID orderId = order(holdId);
         coreDb.sql("UPDATE orders SET status = 'CONFIRMING', updated_at = now() - interval '1 minute' WHERE id = ?").param(orderId).update();
-        await("paid", () -> orderStatus(orderId).equals("PAID"));
+        await("paid", () -> isPaid(orderId));
         awaitConsistent(CAPACITY - 1);
     }
 

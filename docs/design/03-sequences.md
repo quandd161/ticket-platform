@@ -165,3 +165,27 @@ sequenceDiagram
 ```
 
 - Huỷ đơn và đơn hết hạn: cùng outbox, lệnh `RELEASE_HOLD`, không cần câu trả lời. Vé về kho trễ hơn lúc đơn đóng một chút.
+
+## 5. Phát vé và soát vé (P6, ADR-0018)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant JOB as Job phát vé (0,5 giây)
+    participant DB as PostgreSQL
+    participant GATE as Máy quét
+    participant API as API
+
+    JOB->>DB: một transaction: khoá đơn PAID (SKIP LOCKED),<br/>ghi vé đã ký, ghi email, đơn → TICKET_ISSUED
+    GATE->>API: tải bundle: khoá công khai, vé bị thu hồi
+    alt có mạng
+        GATE->>API: check-in {scanId, qr}
+        API->>DB: khoá dòng vé, ISSUED → CHECKED_IN
+        API-->>GATE: ACCEPTED hoặc ALREADY_USED
+    else mất mạng
+        GATE->>GATE: chữ ký đúng, chưa quét ở máy này → cho vào
+        Note over GATE: có mạng lại
+        GATE->>API: lô các lượt đã cho vào (gửi lại được)
+        API->>DB: vé đã dùng ở máy khác → ghi sự cố
+    end
+```

@@ -28,6 +28,7 @@ scripts/bench-seats.sh            # 10.000 người tranh 200 ghế, nhiều cá
 scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền ↔ đơn ↔ vé (~5 phút)
 docker compose --profile split up -d --build   # core + inventory + queue + gateway; dừng `app` trước (chung cổng), chạy bootJar trước
 scripts/bench-split.sh            # monolith so với tách service + giết service, DB riêng bench_* (~30 phút; PART=load|chaos)
+scripts/bench-after-sale.sh       # phát vé, giờ mở cổng, gửi thư, voucher nóng (~6 phút; PART=gate|notify|voucher)
 scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, bốc thăm (~4 phút)
 ```
 
@@ -44,7 +45,7 @@ scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, b
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`; mặc định `monolith`). Module mới phải khai báo trong
   `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
-- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V13.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V14.
 - Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
 - Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
@@ -58,6 +59,11 @@ scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, b
   `inventory` không phụ thuộc `order`; cần hỏi ngược thì khai báo interface ở `inventory` (xem `HoldExpiryGuard`).
 - Tiền đã về chỉ có hai kết cục: `SUCCEEDED` (đơn nhận) hoặc hoàn lại (ADR-0011). Gọi cổng thanh toán ngoài transaction.
   Test đi từ hold tới thanh toán thì kế thừa `SaleFlowTest`.
+- Voucher (ADR-0017): dòng `voucher` là điểm nóng, nên trừ lượt là câu cuối trước COMMIT của checkout. Thứ tự khoá: đơn → lượt dùng → voucher.
+- Vé (ADR-0018): job phát vé lấy đơn `PAID` từ bảng `orders`, chuyển thành `TICKET_ISSUED`. Code hỏi "đơn đã trả tiền chưa" phải tính cả hai trạng thái.
+  Job này tắt trong test (`ticketing.tickets.issuing: false`), test nào cần thì tự bật.
+- Gửi thư (ADR-0019): gọi `Notifications` trong cùng transaction với việc chính, không gọi thẳng nhà cung cấp.
+- Chạy thật phải đặt `JWT_SECRET`, `QUEUE_PASS_SECRET`, `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY`: mặc định trong repo chỉ dùng cho dev.
 - v3 (`V3_REDIS_KAFKA`, ADR-0008): mọi thay đổi kho đi Redis trước rồi thành event; không sửa kho thẳng ở DB khi hold còn
   trong Redis. Bean chỉ của v3 gắn `@V3Only`; test v3 import `RedisKafkaContainers`.
 
@@ -67,6 +73,7 @@ scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, b
   `machine.json`. Lần chạy < 15s thì số Prometheus (scrape 5s) không tin được.
 - **Idempotency-Key phải khác nhau giữa các lần chạy / lượt test**, nếu không server trả lại hold cũ (replay) và kết quả sai.
 - Heap của JVM trong container: chừa ~280 MB ngoài heap. Container bị giết vì hết RAM thì `docker inspect` có `OOMKilled=true`, log app không ghi gì.
+- Mỗi Redpanda giành ~11.000 AIO của máy (trần 65.536): nhiều container test chạy cùng lúc thì chết với mã 139. `RedisKafkaContainers.newRedpanda()` đã hạ mức này.
 - `docker compose stop` không kèm tên service là dừng cả hạ tầng lẫn Prometheus/Grafana: luôn ghi tên service cần dừng.
 - Monolith và bản tách service dùng chung Redis/Kafka: phải khác `REDIS_DB` và `TOPIC_PREFIX`, nếu không hai bên ghi đè kho của nhau.
 - Container Postgres mặc định giới hạn 2 CPU và đó là trần của benchmark GA; nới bằng `POSTGRES_CPUS=4` (ghi vào `machine.json`).

@@ -32,6 +32,7 @@ dependencies {
 	implementation("org.springframework.modulith:spring-modulith-starter-insight")
 	implementation("org.springframework.security:spring-security-crypto")
 	implementation("org.springframework.security:spring-security-oauth2-jose")   // chỉ dùng JWT, không bật Spring Security
+	implementation("com.google.zxing:core:3.5.3")   // vẽ mã QR
 	runtimeOnly("io.micrometer:micrometer-registry-prometheus")
 	runtimeOnly("org.postgresql:postgresql")
 	runtimeOnly("org.springframework.modulith:spring-modulith-runtime")

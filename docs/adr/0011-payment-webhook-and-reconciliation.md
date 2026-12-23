@@ -57,7 +57,7 @@ không. Monolith cũng đi qua trạng thái này nhưng trong cùng một trans
 - Đơn vừa được trả xong đúng lúc user bấm "thanh toán" lần nữa vẫn có thể sinh thêm một giao dịch. Nếu user trả tiếp thì khoản
   đó được hoàn.
 - Khoá webhook mặc định chỉ dành cho dev; đổi bằng biến `PAYMENT_WEBHOOK_SECRET`.
-- Chưa có: thông báo cho user khi hoàn tiền (P6), giới hạn số lần thử hoàn, circuit breaker khi cổng chết hẳn.
+- Hoàn tiền xong thì báo cho user (ADR-0019). Chưa có: giới hạn số lần thử hoàn, circuit breaker khi cổng chết hẳn.
 
 ## Kiểm chứng
 
