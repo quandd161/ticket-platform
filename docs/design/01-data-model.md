@@ -168,7 +168,8 @@ cập nhật = đã có người xử lý trước (idempotent, an toàn khi web
 ## 6. Payment
 
 ```sql
-payment               (id UUID PK, order_id UUID, provider TEXT, provider_txn_id TEXT NULL,   -- ghi trước khi gọi cổng
+payment               (id UUID PK, kind TEXT CHECK (kind IN ('ORDER','RESALE')), order_id UUID,   -- V15: đơn thường hoặc resale_order
+                       provider TEXT, provider_txn_id TEXT NULL,   -- ghi trước khi gọi cổng
                        amount BIGINT, currency CHAR(3), redirect_url TEXT NULL, refund_reason TEXT NULL,
                        status TEXT CHECK (status IN ('INITIATED','RECEIVED','SUCCEEDED','FAILED','REFUND_PENDING','REFUNDED')),
                        created_at, updated_at,
@@ -188,16 +189,34 @@ voucher            (id BIGINT PK, code TEXT UNIQUE, performance_id NULL, percent
 voucher_redemption (order_id UUID PK, voucher_id, user_id, discount, redeemed_at, released_at NULL)   -- không FK tới voucher (ADR-0017)
                     -- UNIQUE (voucher_id, user_id) WHERE released_at IS NULL
 ticket       (id UUID PK, order_id, order_item_id, serial INT, user_id, performance_id, price_zone_id, seat_id NULL,
-              qr TEXT, status TEXT CHECK (status IN ('ISSUED','CHECKED_IN','VOID')), issued_at,
+              qr TEXT, status TEXT CHECK (status IN ('ISSUED','CHECKED_IN','VOID','REISSUED')), issued_at,
+              replaces UUID NULL UNIQUE,         -- V15: vé mới sau khi đổi chủ trỏ về vé cũ (REISSUED)
               scan_id UUID NULL, checked_in_at, checked_in_by,
-              UNIQUE (order_item_id, serial))
-              -- CREATE UNIQUE INDEX ON ticket(performance_id, seat_id) WHERE status <> 'VOID' AND seat_id IS NOT NULL
+              )
+              -- UNIQUE (order_item_id, serial) WHERE status <> 'REISSUED'
+              -- UNIQUE (performance_id, seat_id) WHERE status NOT IN ('VOID','REISSUED') AND seat_id IS NOT NULL
 gate_incident (scan_id UUID PK, ticket_id, performance_id, device, reason, scanned_at, recorded_at)
 notification  (id UUID PK, user_id, priority SMALLINT, dedup_key TEXT UNIQUE, subject, body,
                status TEXT CHECK (status IN ('PENDING','SENT','FAILED','EXPIRED')), send_at, expires_at NULL, attempts, last_error, sent_at)
 restock_watch (performance_id, user_id, created_at, PRIMARY KEY (performance_id, user_id))
 outbox_event (id UUID PK, aggregate_type TEXT, aggregate_id TEXT, event_type TEXT,
               payload JSONB, created_at TIMESTAMPTZ)   -- gửi xong thì xoá
+```
+
+## 7b. Bán lại vé (V15, ADR-0022)
+
+```sql
+resale_listing (id UUID PK, ticket_id, seller_id, performance_id, price_zone_id, seat_id NULL, price BIGINT CHECK (price > 0), currency,
+                status TEXT CHECK (status IN ('ACTIVE','RESERVED','SOLD','CANCELLED')), closes_at, created_at, updated_at)
+                -- UNIQUE (ticket_id) WHERE status <> 'CANCELLED'
+                -- INDEX (performance_id, price_zone_id, price, id) WHERE status = 'ACTIVE'  → xem chợ, lấy vé rẻ nhất
+resale_order   (id UUID PK, listing_id FK, buyer_id, performance_id, price, currency,
+                status TEXT CHECK (status IN ('RESERVED','PAYING','PAID','EXPIRED','CANCELLED')),
+                idempotency_key, expires_at, new_ticket_id UUID NULL UNIQUE, created_at, updated_at,
+                UNIQUE (buyer_id, idempotency_key))
+                -- UNIQUE (listing_id) WHERE status IN ('RESERVED','PAYING','PAID')
+resale_quota   (user_id, performance_id, quantity INT CHECK (quantity >= 0), PRIMARY KEY (user_id, performance_id))
+resale_payout  (order_id UUID PK FK, seller_id, amount, currency, status TEXT CHECK (status IN ('PENDING','WITHHELD','APPROVED','PAID')), due_at, updated_at)
 ```
 
 ## 8. Invariant → ràng buộc / câu kiểm tra
@@ -210,6 +229,7 @@ outbox_event (id UUID PK, aggregate_type TEXT, aggregate_id TEXT, event_type TEX
 | 2b | Vé đã bán ↔ đơn đã trả tiền | CAS hold `ACTIVE → CONVERTED` cùng lúc đơn → `PAID` (ADR-0010) | hold `CONVERTED` khi và chỉ khi có đơn `PAID`/`TICKET_ISSUED` |
 | 3 | Hết hạn trả kho | sweeper + Redis TTL | Không còn hold ACTIVE có `expires_at < now() - grace` |
 | 4 | Không thanh toán 2 lần | partial unique `payment(order_id) WHERE SUCCEEDED` | Đếm payment SUCCEEDED theo order > 1 |
-| 6 | Mỗi vé đã mua có đúng một mã QR | `UNIQUE(order_item_id, serial)` | `/api/admin/invariants`: `ticketMismatches` |
+| 6 | Mỗi vé đã mua có đúng một mã QR còn hiệu lực | `UNIQUE(order_item_id, serial)` trừ vé `REISSUED` | `/api/admin/invariants`: `ticketMismatches` |
 | 7 | Voucher không dùng quá số lượt | `CHECK (remaining >= 0)`, partial unique theo user | `voucherMismatches`: `total - remaining` = số đơn còn sống dùng mã |
+| 8 | Vé bán lại: một tin một người mua, một lần đổi chủ, một khoản thu, một khoản trả | partial unique `resale_order(listing_id)`, `ticket.replaces UNIQUE` | `resaleMismatches` |
 | 5 | Redis = DB | — | Job đối soát (P2 v3) |

@@ -32,6 +32,9 @@ class GatewayClient {
     record Txn(String providerTxnId, UUID merchantRef, long amount, TxnStatus status, String redirectUrl) {
     }
 
+    record Payout(UUID merchantRef, long userId, long amount, String currency) {
+    }
+
     private final PaymentProperties props;
     private final Environment env;
     private final RestClient http;
@@ -62,6 +65,10 @@ class GatewayClient {
 
     void refund(UUID merchantRef) {
         call(() -> http.post().uri(url("/mock-gateway/refunds?merchantRef=" + merchantRef)).retrieve().toBodilessEntity());
+    }
+
+    void payOut(Payout request) {
+        call(() -> http.post().uri(url("/mock-gateway/payouts")).body(request).retrieve().toBodilessEntity());
     }
 
     private <T> T call(java.util.function.Supplier<T> request) {

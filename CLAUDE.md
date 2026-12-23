@@ -29,6 +29,7 @@ scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền
 docker compose --profile split up -d --build   # core + inventory + queue + gateway; dừng `app` trước (chung cổng), chạy bootJar trước
 scripts/bench-split.sh            # monolith so với tách service + giết service, DB riêng bench_* (~30 phút; PART=load|chaos)
 scripts/bench-after-sale.sh       # phát vé, giờ mở cổng, gửi thư, voucher nóng (~6 phút; PART=gate|notify|voucher)
+scripts/bench-resale.sh           # chợ bán lại: tranh vé rẻ nhất, tranh một vé, mua trọn vẹn (~4 phút)
 scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, bốc thăm (~4 phút)
 scripts/dashboard.sh up|status|down [db]   # Debezium + service dashboard
 scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
@@ -49,7 +50,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`, `dashboard`; mặc định `monolith`). Module mới phải khai báo trong
   `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
-- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V15.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V16.
 - Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
 - Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
@@ -66,6 +67,10 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Voucher (ADR-0017): dòng `voucher` là điểm nóng, nên trừ lượt là câu cuối trước COMMIT của checkout. Thứ tự khoá: đơn → lượt dùng → voucher.
 - Vé (ADR-0018): job phát vé lấy đơn `PAID` từ bảng `orders`, chuyển thành `TICKET_ISSUED`. Code hỏi "đơn đã trả tiền chưa" phải tính cả hai trạng thái.
   Job này tắt trong test (`ticketing.tickets.issuing: false`), test nào cần thì tự bật.
+- Bán lại (ADR-0022): vé chỉ đổi chủ ở `ResaleService.paymentSucceeded`, qua `TicketingApi.reissue`. Vé cũ thành `REISSUED`: đếm vé của một đơn hay một chỗ phải bỏ
+  trạng thái này; hỏi "mã đã chết chưa" phải tính cả `VOID` lẫn `REISSUED`. Thứ tự khoá: đơn → quota → vé → tin đăng.
+- Thêm một thứ trả tiền được thì cài `PaymentTarget` (module `payment`), không viết luồng tiền riêng. `payment.order_id` có thể trỏ tới `orders` hoặc
+  `resale_order`, xem `payment.kind`.
 - Gửi thư (ADR-0019): gọi `Notifications` trong cùng transaction với việc chính, không gọi thẳng nhà cung cấp.
 - Dashboard (ADR-0020): không đọc Postgres. Cần thêm cột thì thêm vào `column.include.list` trong `infra/debezium/connector.json`; không đưa QR, idempotency key
   hay tài khoản ra Kafka. Đơn thành `PAID` phải đặt `paid_at`.
@@ -89,6 +94,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   Đây cũng là lý do lần đo đầu của mỗi chiến lược thường chậm hơn hẳn. `bench-split.sh` warm-up với nhiều CPU và ghi `jitMs` ở mỗi lượt;
   các script cũ warm-up ngắn hơn, nên số tuyệt đối của chúng có thể thấp hơn khả năng thật (chưa đo lại).
 - Counter Micrometer tên kết thúc bằng `.created` bị Prometheus bỏ hậu tố → dùng tag `outcome` thay vì đặt tên như vậy.
+- Request lặp theo Idempotency-Key: đọc trạng thái tài nguyên **trước**, rồi mới tìm đơn theo key. Đảo lại thì bản gửi trùng nhận nhầm "người khác đã lấy".
 - Test chọn sẵn id suất diễn dùng chung DB khi rơi vào cùng fork: kiểm tra dải id chưa ai dùng trước khi thêm test.
 - Máy có thể khởi động lại giữa phiên: kiểm tra `docker compose ps` trước khi đo (`bench-ga.sh` tự `up -d`).
 - Benchmark v3 để lại ~0,5–0,7 KB Redis mỗi hold tới khi key hết hạn. Chạy nhiều batch liên tiếp thì xem `redis-cli info memory` trước; đầy

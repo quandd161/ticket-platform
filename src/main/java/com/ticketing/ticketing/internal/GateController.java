@@ -33,7 +33,7 @@ class GateController {
         this.clock = clock;
     }
 
-    /** Đủ để soát vé khi mất mạng: khoá công khai và các vé bị thu hồi. Máy quét tải lại định kỳ. */
+    /** Đủ để soát vé khi mất mạng: khoá công khai và các vé đã chết (bị thu hồi, đã bán lại). Máy quét tải lại định kỳ. */
     record Bundle(long performanceId, Instant asOf, List<TicketSigner.VerificationKey> keys, List<UUID> revokedTicketIds) {
     }
 
@@ -45,7 +45,7 @@ class GateController {
 
     @GetMapping("/api/gate/performances/{performanceId}/bundle")
     Bundle bundle(@PathVariable long performanceId) {
-        return new Bundle(performanceId, clock.instant(), signer.verificationKeys(), repo.revoked(performanceId));
+        return new Bundle(performanceId, clock.instant(), signer.verificationKeys(), repo.dead(performanceId));
     }
 
     @PostMapping("/api/gate/check-ins")
@@ -75,6 +75,9 @@ class GateController {
     void revoke(@PathVariable UUID ticketId) {
         if (!repo.revoke(ticketId)) {
             String status = repo.status(ticketId).orElseThrow(() -> BusinessException.notFound("ticket", ticketId));
+            if (status.equals("REISSUED")) {
+                throw new BusinessException(HttpStatus.CONFLICT, "ticket-reissued", "The ticket was resold, revoke the one that replaced it");
+            }
             if (!status.equals("VOID")) {
                 throw new BusinessException(HttpStatus.CONFLICT, "ticket-already-used", "The ticket was already used at the gate");
             }

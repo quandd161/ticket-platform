@@ -21,3 +21,19 @@ WHERE o.performance_id = :perf
 
 \echo '--- Đơn đã nhận tiền mà inventory chưa trả lời (chỉ khi chạy tách service)'
 SELECT id AS order_id, updated_at FROM orders WHERE performance_id = :perf AND status = 'CONFIRMING';
+
+\echo '--- Bán lại: đơn PAID có đúng một payment SUCCEEDED bằng giá, một vé mới thay vé cũ, một khoản trả người bán; đơn khác không có gì'
+SELECT o.id AS resale_order_id, o.status, count(DISTINCT p.id) AS payments, count(DISTINCT n.id) AS new_tickets, count(DISTINCT y.order_id) AS payouts
+FROM resale_order o JOIN resale_listing l ON l.id = o.listing_id
+LEFT JOIN payment p ON p.order_id = o.id AND p.kind = 'RESALE' AND p.status = 'SUCCEEDED' AND p.amount = o.price
+LEFT JOIN ticket n ON n.id = o.new_ticket_id AND n.replaces = l.ticket_id AND n.user_id = o.buyer_id
+LEFT JOIN resale_payout y ON y.order_id = o.id
+WHERE o.performance_id = :perf
+GROUP BY o.id, o.status
+HAVING (count(DISTINCT p.id), count(DISTINCT n.id), count(DISTINCT y.order_id))
+       <> CASE WHEN o.status = 'PAID' THEN (1::bigint, 1::bigint, 1::bigint) ELSE (0::bigint, 0::bigint, 0::bigint) END;
+
+\echo '--- Bán lại: người bán được chuyển tiền đúng số và không trả khi còn đang treo'
+SELECT y.order_id, y.status, y.amount, g.amount AS sent
+FROM resale_payout y JOIN resale_order o ON o.id = y.order_id LEFT JOIN mock_gateway_payout g ON g.merchant_ref = y.order_id
+WHERE o.performance_id = :perf AND (y.status = 'PAID' AND g.amount IS DISTINCT FROM y.amount OR y.status = 'WITHHELD' AND g.merchant_ref IS NOT NULL);

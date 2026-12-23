@@ -19,6 +19,7 @@ import com.ticketing.catalog.CatalogApi;
 import com.ticketing.inventory.InventoryApi;
 import com.ticketing.notification.Notifications.Message;
 import com.ticketing.notification.Notifications.Priority;
+import com.ticketing.notification.TicketSource;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.shared.LocalTimes;
 
@@ -36,18 +37,20 @@ class ReminderService {
     private final SalePhaseLookup phases;
     private final CatalogApi catalog;
     private final InventoryApi inventory;
+    private final List<TicketSource> otherSources;
     private final NotificationProperties props;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     ReminderService(JdbcClient jdbc, NotificationQueue queue, CampaignApi campaign, SalePhaseLookup phases, CatalogApi catalog, InventoryApi inventory,
-            NotificationProperties props, TransactionTemplate tx, Clock clock) {
+            List<TicketSource> otherSources, NotificationProperties props, TransactionTemplate tx, Clock clock) {
         this.jdbc = jdbc;
         this.queue = queue;
         this.campaign = campaign;
         this.phases = phases;
         this.catalog = catalog;
         this.inventory = inventory;
+        this.otherSources = otherSources;
         this.props = props;
         this.tx = tx;
         this.clock = clock;
@@ -101,15 +104,15 @@ class ReminderService {
     /** Báo theo nhóm nhỏ, ai chờ trước được báo trước: vài vé trả lại không đáng để hàng nghìn người cùng quay lại tranh nhau. */
     private void announceRestock(long performanceId) {
         Instant now = clock.instant();
-        var sale = campaign.phases(performanceId);
-        if (sale.stream().allMatch(p -> !p.endsAt().isAfter(now))) {
-            jdbc.sql("DELETE FROM restock_watch WHERE performance_id = ?").param(performanceId).update(); // hết đợt bán, không còn gì để chờ
-            return;
-        }
-        if (sale.stream().noneMatch(p -> p.isOpenAt(now)) || !inventory.hasTicketsLeft(performanceId)) {
-            return;
-        }
         var show = catalog.performanceInfo(performanceId).orElseThrow();
+        if (!show.startsAt().isAfter(now)) { // hết đợt bán vẫn chờ được: còn chợ bán lại
+            jdbc.sql("DELETE FROM restock_watch WHERE performance_id = ?").param(performanceId).update();
+            return;
+        }
+        boolean onSale = campaign.phases(performanceId).stream().anyMatch(p -> p.isOpenAt(now)) && inventory.hasTicketsLeft(performanceId);
+        if (!onSale && otherSources.stream().noneMatch(s -> s.hasTickets(performanceId))) {
+            return;
+        }
         tx.executeWithoutResult(status -> {
             var users = jdbc.sql("""
                     DELETE FROM restock_watch WHERE performance_id = ? AND user_id = ANY(ARRAY(
@@ -117,8 +120,8 @@ class ReminderService {
                     RETURNING user_id""").params(performanceId, performanceId, props.restockBatch()).query(Long.class).list();
             // Số người mỗi vòng có giới hạn nên gửi ở mức HIGH được: xếp sau một đợt nhắc lớn thì tin tới nơi là vé đã hết.
             queue.enqueue(users.stream().map(user -> new Message(user, Priority.HIGH, "restock:" + performanceId + ":" + user + ":" + now.toEpochMilli(),
-                    "Vừa có vé trả lại: " + show.eventName(),
-                    "%s, %s, vừa có vé trả lại. Số lượng ít, không đảm bảo còn khi bạn mở trang.".formatted(show.eventName(), LocalTimes.format(show.startsAt())),
+                    "Vừa có vé: " + show.eventName(),
+                    "%s, %s, vừa có vé trả lại hoặc bán lại. Số lượng ít, không đảm bảo còn khi bạn mở trang.".formatted(show.eventName(), LocalTimes.format(show.startsAt())),
                     now, now.plus(RESTOCK_NEWS_TTL))).toList());
         });
     }

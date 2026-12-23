@@ -26,6 +26,11 @@ final class Rows {
 
     @JsonNaming(SnakeCaseStrategy.class)
     record Ticket(long performanceId, long priceZoneId, String status) {
+
+        /** Vé đã đổi chủ có một vé khác thay chỗ, đếm cả hai là thừa. */
+        boolean counted() {
+            return !status.equals("REISSUED");
+        }
     }
 
     @JsonNaming(SnakeCaseStrategy.class)

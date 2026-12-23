@@ -56,7 +56,7 @@ class DashboardTopology {
         KTable<String, Rows.Order> paid = builder.table(topics.name(CDC + "orders"), rows(Rows.Order.class)).filter((id, o) -> o.counted());
         KTable<String, Sales> sales = paid.groupBy((id, o) -> KeyValue.pair(Long.toString(o.performanceId()), o), grouped("orders-by-performance", Rows.Order.class))
                 .aggregate(() -> Sales.NONE, (key, o, s) -> s.add(o), (key, o, s) -> s.subtract(o), stored("sales", Sales.class));
-        KTable<String, Tickets> tickets = builder.table(topics.name(CDC + "ticket"), rows(Rows.Ticket.class))
+        KTable<String, Tickets> tickets = builder.table(topics.name(CDC + "ticket"), rows(Rows.Ticket.class)).filter((id, t) -> t.counted())
                 .groupBy((id, t) -> KeyValue.pair(Long.toString(t.performanceId()), t), grouped("tickets-by-performance", Rows.Ticket.class))
                 .aggregate(() -> Tickets.NONE, (key, t, all) -> all.count(t, 1), (key, t, all) -> all.count(t, -1), stored("tickets", Tickets.class));
         sales.outerJoin(tickets, Totals::new).toStream()

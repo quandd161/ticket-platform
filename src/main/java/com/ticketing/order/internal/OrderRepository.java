@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
+import com.ticketing.catalog.Price;
 import com.ticketing.order.OrderApi.PaidOrder;
 import com.ticketing.order.internal.Order.Status;
 
@@ -111,6 +112,13 @@ class OrderRepository {
     List<UUID> overdue(Status status, Instant expiredBefore, int limit) {
         return jdbc.sql("SELECT id FROM orders WHERE status = ? AND expires_at < ? ORDER BY expires_at LIMIT ?")
                 .params(status.name(), Timestamp.from(expiredBefore), limit).query(UUID.class).list();
+    }
+
+    Price paidPerTicket(long orderItemId) {
+        return jdbc.sql("""
+                SELECT coalesce(floor(i.unit_price::numeric * o.total_amount / nullif(o.total_amount + o.discount_amount, 0)), 0), o.currency
+                FROM order_item i JOIN orders o ON o.id = i.order_id WHERE i.id = ?""")
+                .param(orderItemId).query((rs, i) -> new Price(rs.getLong(1), rs.getString(2))).single();
     }
 
     // ---------- phát vé ----------

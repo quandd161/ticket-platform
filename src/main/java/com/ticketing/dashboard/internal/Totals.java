@@ -30,7 +30,7 @@ record Totals(Sales sales, Tickets tickets) {
 
         static final Tickets NONE = new Tickets(Map.of());
 
-        /** @param issued mọi vé đã phát, gồm cả vé đã dùng và bị thu hồi */
+        /** @param issued mọi vé đã phát, gồm cả vé đã dùng và bị thu hồi; vé bán lại chỉ tính một lần */
         record Zone(long issued, long checkedIn, long revoked) {
         }
 

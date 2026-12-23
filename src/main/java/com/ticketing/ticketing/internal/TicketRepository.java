@@ -1,5 +1,7 @@
 package com.ticketing.ticketing.internal;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
@@ -11,6 +13,8 @@ import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
+
+import com.ticketing.ticketing.TicketingApi.OwnedTicket;
 
 @Repository
 class TicketRepository {
@@ -66,6 +70,38 @@ class TicketRepository {
                         rs.getString(5), rs.getString(6))).list();
     }
 
+    // ---------- đổi chủ ----------
+
+    Optional<OwnedTicket> owned(UUID id, long userId) {
+        return jdbc.sql("SELECT id, order_item_id, performance_id, price_zone_id, seat_id, status = 'ISSUED' FROM ticket WHERE id = ? AND user_id = ?")
+                .params(id, userId).query(TicketRepository::ownedTicket).optional();
+    }
+
+    /** ISSUED → REISSUED. */
+    Optional<OwnedTicket> retire(UUID id, long userId) {
+        return jdbc.sql("""
+                UPDATE ticket SET status = 'REISSUED' WHERE id = ? AND user_id = ? AND status = 'ISSUED'
+                RETURNING id, order_item_id, performance_id, price_zone_id, seat_id, false""")
+                .params(id, userId).query(TicketRepository::ownedTicket).optional();
+    }
+
+    private static OwnedTicket ownedTicket(ResultSet rs, int row) throws SQLException {
+        return new OwnedTicket(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getObject(5, Long.class), rs.getBoolean(6));
+    }
+
+    /** Vé mới giữ nguyên đơn gốc, để vẫn truy được chỗ này bán ra lần đầu ở đơn nào. */
+    void insertReplacement(UUID id, long userId, String qr, UUID replaces) {
+        jdbc.sql("""
+                INSERT INTO ticket (id, user_id, qr, replaces, order_id, order_item_id, serial, performance_id, price_zone_id, seat_id)
+                SELECT ?, ?, ?, id, order_id, order_item_id, serial, performance_id, price_zone_id, seat_id FROM ticket WHERE id = ?""")
+                .params(id, userId, qr, replaces).update();
+    }
+
+    boolean hasIncident(UUID ticketId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM gate_incident WHERE ticket_id = ? AND reason = 'REVOKED')").param(ticketId)
+                .query(Boolean.class).single();
+    }
+
     // ---------- soát vé ----------
 
     /** Khoá theo thứ tự id, để hai máy cùng đồng bộ không chờ vòng nhau. */
@@ -96,8 +132,9 @@ class TicketRepository {
                         array("timestamptz", c.stream().map(x -> Timestamp.from(x.scannedAt())))).update();
     }
 
-    List<UUID> revoked(long performanceId) {
-        return jdbc.sql("SELECT id FROM ticket WHERE performance_id = ? AND status = 'VOID'").param(performanceId).query(UUID.class).list();
+    /** Bị thu hồi hoặc đã đổi chủ. */
+    List<UUID> dead(long performanceId) {
+        return jdbc.sql("SELECT id FROM ticket WHERE performance_id = ? AND status IN ('VOID', 'REISSUED')").param(performanceId).query(UUID.class).list();
     }
 
     /** ISSUED → VOID. */
@@ -109,7 +146,9 @@ class TicketRepository {
         return jdbc.sql("SELECT status FROM ticket WHERE id = ?").param(id).query(String.class).optional();
     }
 
-    record GateReport(long performanceId, long issued, long checkedIn, long revoked, List<ReportedIncident> incidents) {
+    /** @param issued không tính mã đã đổi chủ: mỗi chỗ chỉ đếm một lần */
+    record GateReport(long performanceId, long issued, long checkedIn, long revoked, long reissued,
+            List<ReportedIncident> incidents) {
     }
 
     record ReportedIncident(UUID scanId, UUID ticketId, String device, String reason, Instant scannedAt) {
@@ -122,8 +161,9 @@ class TicketRepository {
                 .query((rs, i) -> new ReportedIncident(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4),
                         rs.getTimestamp(5).toInstant())).list();
         return jdbc.sql("""
-                SELECT count(*), count(*) FILTER (WHERE status = 'CHECKED_IN'), count(*) FILTER (WHERE status = 'VOID')
+                SELECT count(*) FILTER (WHERE status <> 'REISSUED'), count(*) FILTER (WHERE status = 'CHECKED_IN'),
+                       count(*) FILTER (WHERE status = 'VOID'), count(*) FILTER (WHERE status = 'REISSUED')
                 FROM ticket WHERE performance_id = ?""").param(performanceId)
-                .query((rs, i) -> new GateReport(performanceId, rs.getLong(1), rs.getLong(2), rs.getLong(3), incidents)).single();
+                .query((rs, i) -> new GateReport(performanceId, rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), incidents)).single();
     }
 }

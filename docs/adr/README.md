@@ -26,3 +26,4 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0019](0019-notifications.md) | Hàng đợi thông báo | Accepted |
 | [0020](0020-organizer-dashboard-cdc.md) | Dashboard cho ban tổ chức qua CDC | Accepted |
 | [0021](0021-failure-handling.md) | Khi một phần hạ tầng chết | Accepted |
+| [0022](0022-resale.md) | Bán lại vé | Accepted |

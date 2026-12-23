@@ -118,6 +118,9 @@ ticketing:
       - { endpoint: "GET /api/performances/{performanceId}/queue", by: USER, burst: 5, per-second: 1 }
       # Chống dò mã voucher
       - { endpoint: "POST /api/holds/{holdId}/checkout", by: USER, burst: 10, per-second: 0.5 }
+      - { endpoint: "POST /api/resale/listings/{listingId}/orders", by: USER, burst: 10, per-second: 2 }
+      - { endpoint: "POST /api/performances/{performanceId}/resale/orders", by: USER, burst: 10, per-second: 2 }
+      - { endpoint: "POST /api/tickets/{ticketId}/resale", by: USER, burst: 10, per-second: 0.5 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/access", by: USER, burst: 5, per-second: 0.1 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/access", by: IP, burst: 100, per-second: 5 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/registration", by: IP, burst: 100, per-second: 5 }
@@ -160,6 +163,17 @@ ticketing:
     issuing: true
     issue-interval: 500ms
     issue-batch-size: 200
+  resale:
+    # Bán lại vé (ADR-0022). Giá không vượt số tiền người bán đã trả.
+    closes-before: 2h
+    reserve-ttl: 10m
+    payment-grace: 2m   # như order.payment-grace: phải lớn hơn payment.reconcile-after + payment.job-interval
+    fee-percent: 5
+    max-per-buyer: 4
+    payout-delay: 24h
+    payout-interval: 60s
+    sweeper-interval: 5s
+    job-batch-size: 500
   notification:
     # Nhà cung cấp email giả lập nằm trong chính app (provider-url trống): không thư nào ra ngoài. Chỉ cho dev/load test.
     mock-mail-enabled: true

@@ -5,6 +5,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
+import com.ticketing.catalog.Price;
+
 /**
  * API công khai của module order, dành cho module payment và ticketing. Mọi lời gọi đều idempotent, và chạy được trong transaction của
  * bên gọi (không tự đánh dấu rollback).
@@ -48,6 +50,9 @@ public interface OrderApi {
 
     /** Người mua, để báo tin về đơn. */
     long buyerOf(UUID orderId);
+
+    /** Số tiền thật đã trả cho một vé của dòng đơn này: giá vé trừ phần giảm giá của cả đơn, chia theo giá. */
+    Price paidPerTicket(long orderItemId);
 
     // ---------- phát vé: chính bảng đơn là hàng đợi, đơn PAID là đơn chưa có vé ----------
 

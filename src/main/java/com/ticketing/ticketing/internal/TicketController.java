@@ -38,10 +38,18 @@ class TicketController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Tickets(repo.ofOrder(orderId, userId)));
     }
 
+    @GetMapping("/api/tickets/{ticketId}")
+    ResponseEntity<TicketRepository.Ticket> get(@PathVariable UUID ticketId, @RequestHeader("X-User-Id") long userId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(find(ticketId, userId));
+    }
+
+    private TicketRepository.Ticket find(UUID ticketId, long userId) {
+        return repo.find(ticketId, userId).orElseThrow(() -> BusinessException.notFound("ticket", ticketId));
+    }
+
     @GetMapping(value = "/api/tickets/{ticketId}/qr.svg", produces = "image/svg+xml")
     ResponseEntity<String> qr(@PathVariable UUID ticketId, @RequestHeader("X-User-Id") long userId) {
-        var ticket = repo.find(ticketId, userId).orElseThrow(() -> BusinessException.notFound("ticket", ticketId));
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(svg(ticket.qr()));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(svg(find(ticketId, userId).qr()));
     }
 
     private static String svg(String content) {

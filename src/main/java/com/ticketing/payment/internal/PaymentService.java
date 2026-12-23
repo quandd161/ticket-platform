@@ -3,10 +3,12 @@ package com.ticketing.payment.internal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +21,8 @@ import com.ticketing.notification.Notifications.Message;
 import com.ticketing.notification.Notifications.Priority;
 import com.ticketing.order.OrderApi;
 import com.ticketing.payment.PaymentApi;
+import com.ticketing.payment.PaymentTarget;
+import com.ticketing.payment.PaymentTarget.Kind;
 import com.ticketing.payment.internal.GatewayClient.CreateTxn;
 import com.ticketing.payment.internal.GatewayClient.Txn;
 import com.ticketing.payment.internal.GatewayClient.TxnStatus;
@@ -50,6 +54,7 @@ class PaymentService implements PaymentApi {
 
     private final PaymentRepository repo;
     private final OrderApi orders;
+    private final Map<Kind, PaymentTarget> targets;
     private final GatewayClient gateway;
     private final Notifications notifications;
     private final PaymentProperties props;
@@ -57,10 +62,11 @@ class PaymentService implements PaymentApi {
     private final Clock clock;
     private final MeterRegistry meters;
 
-    PaymentService(PaymentRepository repo, OrderApi orders, GatewayClient gateway, Notifications notifications,
+    PaymentService(PaymentRepository repo, OrderApi orders, List<PaymentTarget> targets, GatewayClient gateway, Notifications notifications,
             PaymentProperties props, TransactionTemplate tx, Clock clock, MeterRegistry meters) {
         this.repo = repo;
         this.orders = orders;
+        this.targets = targets.stream().collect(Collectors.toMap(PaymentTarget::kind, t -> t));
         this.gateway = gateway;
         this.notifications = notifications;
         this.props = props;
@@ -73,12 +79,12 @@ class PaymentService implements PaymentApi {
      * Mở (hoặc lấy lại) giao dịch đang chờ của đơn. Ghi payment trước rồi mới gọi cổng, ngoài transaction: cổng chậm không
      * giữ connection DB, và cổng lỗi thì gọi lại với cùng mã tham chiếu.
      */
-    Payment start(UUID orderId, long userId) {
-        var order = orders.startPayment(orderId, userId);
+    Payment start(Kind kind, UUID orderId, long userId) {
+        var order = targets.get(kind).startPayment(orderId, userId);
         Payment payment = repo.findOpen(orderId).orElseGet(() -> {
             UUID id = Ids.uuidV7();
             try {
-                repo.insertInitiated(id, orderId, order.amount(), order.currency());
+                repo.insertInitiated(id, kind, orderId, order.amount(), order.currency());
                 count("initiated");
                 return repo.find(id).orElseThrow();
             } catch (DuplicateKeyException e) {
@@ -116,7 +122,7 @@ class PaymentService implements PaymentApi {
             }
             case FAILED, EXPIRED -> {
                 if (repo.transition(paymentId, Set.of(Status.INITIATED), Status.FAILED, null)) {
-                    orders.paymentFailed(orderId);
+                    targets.get(payment.kind()).paymentFailed(orderId);
                     count("failed");
                 }
             }
@@ -131,10 +137,10 @@ class PaymentService implements PaymentApi {
             log.error("Payment {} expected {} but the gateway charged {}", payment.id(), payment.amount(), amount);
             refund(payment, "amount-mismatch");
             if (payment.status() == Status.INITIATED) {
-                orders.paymentFailed(payment.orderId());
+                targets.get(payment.kind()).paymentFailed(payment.orderId());
             }
         } else {
-            settle(payment, orders.paymentSucceeded(payment.orderId()), CAN_RECEIVE_MONEY);
+            settle(payment, targets.get(payment.kind()).paymentSucceeded(payment.orderId()), CAN_RECEIVE_MONEY);
         }
     }
 
@@ -157,6 +163,12 @@ class PaymentService implements PaymentApi {
             var outcome = orders.saleDecided(orderId, sold);
             waiting.ifPresent(p -> settle(p, outcome, Set.of(Status.RECEIVED)));
         });
+    }
+
+    @Override
+    public void payOut(UUID reference, long userId, long amount, String currency) {
+        gateway.payOut(new GatewayClient.Payout(reference, userId, amount, currency));
+        count("paid-out");
     }
 
     private void refund(Payment payment, String reason) {
@@ -193,7 +205,7 @@ class PaymentService implements PaymentApi {
     }
 
     private Message refundNotice(Payment p) {
-        return new Message(orders.buyerOf(p.orderId()), Priority.HIGH, "refund:" + p.id(), "Đã hoàn tiền cho đơn " + p.orderId(),
+        return new Message(targets.get(p.kind()).buyerOf(p.orderId()), Priority.HIGH, "refund:" + p.id(), "Đã hoàn tiền cho đơn " + p.orderId(),
                 "Khoản %,d %s của đơn %s đã được hoàn lại. Tiền về tài khoản theo thời gian xử lý của ngân hàng.".formatted(p.amount(), p.currency(), p.orderId()),
                 clock.instant(), null);
     }

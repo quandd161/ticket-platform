@@ -118,6 +118,7 @@ bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
 |---|---|---|
 | GET | `/api/orders/{orderId}` | Trạng thái đơn (client poll sau khi thanh toán) |
 | GET | `/api/orders/{orderId}/tickets` | Vé của đơn → `{ "tickets": [{ "id", "performanceId", "priceZoneId", "seatId", "status", "qr" }] }`. Rỗng khi chưa có vé |
+| GET | `/api/tickets/{ticketId}` | Một vé của mình, cùng dạng như trên. Vé mua lại chỉ xem được ở đây |
 | GET | `/api/tickets/{ticketId}/qr.svg` | Ảnh mã QR |
 | POST | `/api/orders/{orderId}/cancel` | Huỷ đơn chưa thanh toán, trả vé. Idempotent. `409 payment-in-progress` khi đang trả tiền |
 
@@ -135,6 +136,7 @@ bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
 | POST | `/mock-gateway/pay/{providerTxnId}?outcome=SUCCESS\|FAIL` | "User bấm trả tiền"; gateway gửi webhook |
 | GET | `/mock-gateway/payments?merchantRef=` | Tra cứu trạng thái (đối soát) |
 | POST | `/mock-gateway/refunds?merchantRef=` | Hoàn tiền (idempotent) |
+| POST | `/mock-gateway/payouts` | Chuyển tiền cho người bán vé, idempotent theo `merchantRef` |
 | GET, PUT | `/mock-gateway/config` | `latencyMs`, `failureRate`, `duplicateWebhookRate`, `webhookDelayMs`, `dropWebhookRate` |
 
 **Webhook nhận kết quả:**
@@ -174,7 +176,7 @@ Mã QR là base64url của 109 byte: phiên bản (1) ‖ `keyId` (4) ‖ id vé
 | Method | Path | Mô tả |
 |---|---|---|
 | PUT, DELETE | `/api/sale-phases/{id}/reminder` | Nhắc trước giờ mở bán. `409 sale-already-open` |
-| PUT, DELETE | `/api/performances/{perfId}/restock-watch` | Báo một lần khi có vé trả lại |
+| PUT, DELETE | `/api/performances/{perfId}/restock-watch` | Báo một lần khi có vé trả lại hoặc vé bán lại (ADR-0022) |
 
 **Admin:**
 
@@ -186,6 +188,36 @@ Mã QR là base64url của 109 byte: phiên bản (1) ‖ `keyId` (4) ‖ id vé
 | GET | `/api/admin/performances/{perfId}/gate-report` | Số vé đã phát, đã vào, bị thu hồi, và các sự cố của máy offline |
 | GET, PUT | `/mock-mail/config` | Email giả lập: `latencyMs`, `failureRate`, `maxPerSecond` |
 | GET | `/mock-mail/inbox?to=` | Thư đã "gửi" tới một địa chỉ |
+
+## 5c. Bán lại vé (ADR-0022)
+
+**Người bán:**
+
+| Method | Path | Mô tả |
+|---|---|---|
+| POST | `/api/tickets/{ticketId}/resale` | Đăng bán `{ "price" }` → `{ "listingId", "status", "closesAt", ... }`. Gửi lại cùng giá nhận tin cũ. `422 price-not-allowed` (kèm `maxPrice`), `409 ticket-not-usable`, `409 already-listed`, `409 resale-closed` |
+| GET | `/api/resale/listings/mine` | 100 tin gần nhất của mình |
+| DELETE | `/api/resale/listings/{listingId}` | Rút tin. Idempotent. `409 listing-reserved` khi đang có người mua, `409 listing-sold` |
+
+**Người mua:**
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/performances/{perfId}/resale?priceZoneId=` | 100 tin rẻ nhất của khu giá này → `{ "listings": [{ "listingId", "priceZoneId", "seatId", "price", "currency", "closesAt" }] }` |
+| POST | `/api/performances/{perfId}/resale/orders` | Giữ vé rẻ nhất: `{ "priceZoneId", "maxPrice" }`. `409 no-listing` |
+| POST | `/api/resale/listings/{listingId}/orders` | Giữ đúng tin này. `409 listing-unavailable`, `409 own-listing` |
+| POST | `/api/resale/orders/{orderId}/payments` | Như `/api/orders/{orderId}/payments` |
+| GET | `/api/resale/orders/{orderId}` | `{ "status", "price", "expiresAt", "ticketId" }`; `ticketId` có khi `PAID` |
+| POST | `/api/resale/orders/{orderId}/cancel` | Như huỷ đơn thường |
+
+Hai lời gọi giữ vé cần `Idempotency-Key`, trả `201` (hoặc `200` khi gửi lại) và có thể báo `422 limit-exceeded`. Đơn sống 10 phút, không quá giờ đóng chợ.
+
+**Ban tổ chức:**
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/admin/performances/{perfId}/resale-report` | Số tin đang mở, đang giữ, đã bán, tổng tiền, và `withheldPayouts`: người bán có mã cũ đã dùng ở cổng |
+| POST | `/api/admin/resale/payouts/{orderId}/approve` | Cho trả một khoản đang treo. `409 payout-not-withheld` |
 
 ## 6. Vận hành / dev
 

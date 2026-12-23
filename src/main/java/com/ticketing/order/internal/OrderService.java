@@ -237,6 +237,11 @@ class OrderService implements OrderApi, HoldExpiryGuard {
     }
 
     @Override
+    public Price paidPerTicket(long orderItemId) {
+        return repo.paidPerTicket(orderItemId);
+    }
+
+    @Override
     public long buyerOf(UUID orderId) {
         return repo.find(orderId).orElseThrow(() -> BusinessException.notFound("order", orderId)).userId();
     }

@@ -91,7 +91,7 @@ class GateService {
                     : t == null ? Result.UNKNOWN_TICKET
                     : switch (t.status()) {
                         case "ISSUED" -> Result.ACCEPTED;
-                        case "VOID" -> Result.REVOKED;
+                        case "VOID", "REISSUED" -> Result.REVOKED;
                         default -> t.scanId().equals(s.scanId()) ? Result.ACCEPTED : Result.ALREADY_USED;
                     };
             if (result == Result.ACCEPTED && t.status().equals("ISSUED")) {

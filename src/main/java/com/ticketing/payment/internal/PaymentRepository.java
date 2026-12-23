@@ -11,13 +11,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
+import com.ticketing.payment.PaymentTarget;
+import com.ticketing.payment.PaymentTarget.Kind;
 import com.ticketing.payment.internal.Payment.Status;
 
 @Repository
 class PaymentRepository {
 
     private static final String SELECT = """
-            SELECT id, order_id, provider_txn_id, amount, currency, status, redirect_url, created_at
+            SELECT id, order_id, provider_txn_id, amount, currency, status, redirect_url, created_at, kind
             FROM payment WHERE %s""";
 
     private final JdbcClient jdbc;
@@ -26,11 +28,11 @@ class PaymentRepository {
         this.jdbc = jdbc;
     }
 
-    void insertInitiated(UUID id, UUID orderId, long amount, String currency) {
+    void insertInitiated(UUID id, PaymentTarget.Kind kind, UUID orderId, long amount, String currency) {
         jdbc.sql("""
-                INSERT INTO payment (id, order_id, provider, amount, currency, status)
-                VALUES (?, ?, ?, ?, ?, 'INITIATED')""")
-                .params(id, orderId, GatewayClient.PROVIDER, amount, currency).update();
+                INSERT INTO payment (id, kind, order_id, provider, amount, currency, status)
+                VALUES (?, ?, ?, ?, ?, ?, 'INITIATED')""")
+                .params(id, kind.name(), orderId, GatewayClient.PROVIDER, amount, currency).update();
     }
 
     void saveTransaction(UUID id, String providerTxnId, String redirectUrl) {
@@ -61,7 +63,7 @@ class PaymentRepository {
 
     private List<Payment> select(String where, Object... params) {
         return jdbc.sql(SELECT.formatted(where)).params(params)
-                .query((rs, i) -> new Payment(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3),
+                .query((rs, i) -> new Payment(rs.getObject(1, UUID.class), Kind.valueOf(rs.getString(9)), rs.getObject(2, UUID.class), rs.getString(3),
                         rs.getLong(4), rs.getString(5), Status.valueOf(rs.getString(6)), rs.getString(7),
                         rs.getTimestamp(8).toInstant()))
                 .list();

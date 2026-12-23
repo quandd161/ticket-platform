@@ -177,7 +177,7 @@ class NotificationTests extends SaleFlowTest {
         await("first two told", () -> inbox(51).size() == 1 && inbox(53).size() == 1); // mỗi vòng 2 người
         jdbc.sql("UPDATE ga_inventory SET available = 0 WHERE id = ?").param(ga).update();
         assertThat(inbox(52)).isEmpty();
-        assertThat(inbox(51)).containsExactly("Vừa có vé trả lại: Concert");
+        assertThat(inbox(51)).containsExactly("Vừa có vé: Concert");
         jdbc.sql("UPDATE ga_inventory SET available = 100 WHERE id = ?").param(ga).update();
         await("everyone told once", () -> inbox(54).size() == 1 && inbox(55).size() == 1);
         assertThat(jdbc.sql("SELECT count(*) FROM restock_watch WHERE performance_id = ?").param(perf).query(Long.class).single()).isZero();

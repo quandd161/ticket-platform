@@ -130,6 +130,16 @@ class MockGateway {
         });
     }
 
+    record Payout(UUID merchantRef, long userId, long amount, String currency) {
+    }
+
+    @PostMapping("/mock-gateway/payouts")
+    void payOut(@RequestBody Payout req) {
+        unreliable(() -> jdbc.sql("""
+                INSERT INTO mock_gateway_payout (merchant_ref, user_id, amount, currency) VALUES (?, ?, ?, ?)
+                ON CONFLICT (merchant_ref) DO NOTHING""").params(req.merchantRef(), req.userId(), req.amount(), req.currency()).update());
+    }
+
     private <T> T unreliable(Supplier<T> work) {
         Config c = config;
         pause(c.latencyMs());

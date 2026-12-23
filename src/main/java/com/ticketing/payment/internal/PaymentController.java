@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ticketing.payment.PaymentTarget.Kind;
 import com.ticketing.shared.BusinessException;
 
 import tools.jackson.core.JacksonException;
@@ -29,13 +30,20 @@ class PaymentController {
     }
 
     record PaymentResponse(UUID paymentId, UUID orderId, String status, long amount, String currency, String redirectUrl) {
+        static PaymentResponse of(Payment p) {
+            return new PaymentResponse(p.id(), p.orderId(), p.status().name(), p.amount(), p.currency(), p.redirectUrl());
+        }
     }
 
     /** Không cần Idempotency-Key: mỗi đơn chỉ có một giao dịch đang mở, gọi lại trả về chính nó. */
     @PostMapping("/api/orders/{orderId}/payments")
     PaymentResponse start(@PathVariable UUID orderId, @RequestHeader("X-User-Id") long userId) {
-        Payment p = payments.start(orderId, userId);
-        return new PaymentResponse(p.id(), p.orderId(), p.status().name(), p.amount(), p.currency(), p.redirectUrl());
+        return PaymentResponse.of(payments.start(Kind.ORDER, orderId, userId));
+    }
+
+    @PostMapping("/api/resale/orders/{orderId}/payments")
+    PaymentResponse startResale(@PathVariable UUID orderId, @RequestHeader("X-User-Id") long userId) {
+        return PaymentResponse.of(payments.start(Kind.RESALE, orderId, userId));
     }
 
     @PostMapping("/api/payments/webhooks/mock")

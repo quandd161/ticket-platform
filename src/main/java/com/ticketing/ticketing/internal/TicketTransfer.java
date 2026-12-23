@@ -1,0 +1,45 @@
+package com.ticketing.ticketing.internal;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.ticketing.shared.Ids;
+import com.ticketing.ticketing.TicketingApi;
+
+/** Đổi chủ vé (ADR-0022). Không sửa dòng cũ mà chết vé cũ, sinh vé mới: người bán đang cầm mã cũ trong máy. */
+@Service
+class TicketTransfer implements TicketingApi {
+
+    private final TicketRepository repo;
+    private final TicketSigner signer;
+
+    TicketTransfer(TicketRepository repo, TicketSigner signer) {
+        this.repo = repo;
+        this.signer = signer;
+    }
+
+    @Override
+    public Optional<OwnedTicket> owned(UUID ticketId, long userId) {
+        return repo.owned(ticketId, userId);
+    }
+
+    /** Tranh với lượt quét ở cổng trên cùng dòng vé: ai tới trước thì thắng, không bao giờ cả hai. */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<UUID> reissue(UUID ticketId, long from, long to) {
+        return repo.retire(ticketId, from).map(old -> {
+            UUID id = Ids.uuidV7();
+            repo.insertReplacement(id, to, signer.sign(new TicketSigner.Content(id, old.performanceId(), old.priceZoneId(), old.seatId())), ticketId);
+            return id;
+        });
+    }
+
+    @Override
+    public boolean enteredWithDeadCode(UUID ticketId) {
+        return repo.hasIncident(ticketId);
+    }
+}

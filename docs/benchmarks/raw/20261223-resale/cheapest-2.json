@@ -1,0 +1,126 @@
+{
+  "mode": "cheapest",
+  "buyers": 4000,
+  "vus": 64,
+  "seconds": 3.846747861,
+  "got": 4000,
+  "lost": 0,
+  "gaveUp": 0,
+  "failed": 0,
+  "perSecond": 1040,
+  "requests": 4000,
+  "attempts": {
+    "avg": 1,
+    "med": 1,
+    "p(95)": 1,
+    "p(99)": 1,
+    "max": 1
+  },
+  "doneMs": {
+    "p(95)": 124,
+    "p(99)": 193,
+    "max": 293,
+    "avg": 61.262,
+    "med": 69
+  },
+  "reserveMs": {
+    "med": 68.8830485,
+    "p(95)": 123.18546039999997,
+    "p(99)": 192.54308222,
+    "max": 292.843149,
+    "avg": 61.009619040499906
+  },
+  "cpuMs": {
+    "app": 3642,
+    "postgres": 7792
+  },
+  "invariantsOk": true,
+  "resaleMismatches": 0,
+  "ordersInDb": 4000,
+  "topStatements": [
+    {
+      "query": "UPDATE resale_listing SET status = $6, updated_at = now() WHERE id = ( SELECT id FROM resale_listing WHERE per",
+      "calls": 4000,
+      "ms": 4375,
+      "blocks_per_call": 44.9,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "INSERT INTO resale_order (id, listing_id, buyer_id, performance_id, price, currency, idempotency_key, expires_",
+      "calls": 4000,
+      "ms": 3867,
+      "blocks_per_call": 16.1,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "SELECT $2 FROM ONLY \"public\".\"resale_listing\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x",
+      "calls": 4000,
+      "ms": 1448,
+      "blocks_per_call": 4.6,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "INSERT INTO resale_quota AS q (user_id, performance_id, quantity) VALUES ($1, $2, $4) ON CONFLICT (user_id, pe",
+      "calls": 4000,
+      "ms": 1349,
+      "blocks_per_call": 5.9,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "SELECT id, listing_id, buyer_id, performance_id, price, currency, status, expires_at, new_ticket_id FROM resal",
+      "calls": 8000,
+      "ms": 900,
+      "blocks_per_call": 2.0,
+      "rows_per_call": 0.0
+    },
+    {
+      "query": "SELECT id, order_item_id, performance_id, price_zone_id, seat_id, status = 'ISSUED' FROM ticket WHERE id = $1 ",
+      "calls": 4000,
+      "ms": 503,
+      "blocks_per_call": 3.0,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "UPDATE notification SET attempts = attempts + 1, send_at = $1 WHERE id = ANY(ARRAY(SELECT id FROM notification",
+      "calls": 74,
+      "ms": 68,
+      "blocks_per_call": 1.0,
+      "rows_per_call": 0.0
+    },
+    {
+      "query": "BEGIN",
+      "calls": 4003,
+      "ms": 4,
+      "blocks_per_call": 0.0,
+      "rows_per_call": 0.0
+    },
+    {
+      "query": "SELECT id FROM orders WHERE status = 'PAID' AND id <> ALL($1) ORDER BY expires_at LIMIT $2",
+      "calls": 9,
+      "ms": 0,
+      "blocks_per_call": 1.0,
+      "rows_per_call": 0.0
+    },
+    {
+      "query": "select pg_stat_statements_reset()",
+      "calls": 1,
+      "ms": 0,
+      "blocks_per_call": 0.0,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "SELECT id FROM resale_order WHERE status = $1 AND status IN ($2 /*, ... */) AND expires_at < $3 ORDER BY expir",
+      "calls": 2,
+      "ms": 0,
+      "blocks_per_call": 2.0,
+      "rows_per_call": 0.0
+    },
+    {
+      "query": "SELECT id FROM sale_phase WHERE kind = 'VERIFIED_FAN' AND drawn_at IS NULL AND registration_ends_at <= $1 ORDE",
+      "calls": 1,
+      "ms": 0,
+      "blocks_per_call": 1.0,
+      "rows_per_call": 0.0
+    }
+  ]
+}

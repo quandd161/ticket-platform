@@ -189,3 +189,29 @@ sequenceDiagram
         API->>DB: vé đã dùng ở máy khác → ghi sự cố
     end
 ```
+
+## 6. Bán lại vé (ADR-0022)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Người mua
+    participant API as API
+    participant DB as PostgreSQL
+    participant GW as Mock gateway
+    participant GATE as Cổng
+
+    B->>API: giữ vé rẻ nhất {priceZoneId, maxPrice}
+    API->>DB: quota người mua, tin rẻ nhất ACTIVE → RESERVED (SKIP LOCKED), đơn
+    B->>API: mở thanh toán
+    B->>GW: trả tiền
+    GW->>API: webhook SUCCEEDED (cùng đường với đơn thường)
+    alt vé cũ còn dùng được
+        API->>DB: một transaction: vé cũ REISSUED, vé mới, tin SOLD,<br/>đơn PAID, khoản phải trả người bán, hai email
+        GATE->>API: bundle có thêm mã cũ trong danh sách vé chết
+    else người bán đã vào cửa, hoặc đơn quá hạn
+        API->>DB: payment REFUND_PENDING
+        API->>GW: hoàn tiền
+    end
+    Note over API: 24 giờ sau buổi diễn: mã cũ không có sự cố ở cổng<br/>→ chuyển tiền cho người bán, ngược lại → WITHHELD
+```

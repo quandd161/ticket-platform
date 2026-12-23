@@ -256,12 +256,20 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
   máy Redis hoặc Postgres biến mất thì app hay job nền đứng mãi.
 - **Chi phí** (`scripts/bench-cost.sh`): khoảng 18 giây CPU cho 1.000 đơn; gỡ phần chạy của Spring Modulith, bớt ~120 MB RAM mỗi JVM.
 - Kết quả: `docs/benchmarks/2026-12-23-p7-dashboard.md`, `-chaos.md`, `-cost.md`. 10 người xem dashboard bằng SQL làm số đơn/giây giảm ~80%; qua CDC gần như không đổi, trễ ~1,5 giây.
-- **DB dev ở máy chính vẫn ở V12**: chạy app một lần (V13, V14) rồi mới bật dashboard; lần đó job sẽ phát vé và gửi thư giả lập cho đơn cũ (xem P6).
+- **DB dev ở máy chính vẫn ở V12**: chạy app một lần (V13–V15) rồi mới bật dashboard; lần đó job sẽ phát vé và gửi thư giả lập cho đơn cũ (xem P6).
 - **Máy khác, sau khi pull:** `docker compose up -d` để Postgres nhận `max_slot_wal_keep_size` (thêm `docker compose restart postgres` nếu container không được tạo lại).
+
+### Đã xong (phiên 2026-12-23 — mở rộng: bán lại vé)
+
+- Module `resale` (ADR-0022), migration `V15`: đăng bán không quá số tiền đã trả, giữ vé rẻ nhất hoặc đúng một tin, trả tiền qua đúng đường webhook/đối soát/hoàn tiền của
+  đơn thường (`PaymentTarget`), vé cũ `REISSUED` + vé mới trong một transaction, trả tiền người bán 24 giờ sau buổi diễn. Tổng 237 test pass.
+- Người chờ vé (`restock-watch`) được báo cả khi có vé bán lại, kể cả sau khi đợt bán đã hết; danh sách chờ chỉ bị xoá khi buổi diễn bắt đầu.
+- Invariant mới `resaleMismatches`. Dashboard bỏ qua vé `REISSUED`.
+- Kết quả (`docs/benchmarks/2026-12-23-resale.md`): ai cũng bấm tin rẻ nhất thì mỗi người thử trung bình 32 lần; để server chọn thì một lần, ~1.100 vé/giây so với ~115.
 
 ### Việc tiếp theo
 
-1. Lộ trình P1–P7 đã xong. Còn phần mở rộng tuỳ chọn ở §7: resale, dynamic pricing, multi-region.
+1. Lộ trình P1–P7 và resale đã xong. Còn phần mở rộng tuỳ chọn ở §7: dynamic pricing, multi-region.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: Redis không đặt `maxmemory` (đầy thì bị giết thay vì từ chối ghi); chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.
@@ -272,3 +280,5 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
    cổng thanh toán; chưa có hoàn vé sau khi đã phát; dashboard Grafana chưa có panel cho P6; chưa đo voucher khi Postgres có hơn 2 CPU.
 6. Còn hở từ P7: v3 vẫn mất hold khi Redis failover (sao chép bất đồng bộ); chuyển sang replica là do script, chưa có Sentinel/Patroni; chưa có tracing (OpenTelemetry);
    dashboard chưa phân quyền theo ban tổ chức và chưa có panel Grafana; bản tách tốn CPU Postgres nhiều hơn mà chưa rõ vì sao; job gửi thư hỏi DB 20 lần/giây lúc không có thư.
+7. Còn hở từ resale: chưa có chuyển nhượng miễn phí; chưa có luồng huỷ hay dời suất diễn nên tiền đang giữ phải xử lý tay; giới hạn vé mua lại tính riêng với đợt bán chính;
+   chưa đo chợ trăm nghìn tin.

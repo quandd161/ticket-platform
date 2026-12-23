@@ -61,6 +61,8 @@ Phòng chờ và bốc thăm với 500.000 người (~4 phút): `scripts/bench-w
 
 Sau khi bán: phát vé, giờ mở cổng, gửi thư, voucher nóng (~6 phút): `scripts/bench-after-sale.sh` (`PART=gate` để chạy một phần).
 
+Chợ bán lại vé (ADR-0022): nhiều người tranh vé rẻ nhất, tranh một vé, mua trọn vẹn (~4 phút): `scripts/bench-resale.sh`.
+
 Tách service (ADR-0016): so với monolith và thử giết service, `scripts/bench-split.sh` (~30 phút; `PART=load` hoặc `PART=chaos` để chạy một phần).
 
 Dashboard qua CDC so với hỏi thẳng DB (~8 phút): `scripts/bench-dashboard.sh`. Chi phí CPU, RAM mỗi đơn và lúc không có khách (~9 phút): `scripts/bench-cost.sh`.
@@ -93,6 +95,7 @@ src/main/java/com/ticketing/
   payment/     thanh toán, webhook, hoàn tiền, cổng giả lập
   promotion/   voucher số lượng có hạn
   ticketing/   vé QR có chữ ký, soát vé (kể cả máy quét mất mạng)
+  resale/      chợ bán lại vé có trần giá: tin đăng, đổi chủ vé, trả tiền người bán
   notification/ hàng đợi email, nhắc giờ mở bán, báo có vé trả lại, hộp thư giả lập
   audit/       kiểm tra invariant
   dashboard/   số liệu bán vé cho ban tổ chức: đọc thay đổi từ Kafka, cộng dồn bằng Kafka Streams

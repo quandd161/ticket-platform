@@ -114,6 +114,8 @@ class DashboardTopologyTests {
         ticket("t1", 1, "CHECKED_IN");
         ticket("t1", 1, "CHECKED_IN");
         ticket("t3", 2, "VOID");
+        ticket("t2", 1, "REISSUED"); // bán lại: t4 thay chỗ t2
+        ticket("t4", 1, "ISSUED");
         assertThat(totals().tickets().zones()).isEqualTo(Map.of(1L, new Zone(2, 1, 0), 2L, new Zone(1, 0, 1)));
         assertThat(totals().sales()).isEqualTo(Sales.NONE);
     }

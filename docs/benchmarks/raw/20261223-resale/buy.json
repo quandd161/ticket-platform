@@ -1,0 +1,126 @@
+{
+  "mode": "buy",
+  "buyers": 4000,
+  "vus": 64,
+  "seconds": 25.157069674,
+  "got": 4000,
+  "lost": 0,
+  "gaveUp": 0,
+  "failed": 0,
+  "perSecond": 159,
+  "requests": 20342,
+  "attempts": {
+    "avg": 1,
+    "med": 1,
+    "p(95)": 1,
+    "p(99)": 1,
+    "max": 1
+  },
+  "doneMs": {
+    "p(95)": 689,
+    "p(99)": 801.0099999999998,
+    "max": 1005,
+    "avg": 401.336,
+    "med": 384
+  },
+  "reserveMs": {
+    "max": 420.28846,
+    "avg": 57.17692751950014,
+    "med": 44.2738535,
+    "p(95)": 129.55653094999974,
+    "p(99)": 205.37850901999974
+  },
+  "cpuMs": {
+    "app": 51222,
+    "postgres": 39035
+  },
+  "invariantsOk": true,
+  "resaleMismatches": 0,
+  "ordersInDb": 4000,
+  "topStatements": [
+    {
+      "query": "INSERT INTO notification (id, user_id, priority, dedup_key, subject, body, send_at, expires_at) SELECT * FROM ",
+      "calls": 4000,
+      "ms": 2206,
+      "blocks_per_call": 24.4,
+      "rows_per_call": 2.0
+    },
+    {
+      "query": "UPDATE resale_listing SET status = $6, updated_at = now() WHERE id = ( SELECT id FROM resale_listing WHERE per",
+      "calls": 4000,
+      "ms": 1950,
+      "blocks_per_call": 34.8,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "INSERT INTO resale_order (id, listing_id, buyer_id, performance_id, price, currency, idempotency_key, expires_",
+      "calls": 4000,
+      "ms": 1725,
+      "blocks_per_call": 16.5,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "SELECT id, listing_id, buyer_id, performance_id, price, currency, status, expires_at, new_ticket_id FROM resal",
+      "calls": 16342,
+      "ms": 1519,
+      "blocks_per_call": 3.3,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "UPDATE payment SET provider_txn_id = $1, redirect_url = $2, updated_at = now() WHERE id = $3",
+      "calls": 4000,
+      "ms": 1350,
+      "blocks_per_call": 16.5,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "UPDATE ticket SET status = $3 WHERE id = $1 AND user_id = $2 AND status = $4 RETURNING id, order_item_id, perf",
+      "calls": 4000,
+      "ms": 1338,
+      "blocks_per_call": 14.0,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "INSERT INTO resale_payout (order_id, seller_id, amount, currency, due_at) VALUES ($1, $2, $3, $4, $5)",
+      "calls": 4000,
+      "ms": 1286,
+      "blocks_per_call": 9.8,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "UPDATE payment SET status = $1, refund_reason = coalesce($2::text, refund_reason), updated_at = now() WHERE id",
+      "calls": 4000,
+      "ms": 1234,
+      "blocks_per_call": 15.7,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "UPDATE resale_order SET status = $3, updated_at = now() WHERE id = $1 AND status = $4 AND expires_at > $2",
+      "calls": 4000,
+      "ms": 1222,
+      "blocks_per_call": 19.1,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "SELECT $2 FROM ONLY \"public\".\"resale_listing\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x",
+      "calls": 8000,
+      "ms": 1136,
+      "blocks_per_call": 4.1,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "INSERT INTO mock_mail (message_id, recipient, subject, body) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+      "calls": 6680,
+      "ms": 1117,
+      "blocks_per_call": 8.2,
+      "rows_per_call": 1.0
+    },
+    {
+      "query": "SELECT id, order_id, provider_txn_id, amount, currency, status, redirect_url, created_at, kind FROM payment WH",
+      "calls": 12000,
+      "ms": 1102,
+      "blocks_per_call": 3.3,
+      "rows_per_call": 1.0
+    }
+  ]
+}
