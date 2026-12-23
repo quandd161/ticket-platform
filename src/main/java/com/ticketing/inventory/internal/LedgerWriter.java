@@ -17,10 +17,10 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.ticketing.campaign.CampaignApi;
-import com.ticketing.campaign.Quota;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import com.ticketing.shared.Topics;
+
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -46,23 +46,23 @@ class LedgerWriter {
     }
 
     private final InventoryRepository repo;
-    private final CampaignApi campaign;
+    private final QuotaCounter quotaCounter;
     private final RedisStock stock;
     private final TransactionTemplate tx;
     private final JsonMapper json;
     private final MeterRegistry meters;
 
-    LedgerWriter(InventoryRepository repo, CampaignApi campaign, RedisStock stock, TransactionTemplate tx, JsonMapper json,
+    LedgerWriter(InventoryRepository repo, QuotaCounter quotaCounter, RedisStock stock, TransactionTemplate tx, JsonMapper json,
             MeterRegistry meters) {
         this.repo = repo;
-        this.campaign = campaign;
+        this.quotaCounter = quotaCounter;
         this.stock = stock;
         this.tx = tx;
         this.json = json;
         this.meters = meters;
     }
 
-    @KafkaListener(id = "inventory-ledger", topics = TOPIC, batch = "true", containerFactory = "ledgerListenerFactory")
+    @KafkaListener(id = "inventory-ledger", topics = Topics.PREFIX + TOPIC, batch = "true", containerFactory = "ledgerListenerFactory")
     void onBatch(List<String> messages) {
         apply(messages.stream().map(m -> json.readValue(m, HoldEvent.class)).toList());
     }
@@ -100,6 +100,8 @@ class LedgerWriter {
             // Gộp mọi thay đổi kho của lô; TreeMap → khoá các dòng kho theo thứ tự id.
             Map<Long, Integer> delta = new TreeMap<>();
             Map<QuotaKey, Integer> quota = new HashMap<>();
+            Map<Long, Integer> limits = new HashMap<>();
+            reserved.stream().filter(e -> e.perUserLimit() != null).forEach(e -> limits.put(e.salePhaseId(), e.perUserLimit()));
             for (HoldEvent e : events) {
                 boolean changed = e.type() == HoldEvent.Type.RESERVED ? inserted.remove(e.holdId()) : ended.remove(e.holdId());
                 if (changed) {
@@ -110,8 +112,8 @@ class LedgerWriter {
                     }
                 }
             }
-            campaign.giveBack(quotas(quota, -1));
-            if (!campaign.tryAcquire(quotas(quota, 1))) {
+            quotaCounter.giveBack(quotas(quota, -1, limits));
+            if (!quotaCounter.tryAcquire(quotas(quota, 1, limits))) {
                 throw new ShortageException(false);
             }
             delta.forEach((ga, d) -> {
@@ -130,9 +132,11 @@ class LedgerWriter {
     }
 
     /** Các thay đổi quota cùng dấu với {@code sign}, đổi sang số dương. */
-    private static List<Quota> quotas(Map<QuotaKey, Integer> changes, int sign) {
+    private static List<Quota> quotas(Map<QuotaKey, Integer> changes, int sign, Map<Long, Integer> limits) {
         return changes.entrySet().stream().filter(c -> c.getValue() * sign > 0)
-                .map(c -> new Quota(c.getKey().userId(), c.getKey().salePhaseId(), c.getValue() * sign)).toList();
+                .map(c -> new Quota(c.getKey().userId(), c.getKey().salePhaseId(), c.getValue() * sign,
+                        // Thiếu giới hạn: event ghi trước khi có trường này. Redis đã kiểm tra rồi.
+                        limits.getOrDefault(c.getKey().salePhaseId(), Integer.MAX_VALUE))).toList();
     }
 
     private void reject(HoldEvent e, boolean returnStock, boolean returnQuota, String reason) {

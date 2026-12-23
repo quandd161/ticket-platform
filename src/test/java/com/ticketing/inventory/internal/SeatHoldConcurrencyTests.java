@@ -51,13 +51,15 @@ class SeatHoldConcurrencyTests {
     @Autowired
     CampaignApi campaign;
     @Autowired
+    QuotaCounter quotaCounter;
+    @Autowired
     HoldReturns returns;
     @Autowired
     InventoryProperties props;
     @Autowired
     Holds holds;
     @Autowired
-    InvariantController invariants;
+    StockAuditor invariants;
     @Autowired
     TransactionTemplate tx;
     @Autowired
@@ -66,7 +68,7 @@ class SeatHoldConcurrencyTests {
     private SeatHoldService service(Strategy strategy, boolean precheck) {
         var seatProps = new SeatProperties(strategy, precheck, 20, Duration.ofMillis(200), Duration.ofSeconds(1), 10);
         var availability = new AvailabilityService(repo, seats, seatProps, Clock.systemUTC());
-        return new SeatHoldService(repo, seats, availability, campaign, Optional.empty(), props, seatProps, tx, Clock.systemUTC(),
+        return new SeatHoldService(repo, seats, availability, campaign, quotaCounter, Optional.empty(), props, seatProps, tx, Clock.systemUTC(),
                 new SimpleMeterRegistry());
     }
 
@@ -103,7 +105,7 @@ class SeatHoldConcurrencyTests {
     }
 
     private void assertConsistent(long perf, int holdRows, int heldSeats) {
-        var report = invariants.check(perf);
+        var report = invariants.audit(perf);
         assertThat(report.ok()).as("%s", report).isTrue();
         assertThat(report.seats().held()).isEqualTo(heldSeats);
         assertThat(jdbc.sql("SELECT count(*) FROM hold WHERE performance_id = ?").param(perf).query(Integer.class).single())
@@ -150,7 +152,7 @@ class SeatHoldConcurrencyTests {
             return result;
         });
         assertThat(outcomes.keySet()).isSubsetOf("created", "seat-unavailable");
-        var report = invariants.check(perf);
+        var report = invariants.audit(perf);
         assertThat(report.ok()).as("%s", report).isTrue();
         assertThat(report.seats().available()).isEqualTo(SEATS);
     }

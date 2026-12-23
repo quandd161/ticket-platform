@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketing.shared.BusinessException;
+import com.ticketing.waitingroom.Room;
 
 @RestController
 class WaitingRoomController {

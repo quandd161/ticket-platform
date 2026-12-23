@@ -43,6 +43,8 @@ class HoldServiceConcurrencyTests {
     @Autowired
     CampaignApi campaign;
     @Autowired
+    QuotaCounter quotaCounter;
+    @Autowired
     HoldReturns returns;
     @Autowired
     TransactionTemplate tx;
@@ -53,7 +55,7 @@ class HoldServiceConcurrencyTests {
     @EnumSource(value = GaStrategy.class, names = { "V2_CONDITIONAL_UPDATE", "V2B_LOCK_LATE", "V2B_LOCK_LATE_PRECHECK", "V2C_BUCKETED" })
     void exactlyStockManyHoldsAndNoLeftoverRows(GaStrategy kind) throws InterruptedException {
         var props = new InventoryProperties(kind, 8, Duration.ofMinutes(10), new InventoryProperties.Sweeper(Duration.ofSeconds(5), 500));
-        var service = new HoldService(repo, campaign, returns, strategies, props, tx, Clock.systemUTC(), new SimpleMeterRegistry());
+        var service = new HoldService(repo, campaign, quotaCounter, returns, strategies, props, tx, Clock.systemUTC(), new SimpleMeterRegistry());
         long performanceId = 8_000 + kind.ordinal();
         SaleFixtures.openSale(jdbc, performanceId, 10);
         long gaId = repo.insertGa(performanceId, 1, 1, TICKETS, props.bucketsForNewGa());

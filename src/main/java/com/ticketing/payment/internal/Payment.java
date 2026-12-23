@@ -7,8 +7,9 @@ import java.util.UUID;
 record Payment(UUID id, UUID orderId, String providerTxnId, long amount, String currency, Status status, String redirectUrl,
         Instant createdAt) {
 
-    /** INITIATED → SUCCEEDED | FAILED | REFUND_PENDING → REFUNDED. FAILED vẫn có thể thành công nếu tiền về muộn. */
+    /** INITIATED → SUCCEEDED | FAILED | REFUND_PENDING → REFUNDED. RECEIVED: tiền đã về, chờ inventory bán vé rồi mới biết giữ hay
+     * hoàn (ADR-0016). FAILED vẫn có thể thành công nếu tiền về muộn. */
     enum Status {
-        INITIATED, SUCCEEDED, FAILED, REFUND_PENDING, REFUNDED
+        INITIATED, RECEIVED, SUCCEEDED, FAILED, REFUND_PENDING, REFUNDED
     }
 }

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.order.OrderApi;
+import com.ticketing.payment.PaymentApi;
 import com.ticketing.payment.internal.GatewayClient.CreateTxn;
 import com.ticketing.payment.internal.GatewayClient.Txn;
 import com.ticketing.payment.internal.GatewayClient.TxnStatus;
@@ -30,12 +31,16 @@ import io.micrometer.core.instrument.Timer;
  * Webhook và đối soát dùng chung {@link #applyResult}.
  */
 @Service
-class PaymentService {
+class PaymentService implements PaymentApi {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
 
     /** Gồm cả FAILED: tiền có thể về sau khi ta đã coi giao dịch là hỏng. */
     private static final Set<Status> CAN_RECEIVE_MONEY = Set.of(Status.INITIATED, Status.FAILED);
+
+    private static final Set<Status> CAN_BE_REFUNDED = Set.of(Status.INITIATED, Status.FAILED, Status.RECEIVED);
+    /** Đơn đã có tiền; khoản thứ hai phải hoàn lại. */
+    private static final Set<Status> ACCEPTED = Set.of(Status.RECEIVED, Status.SUCCEEDED);
 
     record Webhook(String eventId, String providerTxnId, UUID merchantRef, long amount, TxnStatus status) {
     }
@@ -101,7 +106,7 @@ class PaymentService {
         switch (result) {
             case SUCCEEDED -> {
                 if (CAN_RECEIVE_MONEY.contains(payment.status())) {
-                    receiveMoney(payment, amount, all.stream().anyMatch(p -> p.status() == Status.SUCCEEDED));
+                    receiveMoney(payment, amount, all.stream().anyMatch(p -> ACCEPTED.contains(p.status())));
                 }
             }
             case FAILED, EXPIRED -> {
@@ -123,17 +128,36 @@ class PaymentService {
             if (payment.status() == Status.INITIATED) {
                 orders.paymentFailed(payment.orderId());
             }
-        } else if (orders.paymentSucceeded(payment.orderId()) == OrderApi.PaymentOutcome.TOO_LATE) {
-            refund(payment, "order-closed");
         } else {
-            repo.transition(payment.id(), CAN_RECEIVE_MONEY, Status.SUCCEEDED, null);
-            count("succeeded");
+            settle(payment, orders.paymentSucceeded(payment.orderId()), CAN_RECEIVE_MONEY);
         }
     }
 
+    private void settle(Payment payment, OrderApi.PaymentOutcome outcome, Set<Status> from) {
+        switch (outcome) {
+            case PAID -> {
+                if (repo.transition(payment.id(), from, Status.SUCCEEDED, null)) {
+                    count("succeeded");
+                }
+            }
+            case CONFIRMING -> repo.transition(payment.id(), from, Status.RECEIVED, null);
+            case TOO_LATE -> refund(payment, "order-closed");
+        }
+    }
+
+    @Override
+    public void saleDecided(UUID orderId, boolean sold) {
+        tx.executeWithoutResult(status -> {
+            var waiting = repo.lockAllOfOrder(orderId).stream().filter(p -> p.status() == Status.RECEIVED).findFirst();
+            var outcome = orders.saleDecided(orderId, sold);
+            waiting.ifPresent(p -> settle(p, outcome, Set.of(Status.RECEIVED)));
+        });
+    }
+
     private void refund(Payment payment, String reason) {
-        repo.transition(payment.id(), CAN_RECEIVE_MONEY, Status.REFUND_PENDING, reason);
-        count("refund-" + reason);
+        if (repo.transition(payment.id(), CAN_BE_REFUNDED, Status.REFUND_PENDING, reason)) {
+            count("refund-" + reason);
+        }
     }
 
     /** Hỏi cổng về các payment chưa có kết quả (webhook mất, hoặc app chết giữa chừng). @return số payment đã hỏi */

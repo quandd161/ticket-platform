@@ -1,5 +1,6 @@
 package com.ticketing.inventory.internal;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,16 +36,17 @@ interface Holds {
     /** @see com.ticketing.inventory.InventoryApi#beginCheckout */
     Checkout beginCheckout(UUID holdId, long userId, UUID proposedOrderId);
 
-    /** @see com.ticketing.inventory.InventoryApi#confirmSale */
+    /** @see com.ticketing.inventory.HoldSettlement#confirmSale */
     boolean convert(UUID holdId);
 
     /**
      * Một lô của sweeper.
      *
+     * @param now  hold hết hạn trước lúc này là quá hạn; phải là thời điểm đã dùng để hỏi {@code keep}
      * @param keep hold quá hạn nhưng chưa được thu hồi
      * @return số hold vừa chuyển sang hết hạn
      */
-    int expireOverdue(Collection<UUID> keep);
+    int expireOverdue(Instant now, Collection<UUID> keep);
 
     static BusinessException inCheckout() {
         return new BusinessException(HttpStatus.CONFLICT, "hold-in-checkout", "Cancel the order instead of the hold");

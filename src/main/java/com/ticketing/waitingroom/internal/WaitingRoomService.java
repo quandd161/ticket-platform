@@ -4,11 +4,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,8 +13,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import com.ticketing.shared.BusinessException;
+import com.ticketing.waitingroom.Room;
 
-import jakarta.annotation.PostConstruct;
 
 @Service
 class WaitingRoomService {
@@ -46,29 +43,18 @@ class WaitingRoomService {
     }
 
     private final RoomRepository repo;
+    private final Rooms rooms;
     private final RedisQueue queue;
     private final QueuePass passes;
     private final Clock clock;
-    private volatile Map<Long, Room> rooms = Map.of();
     private final Map<Long, Long> admitted = new ConcurrentHashMap<>();
 
-    WaitingRoomService(RoomRepository repo, RedisQueue queue, QueuePass passes, Clock clock) {
+    WaitingRoomService(RoomRepository repo, Rooms rooms, RedisQueue queue, QueuePass passes, Clock clock) {
         this.repo = repo;
+        this.rooms = rooms;
         this.queue = queue;
         this.passes = passes;
         this.clock = clock;
-    }
-
-    /** Nạp trước khi nhận request, để không có lúc nào cổng mở toang. */
-    @PostConstruct
-    void load() {
-        rooms = repo.all().stream().collect(Collectors.toMap(Room::performanceId, Function.identity()));
-        admitted.keySet().retainAll(rooms.keySet());
-    }
-
-    @Scheduled(fixedDelayString = "${ticketing.waiting-room.refresh}")
-    void refresh() {
-        load(); // lỗi DB → ném ra, giữ nguyên cấu hình cũ
     }
 
     void save(Room room) {
@@ -78,17 +64,12 @@ class WaitingRoomService {
         if (!repo.save(room)) {
             throw BusinessException.notFound("performance", room.performanceId());
         }
-        load();
+        rooms.load();
     }
 
     void delete(long performanceId) {
         repo.delete(performanceId);
-        load();
-    }
-
-    /** Suất diễn không có phòng chờ thì ai cũng được vào. */
-    boolean mayEnter(long performanceId, long userId, String pass) {
-        return !rooms.containsKey(performanceId) || passes.isValid(pass, performanceId, userId, clock.instant());
+        rooms.load();
     }
 
     Position join(long performanceId, long userId) {
@@ -129,13 +110,14 @@ class WaitingRoomService {
     }
 
     private Room room(long performanceId) {
-        return Optional.ofNullable(rooms.get(performanceId))
+        return rooms.find(performanceId)
                 .orElseThrow(() -> BusinessException.notFound("waiting room for performance", performanceId));
     }
 
     @Scheduled(fixedDelayString = "${ticketing.waiting-room.tick}")
     void admit() {
-        for (Room room : rooms.values()) {
+        admitted.keySet().removeIf(id -> !rooms.has(id));
+        for (Room room : rooms.all()) {
             try {
                 admitted.put(room.performanceId(), queue.admit(room));
             } catch (RuntimeException e) {

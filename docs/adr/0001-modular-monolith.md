@@ -1,6 +1,6 @@
 # ADR-0001: Modular monolith với Spring Modulith
 
-- Trạng thái: Accepted — 2026-12-21
+- Trạng thái: Accepted — 2026-12-21. Từ P5 chạy tách service được, xem ADR-0016
 
 ## Bối cảnh
 

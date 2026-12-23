@@ -21,6 +21,9 @@ stateDiagram-v2
     REFUND_PENDING --> REFUNDED: job gọi cổng
 ```
 
+Từ P5 ([ADR-0016](0016-split-services.md)): chạy tách service thì giữa "tiền về" và hai kết cục trên có thêm `RECEIVED`, chờ inventory cho biết vé còn hay
+không. Monolith cũng đi qua trạng thái này nhưng trong cùng một transaction.
+
 1. **Ghi payment trước, gọi cổng sau, ngoài transaction.** Id của payment là mã tham chiếu gửi sang cổng, nên gọi lại sau
    timeout không tạo giao dịch thứ hai.
 2. **Mỗi đơn có tối đa một giao dịch đang mở** (partial unique index). Bấm "thanh toán" nhiều lần nhận cùng một giao dịch.

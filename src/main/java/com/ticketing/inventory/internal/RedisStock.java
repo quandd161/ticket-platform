@@ -14,7 +14,6 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
-import com.ticketing.campaign.Quota;
 import com.ticketing.campaign.SalePhase;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -216,7 +215,7 @@ class RedisStock {
                 Long.toString(h.performanceId()), Integer.toString(item.quantity()), ga, h.id().toString(),
                 Long.toString(h.userId()), h.idempotencyKey(), Long.toString(h.expiresAt().toEpochMilli()),
                 Long.toString(h.createdAt().toEpochMilli()), Long.toString(ttlMs),
-                json.writeValueAsString(HoldEvent.of(HoldEvent.Type.RESERVED, h)), Long.toString(phase.id()),
+                json.writeValueAsString(HoldEvent.reserved(h, phase.perUserLimit())), Long.toString(phase.id()),
                 Integer.toString(phase.perUserLimit()), Long.toString(quotaUntilMs));
         return new Reservation(Outcome.valueOf((String) r.get(0)), (String) r.get(1));
     }

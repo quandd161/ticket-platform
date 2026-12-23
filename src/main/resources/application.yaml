@@ -7,6 +7,10 @@ spring:
   threads:
     virtual:
       enabled: true
+  lifecycle:
+    # Lúc tắt, mỗi pha chờ tối đa chừng này: job đang dọn hàng trăm nghìn hold thì bỏ dở, lần sau dọn tiếp. Phải ngắn hơn stop_grace_period
+    # trong compose.yaml, không thì container bị giết giữa chừng.
+    timeout-per-shutdown-phase: 5s
   datasource:
     url: jdbc:postgresql://localhost:${POSTGRES_PORT:55432}/ticketing
     username: ticketing
@@ -19,6 +23,8 @@ spring:
     redis:   # chỉ v3 dùng
       host: localhost
       port: ${REDIS_PORT:56379}
+      # Hai hệ thống khác DB Postgres không được dùng chung một số ở đây: khoá Redis đặt theo id của DB. Bản tách service dùng số 1.
+      database: ${REDIS_DB:0}
       timeout: 2s
   kafka:   # chỉ v3 dùng
     bootstrap-servers: localhost:${REDPANDA_PORT:59092}
@@ -30,8 +36,14 @@ spring:
       group-id: inventory-ledger
       auto-offset-reset: earliest   # group mới phải đọc cả event cũ, nếu không sẽ mất hold
       max-poll-records: 1000
+      properties:
+        # App bị giết thì Kafka chờ hết chừng này mới giao việc của nó cho consumer mới. Mặc định 45 giây: đơn đã trả tiền đứng ở CONFIRMING
+        # và hold v3 chưa vào DB suốt lúc đó. Đổi lại, mạng đứt hơn 10 giây là phải chia lại partition.
+        session.timeout.ms: 10000
+        heartbeat.interval.ms: 3000
   flyway:
-    locations: classpath:db/migration
+    # Từ V11 mỗi migration nằm ở thư mục của service sở hữu bảng; monolith chạy tất cả. Số phiên bản tăng chung cho mọi thư mục.
+    locations: classpath:db/migration,classpath:db/core,classpath:db/inventory
 
 server:
   port: ${APP_PORT:8080}
@@ -50,6 +62,17 @@ management:
       application: ${spring.application.name}
 
 ticketing:
+  # monolith | core | inventory | queue: phần nào của app chạy trong tiến trình này (ADR-0016). Đặt qua profile cùng tên.
+  service: monolith
+  kafka:
+    topic-prefix: ${TOPIC_PREFIX:}   # như spring.data.redis.database: mỗi hệ thống một tiền tố
+  # Chỉ dùng khi chạy tách service
+  remote:
+    core-url: http://localhost:8081
+    inventory-url: http://localhost:8082
+    queue-url: http://localhost:8083
+    token: ${INTERNAL_TOKEN:dev-only-internal-token}
+    timeout: 5s
   inventory:
     # Chiến lược trừ kho vé đứng (GA): V0_NAIVE (cố ý sai), V1_SELECT_FOR_UPDATE, V2_CONDITIONAL_UPDATE,
     # V2B_LOCK_LATE, V2B_LOCK_LATE_PRECHECK (mặc định, ADR-0006), V2C_BUCKETED,

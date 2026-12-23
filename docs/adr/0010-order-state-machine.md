@@ -1,6 +1,6 @@
 # ADR-0010: Đơn hàng và quan hệ đơn ↔ hold
 
-- Trạng thái: Accepted — 2026-12-22. Cài đặt phần `order` của P1 theo [data model §5](../design/01-data-model.md) và
+- Trạng thái: Accepted — 2026-12-22. Từ P5 có thêm trạng thái `CONFIRMING` ([ADR-0016](0016-split-services.md)). Cài đặt phần `order` của P1 theo [data model §5](../design/01-data-model.md) và
   [ADR-0003](0003-seat-hold-strategy.md).
 
 ## Bối cảnh

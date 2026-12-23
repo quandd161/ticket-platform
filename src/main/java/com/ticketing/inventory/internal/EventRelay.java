@@ -16,6 +16,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
+import com.ticketing.shared.Topics;
+
 /**
  * Chuyển event từ Redis stream sang Kafka, chỉ xoá khỏi stream sau khi Kafka xác nhận cả lô (at-least-once).
  * Lỗi giữa chừng → gửi lại cả lô theo đúng thứ tự; consumer chịu được trùng.
@@ -32,13 +34,15 @@ class EventRelay implements SmartLifecycle {
 
     private final StringRedisTemplate redis;
     private final KafkaTemplate<String, String> kafka;
+    private final String topic;
     private final String me = UUID.randomUUID().toString();
     private volatile boolean running;
     private Thread thread;
 
-    EventRelay(StringRedisTemplate redis, KafkaTemplate<String, String> kafka) {
+    EventRelay(StringRedisTemplate redis, KafkaTemplate<String, String> kafka, Topics topics) {
         this.redis = redis;
         this.kafka = kafka;
+        this.topic = topics.name(LedgerWriter.TOPIC);
     }
 
     @Override
@@ -88,7 +92,7 @@ class EventRelay implements SmartLifecycle {
             return 0;
         }
         CompletableFuture<?>[] sent = records.stream()
-                .map(r -> kafka.send(LedgerWriter.TOPIC, key(r), r.getValue().get("event")))
+                .map(r -> kafka.send(topic, key(r), r.getValue().get("event")))
                 .toArray(CompletableFuture[]::new);
         CompletableFuture.allOf(sent).join();
         redis.opsForStream().delete(RedisStock.EVENTS, records.stream().map(MapRecord::getId).toArray(RecordId[]::new));

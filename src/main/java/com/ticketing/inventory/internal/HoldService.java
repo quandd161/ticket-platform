@@ -18,7 +18,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.campaign.CampaignApi;
-import com.ticketing.campaign.Quota;
 import com.ticketing.campaign.SalePhase;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.shared.Ids;
@@ -40,6 +39,7 @@ class HoldService implements Holds {
 
     private final InventoryRepository repo;
     private final CampaignApi campaign;
+    private final QuotaCounter quotaCounter;
     private final HoldReturns returns;
     private final GaReservationStrategy gaStrategy;
     private final InventoryProperties props;
@@ -47,11 +47,12 @@ class HoldService implements Holds {
     private final Clock clock;
     private final MeterRegistry meters;
 
-    HoldService(InventoryRepository repo, CampaignApi campaign, HoldReturns returns,
+    HoldService(InventoryRepository repo, CampaignApi campaign, QuotaCounter quotaCounter, HoldReturns returns,
             List<GaReservationStrategy> strategies, InventoryProperties props, TransactionTemplate tx, Clock clock,
             MeterRegistry meters) {
         this.repo = repo;
         this.campaign = campaign;
+        this.quotaCounter = quotaCounter;
         this.returns = returns;
         Map<InventoryProperties.GaStrategy, GaReservationStrategy> byKind = strategies.stream()
                 .collect(Collectors.toMap(GaReservationStrategy::kind, Function.identity()));
@@ -82,7 +83,7 @@ class HoldService implements Holds {
 
         Instant now = clock.instant();
         SalePhase phase = campaign.openPhase(performanceId, userId, now);
-        Quota quota = new Quota(userId, phase.id(), quantity);
+        Quota quota = new Quota(userId, phase.id(), quantity, phase.perUserLimit());
         UUID holdId = Ids.uuidV7();
         Placement placement = gaStrategy.plan(gaInventoryId, quantity);
         try {
@@ -160,7 +161,7 @@ class HoldService implements Holds {
     }
 
     private void acquire(Quota quota) {
-        if (!campaign.tryAcquire(List.of(quota))) {
+        if (!quotaCounter.tryAcquire(List.of(quota))) {
             throw new LimitExceeded();
         }
     }
@@ -223,9 +224,9 @@ class HoldService implements Holds {
     }
 
     @Override
-    public int expireOverdue(Collection<UUID> keep) {
+    public int expireOverdue(Instant now, Collection<UUID> keep) {
         Integer n = tx.execute(status -> {
-            List<UUID> ids = repo.expireBatch(clock.instant(), keep, false, props.sweeper().batchSize());
+            List<UUID> ids = repo.expireBatch(now, keep, false, props.sweeper().batchSize());
             if (!ids.isEmpty()) {
                 returns.giveBack(ids);
             }

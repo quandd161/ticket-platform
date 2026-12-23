@@ -27,7 +27,7 @@ for s in $STRATEGIES; do
   perf=$(python3 -c "import json;print(json.load(open('$OUT_DIR/$s.json'))['performanceId'])")
   t0=$(date +%s)
   for i in $(seq 240); do
-    left=$(psql -c "select count(*) from payment p join orders o on o.id = p.order_id where o.performance_id = $perf and p.status in ('INITIATED', 'REFUND_PENDING')")
+    left=$(psql -c "select count(*) from payment p join orders o on o.id = p.order_id where o.performance_id = $perf and p.status in ('INITIATED', 'RECEIVED', 'REFUND_PENDING')")
     [ "$left" = 0 ] && break
     sleep 1
   done
@@ -38,7 +38,7 @@ for s in $STRATEGIES; do
       'webhook_events', (select count(*) from payment_webhook_event e join payment p on p.id = (e.payload->>'merchantRef')::uuid join orders o on o.id = p.order_id where o.performance_id = $perf))")
   curl -s localhost:$APP_PORT/actuator/prometheus | grep '^ticketing_payments_total' > "$OUT_DIR/.metrics.txt" || true
   curl -s localhost:$APP_PORT/api/admin/invariants/$perf > "$OUT_DIR/.inv.json"
-  violations=$(docker compose exec -T postgres psql -U ticketing -d ticketing -At -v perf=$perf -f - < scripts/check-invariants.sql | grep -vc '^---' || true)
+  violations=$(cat scripts/check-invariants.sql scripts/check-invariants-payment.sql | docker compose exec -T postgres psql -U ticketing -d ticketing -At -v perf=$perf -f - | grep -vc '^---' || true)
   python3 - "$OUT_DIR" "$s" "$left" "$settle" "$counts" "$violations" <<'PY'
 import json, re, sys
 out, s, left, settle, counts, violations = sys.argv[1:]

@@ -8,22 +8,27 @@ import org.springframework.stereotype.Service;
 
 import com.ticketing.inventory.GaAvailability;
 import com.ticketing.inventory.HeldTickets;
+import com.ticketing.inventory.HoldSettlement;
 import com.ticketing.inventory.InventoryApi;
 import com.ticketing.inventory.SeatPosition;
+import com.ticketing.inventory.StockAudit;
 
 @Service
-class DefaultInventoryApi implements InventoryApi {
+class DefaultInventoryApi implements InventoryApi, HoldSettlement {
 
     private final InventoryRepository repo;
     private final SeatRepository seatRepo;
     private final InventoryProperties props;
     private final Holds holds;
+    private final StockAuditor auditor;
 
-    DefaultInventoryApi(InventoryRepository repo, SeatRepository seatRepo, InventoryProperties props, Holds holds) {
+    DefaultInventoryApi(InventoryRepository repo, SeatRepository seatRepo, InventoryProperties props, Holds holds,
+            StockAuditor auditor) {
         this.repo = repo;
         this.seatRepo = seatRepo;
         this.props = props;
         this.holds = holds;
+        this.auditor = auditor;
     }
 
     @Override
@@ -57,6 +62,16 @@ class DefaultInventoryApi implements InventoryApi {
                 i.seatId() != null ? zoneOfSeat.get(i.seatId()) : repo.priceZoneOfGa(i.gaInventoryId()),
                 i.quantity())).toList();
         return new HeldTickets(h.id(), checkout.orderId(), h.performanceId(), h.salePhaseId(), h.expiresAt(), items);
+    }
+
+    @Override
+    public StockAudit audit(long performanceId) {
+        return auditor.audit(performanceId);
+    }
+
+    @Override
+    public List<UUID> soldHolds(long performanceId) {
+        return auditor.soldHolds(performanceId);
     }
 
     @Override

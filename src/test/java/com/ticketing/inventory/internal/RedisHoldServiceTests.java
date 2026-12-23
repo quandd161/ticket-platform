@@ -46,7 +46,7 @@ class RedisHoldServiceTests {
     @Autowired
     InventoryRepository repo;
     @Autowired
-    InvariantController invariants;
+    StockAuditor invariants;
     @Autowired
     StringRedisTemplate redis;
     @Autowired
@@ -120,8 +120,8 @@ class RedisHoldServiceTests {
         Hold h = holds.holdGa(1, perf, "exp", ga, 3).hold();
         awaitSettled(ga);
         jdbc.sql("UPDATE hold SET expires_at = now() - interval '1 second' WHERE id = ?").param(h.id()).update();
-        holds.expireOverdue(List.of());
-        holds.expireOverdue(List.of());
+        holds.expireOverdue(Instant.now(), List.of());
+        holds.expireOverdue(Instant.now(), List.of());
         awaitSettled(ga);
         assertThat(repo.findHold(h.id()).orElseThrow().status()).isEqualTo(Hold.Status.EXPIRED);
         assertConsistent(perf, ga, 5);
@@ -138,7 +138,7 @@ class RedisHoldServiceTests {
                 List.of(new Hold.Item(null, ga, 2, null)));
         repo.insertHold(old);
         repo.adjustStock(ga, -2);
-        holds.expireOverdue(List.of());
+        holds.expireOverdue(Instant.now(), List.of());
         assertThat(repo.findHold(old.id()).orElseThrow().status()).isEqualTo(Hold.Status.EXPIRED);
         assertThat(repo.stockOf(ga).orElseThrow().available()).isEqualTo(5);
     }
@@ -261,7 +261,7 @@ class RedisHoldServiceTests {
         assertThat(holds.get(last, 1).status()).isEqualTo(Hold.Status.ACTIVE);
         assertThat(holdRows(perf)).isEqualTo(60);
         assertThat(redis.opsForValue().get(RedisStock.quotaKey(phase, 1))).isEqualTo("2");
-        assertThat(invariants.check(perf).ok()).isTrue();
+        assertThat(invariants.audit(perf).ok()).isTrue();
         // Một consumer đọc cả 3 partition nên sai thứ tự hiếm khi lộ ra ở trên; kiểm tra thẳng điều kiện đảm bảo nó.
         assertThat(partitionsOf(perf)).hasSize(1);
     }
@@ -337,7 +337,7 @@ class RedisHoldServiceTests {
     private void assertConsistent(long perf, long ga, int available) {
         assertThat(stock.level(ga).orElseThrow().available()).isEqualTo(available);
         assertThat(repo.stockOf(ga).orElseThrow().available()).isEqualTo(available);
-        assertThat(invariants.check(perf).ok()).isTrue();
+        assertThat(invariants.audit(perf).ok()).isTrue();
     }
 
     private long holdRows(long perf) {

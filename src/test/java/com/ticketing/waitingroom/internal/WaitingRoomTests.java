@@ -22,6 +22,8 @@ import com.ticketing.RedisContainer;
 import com.ticketing.SaleFlowTest;
 
 /** Job cho vào tắt (tick 1h); test tự gọi để kiểm soát thời điểm. */
+import com.ticketing.waitingroom.Room;
+
 @Import(RedisContainer.class)
 @TestPropertySource(properties = "ticketing.waiting-room.tick=1h")
 @SuppressWarnings("rawtypes")

@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
-import com.ticketing.campaign.CampaignApi;
 
 /**
  * Trả lại những gì hold đã chiếm trong DB, sau khi hold rời ACTIVE và trong cùng transaction đó.
@@ -15,15 +14,15 @@ import com.ticketing.campaign.CampaignApi;
 class HoldReturns {
 
     private final InventoryRepository repo;
-    private final CampaignApi campaign;
+    private final QuotaCounter quotaCounter;
 
-    HoldReturns(InventoryRepository repo, CampaignApi campaign) {
+    HoldReturns(InventoryRepository repo, QuotaCounter quotaCounter) {
         this.repo = repo;
-        this.campaign = campaign;
+        this.quotaCounter = quotaCounter;
     }
 
     void giveBack(List<UUID> holdIds) {
-        campaign.giveBack(repo.quotasOf(holdIds));
+        quotaCounter.giveBack(repo.quotasOf(holdIds));
         repo.returnStock(holdIds);
     }
 }

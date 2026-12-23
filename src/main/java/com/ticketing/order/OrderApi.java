@@ -12,6 +12,8 @@ public interface OrderApi {
     enum PaymentOutcome {
         /** Đơn đã được thanh toán: do lời gọi này hoặc một lời gọi trước. */
         PAID,
+        /** Đơn đã nhận tiền, đang chờ inventory bán vé. Kết quả đến sau, qua {@link #saleDecided}. */
+        CONFIRMING,
         /** Tiền đã về nhưng vé không còn được giữ (đơn hết hạn hoặc đã huỷ). Bên gọi phải hoàn tiền. */
         TOO_LATE
     }
@@ -31,6 +33,13 @@ public interface OrderApi {
      * Tiền đã về. Ném lỗi {@code 503} khi chưa kết luận được (v3: hold chưa ghi xong vào Postgres); gọi lại sau.
      */
     PaymentOutcome paymentSucceeded(UUID orderId);
+
+    /**
+     * Inventory đã trả lời: CONFIRMING → PAID, hoặc EXPIRED nếu vé không còn. Đơn đã có kết quả thì giữ nguyên.
+     *
+     * @return PAID hoặc TOO_LATE, theo trạng thái cuối cùng của đơn
+     */
+    PaymentOutcome saleDecided(UUID orderId, boolean sold);
 
     /** PAYMENT_PROCESSING → PAYMENT_FAILED. User được trả lại cho tới khi đơn hết hạn. Trạng thái khác: không làm gì. */
     void paymentFailed(UUID orderId);

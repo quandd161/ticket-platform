@@ -12,7 +12,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
-import com.ticketing.campaign.Quota;
 import com.ticketing.inventory.GaAvailability;
 
 @Repository
@@ -189,7 +188,7 @@ class InventoryRepository {
                 WHERE h.id = ANY(?) AND h.sale_phase_id IS NOT NULL
                 GROUP BY h.user_id, h.sale_phase_id""")
                 .param(new SqlArrayValue("uuid", holdIds.toArray()))
-                .query((rs, i) -> new Quota(rs.getLong(1), rs.getLong(2), rs.getInt(3))).list();
+                .query((rs, i) -> Quota.toGiveBack(rs.getLong(1), rs.getLong(2), rs.getInt(3))).list();
     }
 
     /** Trả kho cho các hold đã kết thúc (EXPIRED/RELEASED). Tăng nguyên tử, không read-modify-write. */

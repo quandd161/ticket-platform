@@ -30,12 +30,14 @@ erDiagram
 | `catalog` | `venue`, `section`, `seat`, `event`, `performance`, `price_zone` | Read-heavy, gần như bất biến sau khi publish |
 | `identity` | `user_account` | Tài khoản; `user_id` ở module khác không có FK tới đây |
 | `waitingroom` | `waiting_room` | Cấu hình; hàng đợi ở Redis (`wr:*`) |
-| `campaign` | `sale_phase`, `user_purchase`, `sale_phase_access`, `sale_phase_registration` | Presale, Verified Fan (ADR-0013) |
-| `inventory` ⭐ | `seat_inventory`, `ga_inventory`, `hold`, `hold_item` | Lõi contention |
+| `campaign` | `sale_phase`, `sale_phase_access`, `sale_phase_registration` | Presale, Verified Fan (ADR-0013) |
+| `inventory` ⭐ | `seat_inventory`, `ga_inventory`, `ga_inventory_bucket`, `hold`, `hold_item`, `user_purchase` | Lõi contention |
 | `order` | `orders`, `order_item` | State machine đơn |
 | `payment` | `payment`, `payment_webhook_event` | Idempotent theo `provider_event_id` |
 | `ticketing` | `ticket` | P6 |
-| `shared` | `outbox_event` | Transactional outbox (dùng từ P2 v3 / P5) |
+| `remote` | `outbox_event` | Transactional outbox, chỉ khi chạy tách service (P5) |
+
+Chạy tách service (ADR-0016): DB `inventory` chứa bảng của `inventory`, DB `queue` chứa `waiting_room`, DB `core` chứa phần còn lại.
 
 **Quy tắc ranh giới module:** module chỉ ghi vào bảng của mình. Đọc chéo qua API Java của
 module khác (Spring Modulith kiểm tra). Không có foreign key chéo module trỏ vào bảng *nóng*
@@ -78,7 +80,7 @@ sale_phase   (id BIGSERIAL PK, performance_id FK, kind TEXT CHECK (kind IN ('PRE
               -- V8: EXCLUDE chặn hai đợt bất kỳ của cùng suất chồng thời gian
 sale_phase_access(sale_phase_id, user_id, granted_at, PRIMARY KEY (sale_phase_id, user_id))   -- V8: ai được mua đợt không mở rộng
 sale_phase_registration(sale_phase_id, user_id, device_id, registered_at, PRIMARY KEY (sale_phase_id, user_id))
-user_purchase(user_id BIGINT, sale_phase_id BIGINT, quantity INT CHECK (quantity >= 0),
+user_purchase(user_id BIGINT, sale_phase_id BIGINT, quantity INT CHECK (quantity >= 0), per_user_limit INT,   -- V11: thuộc inventory, bỏ FK
               PRIMARY KEY (user_id, sale_phase_id))          -- bộ đếm cho invariant #2
 ```
 
@@ -145,7 +147,7 @@ Lựa chọn thiết kế:
 ```sql
 orders     (id UUID PK, user_id BIGINT, performance_id BIGINT, sale_phase_id BIGINT,
             hold_id UUID UNIQUE,                 -- một hold → tối đa một đơn
-            status TEXT CHECK (status IN ('PENDING','RESERVED','PAYMENT_PROCESSING','PAID',
+            status TEXT CHECK (status IN ('PENDING','RESERVED','PAYMENT_PROCESSING','CONFIRMING','PAID',   -- V12: CONFIRMING
                                           'TICKET_ISSUED','EXPIRED','CANCELLED','PAYMENT_FAILED','REFUNDED')),
             total_amount BIGINT, currency CHAR(3),
             idempotency_key TEXT, expires_at TIMESTAMPTZ,
@@ -164,7 +166,7 @@ cập nhật = đã có người xử lý trước (idempotent, an toàn khi web
 ```sql
 payment               (id UUID PK, order_id UUID, provider TEXT, provider_txn_id TEXT NULL,   -- ghi trước khi gọi cổng
                        amount BIGINT, currency CHAR(3), redirect_url TEXT NULL, refund_reason TEXT NULL,
-                       status TEXT CHECK (status IN ('INITIATED','SUCCEEDED','FAILED','REFUND_PENDING','REFUNDED')),
+                       status TEXT CHECK (status IN ('INITIATED','RECEIVED','SUCCEEDED','FAILED','REFUND_PENDING','REFUNDED')),
                        created_at, updated_at,
                        UNIQUE (provider, provider_txn_id))
                        -- partial unique: một đơn chỉ có một payment SUCCEEDED (invariant #4)
@@ -182,7 +184,7 @@ ticket       (id UUID PK, order_item_id BIGINT, performance_id BIGINT, seat_id B
               status TEXT CHECK (status IN ('ISSUED','CHECKED_IN','VOID')))
               -- CREATE UNIQUE INDEX ON ticket(performance_id, seat_id) WHERE status <> 'VOID' AND seat_id IS NOT NULL
 outbox_event (id UUID PK, aggregate_type TEXT, aggregate_id TEXT, event_type TEXT,
-              payload JSONB, created_at TIMESTAMPTZ, published_at TIMESTAMPTZ NULL)
+              payload JSONB, created_at TIMESTAMPTZ)   -- gửi xong thì xoá
 ```
 
 ## 8. Invariant → ràng buộc / câu kiểm tra

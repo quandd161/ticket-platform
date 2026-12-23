@@ -26,6 +26,8 @@ docker compose up -d              # hạ tầng
 TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark chiến lược trừ kho
 scripts/bench-seats.sh            # 10.000 người tranh 200 ghế, nhiều cách khoá (~10 phút)
 scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền ↔ đơn ↔ vé (~5 phút)
+docker compose --profile split up -d --build   # core + inventory + queue + gateway; dừng `app` trước (chung cổng), chạy bootJar trước
+scripts/bench-split.sh            # monolith so với tách service + giết service, DB riêng bench_* (~30 phút; PART=load|chaos)
 scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, bốc thăm (~4 phút)
 ```
 
@@ -40,12 +42,18 @@ scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, b
   một `UPDATE` đơn giản. `V2C_BUCKETED` (ADR-0007) chỉ có lợi khi Postgres còn dư CPU.
 - Ghế (ADR-0012) luôn ghi thẳng Postgres, kể cả với v3; thứ tự khoá hold → quota → ghế. Hold ghế tạo ở `SeatHoldService`, sau đó đi
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
-- Quota mỗi user (`campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
+- Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`; mặc định `monolith`). Module mới phải khai báo trong
+  `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V13.
+- Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
+- Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
+- Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
   Suất diễn phải có đợt bán đang mở mới giữ được vé; test dùng `SaleFixtures.openSale`.
 - Mọi đường giữ vé hỏi `CampaignApi.openPhase(performanceId, userId, at)`: đợt bán hạn chế cần có quyền trong `sale_phase_access` (ADR-0013).
 - Controller đọc `X-User-Id`, do `IdentityFilter` gắn từ JWT; không tự đọc token. Chặn theo hàng đợi (`QueueGate`) và rate limit là interceptor,
   không đưa vào service (ADR-0014, 0015). Rate limit tắt trong test (`src/test/resources/config`).
 - Job `@Scheduled` mỗi cái một luồng (`shared/SchedulingConfig`), nên các job chạy đồng thời với nhau.
+- Tiền về: đơn `CONFIRMING`, payment `RECEIVED`, rồi `PaymentApi.saleDecided` chốt; monolith làm trong một transaction, bản tách qua Kafka.
 - Đơn chỉ thành `PAID` khi chuyển được hold `ACTIVE → CONVERTED` (ADR-0010). Hold đã checkout chỉ trả vé qua huỷ đơn.
   `inventory` không phụ thuộc `order`; cần hỏi ngược thì khai báo interface ở `inventory` (xem `HoldExpiryGuard`).
 - Tiền đã về chỉ có hai kết cục: `SUCCEEDED` (đơn nhận) hoặc hoàn lại (ADR-0011). Gọi cổng thanh toán ngoài transaction.
@@ -58,15 +66,20 @@ scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, b
 - **Benchmark chỉ so trong cùng một batch, trên cùng một máy.** Số đo dao động ±20–30% giữa các phiên; mỗi batch có
   `machine.json`. Lần chạy < 15s thì số Prometheus (scrape 5s) không tin được.
 - **Idempotency-Key phải khác nhau giữa các lần chạy / lượt test**, nếu không server trả lại hold cũ (replay) và kết quả sai.
+- Heap của JVM trong container: chừa ~280 MB ngoài heap. Container bị giết vì hết RAM thì `docker inspect` có `OOMKilled=true`, log app không ghi gì.
+- Monolith và bản tách service dùng chung Redis/Kafka: phải khác `REDIS_DB` và `TOPIC_PREFIX`, nếu không hai bên ghi đè kho của nhau.
 - Container Postgres mặc định giới hạn 2 CPU và đó là trần của benchmark GA; nới bằng `POSTGRES_CPUS=4` (ghi vào `machine.json`).
 - `SELECT ... FOR UPDATE` bỏ qua một dòng sau khi chờ (WHERE không còn đúng) nhưng **vẫn giữ lock dòng đó** → dễ deadlock.
-- Lần đo đầu của mỗi chiến lược thường chậm hơn hẳn dù đã warm-up. Thấy số tụt bất thường thì đo lại cả batch.
+- **JVM chưa nóng thì chậm đi nhiều lần.** App 1 CPU mất khoảng 80 giây tải nặng mới biên dịch (JIT) xong: 135 → 893 hold/s trên cùng container.
+  Đây cũng là lý do lần đo đầu của mỗi chiến lược thường chậm hơn hẳn. `bench-split.sh` warm-up với nhiều CPU và ghi `jitMs` ở mỗi lượt;
+  các script cũ warm-up ngắn hơn, nên số tuyệt đối của chúng có thể thấp hơn khả năng thật (chưa đo lại).
 - Counter Micrometer tên kết thúc bằng `.created` bị Prometheus bỏ hậu tố → dùng tag `outcome` thay vì đặt tên như vậy.
 - Test chọn sẵn id suất diễn dùng chung DB khi rơi vào cùng fork: kiểm tra dải id chưa ai dùng trước khi thêm test.
 - Máy có thể khởi động lại giữa phiên: kiểm tra `docker compose ps` trước khi đo (`bench-ga.sh` tự `up -d`).
 - Benchmark v3 để lại ~0,5–0,7 KB Redis mỗi hold tới khi key hết hạn. Chạy nhiều batch liên tiếp thì xem `redis-cli info memory` trước; đầy
   `REDIS_MEMORY` là Redis bị giết giữa lúc đo.
 - Hold quá hạn còn tồn thì sweeper và autovacuum tranh đĩa với phép đo: script đo phải chờ dọn xong (xem `bench-ga.sh`, `bench-waiting-room.sh`).
+  Hold của lượt trước hết hạn **giữa** lượt sau (TTL 10 phút) cũng vậy; dùng DB riêng cho mỗi lượt thì tránh được (xem `bench-split.sh`).
 - `now()` trong Postgres đứng yên suốt transaction: đo thời gian một câu SQL thì dùng `pg_stat_statements`.
 - Kiểm tra invariant (`/api/admin/invariants/{perfId}`, `scripts/check-invariants.sql`) sau mọi load test; số hold
   không vượt số vé chưa chắc đã đúng (v0 làm kho "phình").

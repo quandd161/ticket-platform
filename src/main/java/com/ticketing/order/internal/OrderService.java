@@ -1,6 +1,7 @@
 package com.ticketing.order.internal;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -21,6 +22,7 @@ import com.ticketing.catalog.Price;
 import com.ticketing.inventory.HeldTickets;
 import com.ticketing.inventory.HoldExpiryGuard;
 import com.ticketing.inventory.InventoryApi;
+import com.ticketing.order.InventorySteps;
 import com.ticketing.order.OrderApi;
 import com.ticketing.order.internal.Order.Status;
 import com.ticketing.shared.BusinessException;
@@ -45,18 +47,23 @@ class OrderService implements OrderApi, HoldExpiryGuard {
     record CheckoutResult(Order order, boolean replayed) {
     }
 
+    /** Chờ inventory lâu hơn chừng này thì gửi lại lệnh. */
+    private static final Duration RESEND_AFTER = Duration.ofSeconds(30);
+
     private final OrderRepository repo;
     private final InventoryApi inventory;
+    private final InventorySteps steps;
     private final CatalogApi catalog;
     private final OrderProperties props;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final MeterRegistry meters;
 
-    OrderService(OrderRepository repo, InventoryApi inventory, CatalogApi catalog, OrderProperties props,
+    OrderService(OrderRepository repo, InventoryApi inventory, InventorySteps steps, CatalogApi catalog, OrderProperties props,
             TransactionTemplate tx, Clock clock, MeterRegistry meters) {
         this.repo = repo;
         this.inventory = inventory;
+        this.steps = steps;
         this.catalog = catalog;
         this.props = props;
         this.tx = tx;
@@ -71,12 +78,10 @@ class OrderService implements OrderApi, HoldExpiryGuard {
             return new CheckoutResult(existing.get(), true);
         }
         try {
-            Order order = tx.execute(status -> {
-                HeldTickets tickets = inventory.beginCheckout(holdId, userId, Ids.uuidV7());
-                Order created = price(tickets, userId, idempotencyKey);
-                repo.insert(created);
-                return created;
-            });
+            // Ngoài transaction: inventory có thể ở service khác. Chết sau bước này thì checkout lại nhận cùng id đơn.
+            HeldTickets tickets = inventory.beginCheckout(holdId, userId, Ids.uuidV7());
+            Order order = price(tickets, userId, idempotencyKey);
+            tx.executeWithoutResult(status -> repo.insert(order));
             count("reserved");
             return new CheckoutResult(order, false);
         } catch (DuplicateKeyException e) {
@@ -120,11 +125,14 @@ class OrderService implements OrderApi, HoldExpiryGuard {
     /** Huỷ đơn chưa trả tiền và trả vé về kho. Idempotent. */
     Order cancel(UUID orderId, long userId) {
         Order order = get(orderId, userId);
-        if (repo.transition(orderId, CAN_BE_CANCELLED, Status.CANCELLED)) {
-            count("cancelled");
-        }
+        tx.executeWithoutResult(status -> {
+            if (repo.transition(orderId, CAN_BE_CANCELLED, Status.CANCELLED)) {
+                steps.releaseWithOrder(order.holdId());
+                count("cancelled");
+            }
+        });
         Order now = get(orderId, userId);
-        if (now.status() == Status.PAYMENT_PROCESSING) {
+        if (now.status() == Status.PAYMENT_PROCESSING || now.status() == Status.CONFIRMING) {
             throw new BusinessException(HttpStatus.CONFLICT, "payment-in-progress",
                     "The order cannot be cancelled while a payment is in progress");
         }
@@ -132,7 +140,7 @@ class OrderService implements OrderApi, HoldExpiryGuard {
             throw new BusinessException(HttpStatus.CONFLICT, "order-not-cancellable", "The order is " + now.status());
         }
         // Sau khi đơn đã CANCELLED. Chết ở giữa: gọi lại sẽ trả vé, không thì sweeper trả khi hold hết hạn.
-        inventory.releaseHold(order.holdId());
+        steps.releaseAfterOrder(order.holdId());
         return now;
     }
 
@@ -153,30 +161,45 @@ class OrderService implements OrderApi, HoldExpiryGuard {
     @Override
     public PaymentOutcome paymentSucceeded(UUID orderId) {
         Order order = repo.find(orderId).orElseThrow(() -> BusinessException.notFound("order", orderId));
-        Boolean paid = tx.execute(status -> {
-            if (!repo.transition(orderId, CAN_BE_PAID, Status.PAID)) {
+        PaymentOutcome outcome = tx.execute(status -> {
+            if (!repo.transition(orderId, CAN_BE_PAID, Status.CONFIRMING)) {
                 return null;
             }
-            if (inventory.confirmSale(order.holdId())) {
-                return true;
-            }
-            // Vé đã bị thu hồi. Sửa lại trong cùng transaction thay vì rollback, vì bên gọi có thể đang có transaction.
-            repo.transition(orderId, Set.of(Status.PAID), Status.EXPIRED);
-            return false;
-        });
-        if (paid == null) {
-            return switch (repo.find(orderId).orElseThrow().status()) {
-                case PAID, TICKET_ISSUED -> PaymentOutcome.PAID;
-                case EXPIRED, CANCELLED, REFUNDED -> tooLate(orderId);
-                case PENDING, RESERVED, PAYMENT_PROCESSING, PAYMENT_FAILED ->
-                    throw new BusinessException(HttpStatus.CONFLICT, "payment-not-started", "No payment was started for this order");
+            // Vé đã bị thu hồi thì sửa lại đơn trong cùng transaction thay vì rollback, vì bên gọi có thể đang có transaction.
+            return switch (steps.confirmSale(orderId, order.holdId())) {
+                case SOLD -> decide(orderId, true);
+                case GONE -> decide(orderId, false);
+                case LATER -> PaymentOutcome.CONFIRMING;
             };
+        });
+        return outcome != null ? outcome : outcomeOf(orderId);
+    }
+
+    @Override
+    public PaymentOutcome saleDecided(UUID orderId, boolean sold) {
+        return tx.execute(status -> decide(orderId, sold));
+    }
+
+    /** CAS từ CONFIRMING, nên nhận câu trả lời trùng thì không đổi gì. */
+    private PaymentOutcome decide(UUID orderId, boolean sold) {
+        if (!repo.transition(orderId, Set.of(Status.CONFIRMING), sold ? Status.PAID : Status.EXPIRED)) {
+            return outcomeOf(orderId);
         }
-        if (!paid) {
+        if (!sold) {
             return tooLate(orderId);
         }
         count("paid");
         return PaymentOutcome.PAID;
+    }
+
+    private PaymentOutcome outcomeOf(UUID orderId) {
+        return switch (repo.find(orderId).orElseThrow(() -> BusinessException.notFound("order", orderId)).status()) {
+            case PAID, TICKET_ISSUED -> PaymentOutcome.PAID;
+            case CONFIRMING -> PaymentOutcome.CONFIRMING;
+            case EXPIRED, CANCELLED, REFUNDED -> tooLate(orderId);
+            case PENDING, RESERVED, PAYMENT_PROCESSING, PAYMENT_FAILED ->
+                throw new BusinessException(HttpStatus.CONFLICT, "payment-not-started", "No payment was started for this order");
+        };
     }
 
     private PaymentOutcome tooLate(UUID orderId) {
@@ -228,13 +251,28 @@ class OrderService implements OrderApi, HoldExpiryGuard {
             }
             // v3: Redis đã CONVERTED nhưng transaction ghi PAID bị hỏng. Vé đã bán và tiền đã về → hoàn tất đơn.
             // Kiểm tra sau CAS: đang giữ lock dòng đơn nên không có paymentSucceeded nào chạy dở.
-            if (inventory.isSold(holdId)) {
+            if (steps.soldWithoutOrder(holdId)) {
                 log.warn("Order {} was sold but not marked PAID; completing it", orderId);
                 repo.transition(orderId, Set.of(Status.EXPIRED), Status.PAID);
                 return false;
             }
             return true;
         }));
+    }
+
+    /** Đối soát: lệnh hoặc câu trả lời bị mất thì gửi lại; inventory trả lời giống lần trước. @return số lệnh gửi lại */
+    int resendUnanswered() {
+        List<UUID> stuck = repo.waitingForInventory(clock.instant().minus(RESEND_AFTER), props.sweeperBatchSize());
+        for (UUID id : stuck) {
+            tx.executeWithoutResult(status -> {
+                // Chạm vào dòng đơn: lần sau chỉ gửi lại nếu vẫn chưa có trả lời sau RESEND_AFTER nữa.
+                if (repo.transition(id, Set.of(Status.CONFIRMING), Status.CONFIRMING)) {
+                    steps.confirmSale(id, repo.find(id).orElseThrow().holdId());
+                    count("confirmation-resent");
+                }
+            });
+        }
+        return stuck.size();
     }
 
     private void count(String outcome) {

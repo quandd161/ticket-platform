@@ -9,6 +9,8 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
+import com.ticketing.waitingroom.Room;
+
 /**
  * Hàng đợi của từng suất diễn. Các key (cùng hash slot):
  * <ul>

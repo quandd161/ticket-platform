@@ -1,7 +1,6 @@
 package com.ticketing.campaign;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 
 /** API công khai của module campaign cho các module khác. */
@@ -18,13 +17,6 @@ public interface CampaignApi {
      */
     SalePhase openPhase(long performanceId, long userId, Instant at);
 
-    /**
-     * Cộng vào số vé đã chiếm của từng user. Gọi trong transaction của bên gọi, <b>trước</b> khi khoá dòng kho.
-     *
-     * @return false nếu có user vượt giới hạn; bên gọi phải rollback vì các dòng khác có thể đã được cộng
-     */
-    boolean tryAcquire(Collection<Quota> quotas);
-
-    /** Trả lại số vé đã chiếm. Gọi trong transaction của bên gọi, <b>trước</b> khi khoá dòng kho. */
-    void giveBack(Collection<Quota> quotas);
+    /** User đã nhập đúng mã hoặc trúng thăm của đợt này chưa. */
+    boolean hasAccess(long salePhaseId, long userId);
 }

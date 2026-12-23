@@ -1,6 +1,7 @@
 # ADR-0009: Đợt bán và giới hạn vé mỗi user
 
 - Trạng thái: Accepted — 2026-12-22. Cài đặt phần `campaign` của P1 theo [data model §3](../design/01-data-model.md).
+  Từ P5, bộ đếm `user_purchase` thuộc `inventory` ([ADR-0016](0016-split-services.md)).
   Không đổi chiến lược trừ kho mặc định.
 - Dữ liệu: [chi phí của campaign trên đường giữ vé](../benchmarks/2026-12-22-p1-campaign-cost.md)
 

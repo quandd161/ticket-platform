@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -37,6 +38,8 @@ class BucketedGaReservationTests {
     @Autowired
     CampaignApi campaign;
     @Autowired
+    QuotaCounter quotaCounter;
+    @Autowired
     HoldReturns returns;
     @Autowired
     TransactionTemplate tx;
@@ -46,7 +49,7 @@ class BucketedGaReservationTests {
     private HoldService service(int buckets, Duration ttl) {
         var props = new InventoryProperties(GaStrategy.V2C_BUCKETED, buckets, ttl,
                 new InventoryProperties.Sweeper(Duration.ofSeconds(5), 500));
-        return new HoldService(repo, campaign, returns, strategies, props, tx, Clock.systemUTC(), new SimpleMeterRegistry());
+        return new HoldService(repo, campaign, quotaCounter, returns, strategies, props, tx, Clock.systemUTC(), new SimpleMeterRegistry());
     }
 
     private List<Integer> bucketAvailable(long gaId) {
@@ -91,7 +94,7 @@ class BucketedGaReservationTests {
         var expiring = service(4, Duration.ofSeconds(-1)).holdGa(2, perf, "exp-1", gaId, 2).hold(); // quá hạn ngay
         int expBucket = bucketOf(expiring);
         assertThat(bucketAvailable(gaId).get(expBucket)).isZero();
-        service(4, Duration.ofMinutes(10)).expireOverdue(List.of());
+        service(4, Duration.ofMinutes(10)).expireOverdue(Instant.now(), List.of());
         assertThat(bucketAvailable(gaId)).containsExactly(2, 2, 2, 2);
     }
 

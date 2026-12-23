@@ -1,5 +1,6 @@
 package com.ticketing.waitingroom.internal;
 
+import java.time.Clock;
 import java.util.Map;
 
 import org.springframework.context.annotation.Configuration;
@@ -19,10 +20,14 @@ import jakarta.servlet.http.HttpServletResponse;
 @Configuration(proxyBeanMethods = false)
 class QueueGate implements WebMvcConfigurer, HandlerInterceptor {
 
-    private final WaitingRoomService rooms;
+    private final Rooms rooms;
+    private final QueuePass passes;
+    private final Clock clock;
 
-    QueueGate(WaitingRoomService rooms) {
+    QueueGate(Rooms rooms, QueuePass passes, Clock clock) {
         this.rooms = rooms;
+        this.passes = passes;
+        this.clock = clock;
     }
 
     @Override
@@ -44,7 +49,8 @@ class QueueGate implements WebMvcConfigurer, HandlerInterceptor {
         } catch (NumberFormatException e) {
             return true; // controller sẽ từ chối với lỗi rõ hơn
         }
-        if (!rooms.mayEnter(performanceId, userId, request.getHeader(QueuePass.HEADER))) {
+        if (rooms.has(performanceId)
+                && !passes.isValid(request.getHeader(QueuePass.HEADER), performanceId, userId, clock.instant())) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "queue-required", "Join the waiting room first");
         }
         return true;

@@ -107,12 +107,18 @@ class OrderRepository {
                 .params(status.name(), Timestamp.from(expiredBefore), limit).query(UUID.class).list();
     }
 
-    /** Hold của các đơn đang chờ tiền về, đã quá hạn nhưng còn trong thời gian ân hạn. */
+    List<UUID> waitingForInventory(Instant since, int limit) {
+        return jdbc.sql("SELECT id FROM orders WHERE status = 'CONFIRMING' AND updated_at < ? ORDER BY expires_at LIMIT ?")
+                .params(Timestamp.from(since), limit).query(UUID.class).list();
+    }
+
+    /** Hold đã quá hạn của các đơn đang chờ tiền về (còn trong ân hạn), hoặc đã có tiền và đang chờ inventory (chờ tới khi có trả lời). */
     List<UUID> holdsAwaitingPayment(Instant now, Instant graceStart) {
         return jdbc.sql("""
                 SELECT hold_id FROM orders
-                WHERE status = 'PAYMENT_PROCESSING' AND expires_at < ? AND expires_at >= ?""")
-                .params(Timestamp.from(now), Timestamp.from(graceStart)).query(UUID.class).list();
+                WHERE status = 'PAYMENT_PROCESSING' AND expires_at < ? AND expires_at >= ?
+                   OR status = 'CONFIRMING' AND expires_at < ?""")
+                .params(Timestamp.from(now), Timestamp.from(graceStart), Timestamp.from(now)).query(UUID.class).list();
     }
 
     private static SqlArrayValue names(Collection<Status> statuses) {

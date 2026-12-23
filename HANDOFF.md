@@ -68,7 +68,7 @@ Còn mở: chạy load test trên máy riêng hay không (máy hiện tại dùn
 
 **Ghế:** `AVAILABLE → HELD (TTL 10') → SOLD`; `HELD → AVAILABLE` (hết hạn / huỷ); `SOLD → AVAILABLE` (hoàn vé / bán lại).
 
-**Đơn:** `PENDING → RESERVED → PAYMENT_PROCESSING → PAID → TICKET_ISSUED`;
+**Đơn:** `PENDING → RESERVED → PAYMENT_PROCESSING → CONFIRMING → PAID → TICKET_ISSUED` (`CONFIRMING`: tiền đã về, chờ inventory xác nhận, ADR-0016);
 nhánh phụ: `EXPIRED`, `CANCELLED`, `PAYMENT_FAILED`, `REFUNDED`.
 
 Mọi chuyển trạng thái phải idempotent và chịu được xử lý lặp lại.
@@ -227,9 +227,27 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
   **Máy khác: lần `docker compose up -d` đầu tiên sau khi pull sẽ tạo lại Redis và mất dữ liệu Redis cũ** (container cũ không có volume). Hold v3
   còn hiệu lực ở máy đó sẽ lệch; tạo suất diễn mới để đo.
 
+### Đang làm (P5 — tách service, từ 2026-12-22): code xong, chưa đo xong
+
+- Một image, ba vai `core` / `inventory` / `queue` sau gateway nginx (`docker compose --profile split up -d --build`), mỗi vai một DB. Monolith vẫn là
+  mặc định. Saga "tiền về → bán vé" qua outbox + Kafka, có đối soát. ADR-0016, sơ đồ ở `docs/design/03-sequences.md` §4.
+- Monolith khởi động lần đầu sau khi pull sẽ chạy migration V11, V12.
+- Đã thử giết service thật (300 đơn, v3): số vé bán bằng số tiền thu, client đã nhận `201` thì vé còn trong DB (42.952/42.952). Đây mới là lượt chạy
+  thử script, số chính thức phải đo lại.
+- Sửa trong lúc đo: heap 70% làm inventory bị giết vì hết RAM; monolith và bản tách ghi đè khoá Redis/topic của nhau; message hỏng làm kẹt partition;
+  hai service dùng hai đồng hồ khi thu hồi vé; hạ session Kafka 45 → 10 giây (trước khi hạ, đơn đã trả tiền chờ tới 33 giây sau khi inventory
+  sống lại; sau khi hạ thì chưa đo).
+- `docs/benchmarks/raw/20261222-split-discarded/`: **không dùng để so sánh monolith với bản tách.** `cold-*` đo lúc JVM chưa nóng, `disturbed-*` bị sweeper
+  chen vào, `chaos-*` chạy trên cấu hình cũ. Giữ lại làm bằng chứng cho phần JIT trong báo cáo.
+
 ### Việc tiếp theo
 
-1. P5 (tách service), theo §7: tách Inventory + Queue, saga/outbox, Kafka, đối soát.
-2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` và bỏ khoá ngoại
-   `user_purchase → sale_phase` để tìm nguyên nhân −37% của `campaign` trên v2b.
+1. Xong P5:
+   - Chạy `scripts/bench-split.sh` (~30 phút, không làm việc khác trên máy), viết báo cáo `docs/benchmarks/<ngày>-p5-split.md`: throughput, cô lập
+     tải, RAM, thời gian hồi phục, JIT. Rồi sửa phần "Kiểm chứng" của ADR-0016.
+   - Thử `queue` dưới tải (0,25 CPU, 448 MB) và chạy bản tách với `TRUST_USER_HEADER=false`.
+   - Kiểm tra dashboard Grafana với ba service; thử phá code để chắc các test chính bắt được lỗi.
+   Sau đó P6 theo §7: vé QR, check-in offline, notification, voucher.
+2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
+   (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: Redis không đặt `maxmemory` (đầy thì bị giết thay vì từ chối ghi); chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.

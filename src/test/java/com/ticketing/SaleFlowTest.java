@@ -23,6 +23,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.client.RestClient;
 
+import com.ticketing.inventory.HoldSettlement;
 import com.ticketing.inventory.InventoryApi;
 import com.ticketing.order.OrderApi;
 
@@ -48,6 +49,8 @@ public abstract class SaleFlowTest {
     protected OrderApi orders;
     @Autowired
     protected InventoryApi inventory;
+    @Autowired
+    protected HoldSettlement settlement;
     @Autowired
     protected JdbcClient jdbc;
 

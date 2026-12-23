@@ -20,7 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.campaign.CampaignApi;
-import com.ticketing.campaign.Quota;
 import com.ticketing.campaign.SalePhase;
 import com.ticketing.inventory.internal.Holds.HoldResult;
 import com.ticketing.shared.BusinessException;
@@ -64,6 +63,7 @@ class SeatHoldService {
     private final SeatRepository seats;
     private final AvailabilityService availability;
     private final CampaignApi campaign;
+    private final QuotaCounter quotaCounter;
     private final Optional<RedisStock> redis; // chỉ có ở v3
     private final InventoryProperties props;
     private final SeatProperties seatProps;
@@ -71,13 +71,14 @@ class SeatHoldService {
     private final Clock clock;
     private final MeterRegistry meters;
 
-    SeatHoldService(InventoryRepository repo, SeatRepository seats, AvailabilityService availability, CampaignApi campaign,
+    SeatHoldService(InventoryRepository repo, SeatRepository seats, AvailabilityService availability, CampaignApi campaign, QuotaCounter quotaCounter,
             Optional<RedisStock> redis, InventoryProperties props, SeatProperties seatProps, TransactionTemplate tx, Clock clock,
             MeterRegistry meters) {
         this.repo = repo;
         this.seats = seats;
         this.availability = availability;
         this.campaign = campaign;
+        this.quotaCounter = quotaCounter;
         this.redis = redis;
         this.props = props;
         this.seatProps = seatProps;
@@ -172,7 +173,7 @@ class SeatHoldService {
             try {
                 tx.executeWithoutResult(status -> {
                     repo.insertHold(hold);
-                    if (!campaign.tryAcquire(List.of(quotaOf(r)))) {
+                    if (!quotaCounter.tryAcquire(List.of(quotaOf(r)))) {
                         throw new LimitExceeded();
                     }
                     Set<Long> got = new HashSet<>(seats.hold(seatProps.strategy(), r.performanceId(), seatIds, hold.id()));
@@ -264,7 +265,7 @@ class SeatHoldService {
     }
 
     private static Quota quotaOf(Request r) {
-        return new Quota(r.userId(), r.phase().id(), r.quantity());
+        return new Quota(r.userId(), r.phase().id(), r.quantity(), r.phase().perUserLimit());
     }
 
     private void checkQuantity(int quantity) {

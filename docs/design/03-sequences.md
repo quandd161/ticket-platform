@@ -1,7 +1,7 @@
 # 03 — Sequence diagrams
 
 > Trạng thái: **draft v1** (2026-12-21). Mô tả bản P1/P3 (monolith, DB là nguồn sự thật).
-> Bản Redis/Kafka (P2 v3): xem ADR-0008. Saga (P5) sẽ thêm ở tài liệu riêng khi tới giai đoạn đó.
+> Bản Redis/Kafka (P2 v3): xem ADR-0008. Bản tách service (P5): mục 4.
 
 ## 1. Mua vé có ghế (happy path)
 
@@ -134,3 +134,34 @@ sequenceDiagram
 - Đơn: `order` có sweeper riêng thay vì nằm chung transaction như sơ đồ, vì `inventory` không được phụ thuộc `order`. Ân hạn
   đi qua interface `HoldExpiryGuard` (ADR-0010).
 - P2 v3 thêm Redis TTL làm cơ chế thứ hai; sweeper DB vẫn là lưới an toàn (HANDOFF §9).
+
+## 4. Tiền về khi chạy tách service (P5, ADR-0016)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant GW as Mock gateway
+    participant CORE as core (payment + order)
+    participant CDB as DB core
+    participant K as Kafka
+    participant INV as inventory
+    participant IDB as DB inventory
+
+    GW->>CORE: webhook SUCCEEDED
+    CORE->>CDB: một transaction: payment RECEIVED, đơn CONFIRMING,<br/>outbox CONFIRM_SALE
+    CORE-->>GW: 200
+    CORE->>K: relay gửi outbox, Kafka nhận xong mới xoá
+    K->>INV: CONFIRM_SALE {orderId, holdId}
+    INV->>IDB: CAS hold ACTIVE → CONVERTED
+    INV->>K: {orderId, sold}, rồi mới commit offset
+    K->>CORE: câu trả lời
+    alt sold = true
+        CORE->>CDB: đơn PAID, payment SUCCEEDED
+    else vé đã bị thu hồi
+        CORE->>CDB: đơn EXPIRED, payment REFUND_PENDING
+        CORE->>GW: hoàn tiền
+    end
+    Note over CORE: Đơn CONFIRMING quá 30 giây → gửi lại lệnh.<br/>Lệnh và câu trả lời trùng đều không đổi gì.
+```
+
+- Huỷ đơn và đơn hết hạn: cùng outbox, lệnh `RELEASE_HOLD`, không cần câu trả lời. Vé về kho trễ hơn lúc đơn đóng một chút.

@@ -1,6 +1,7 @@
 # Hạ tầng local. Giới hạn CPU/RAM để benchmark công bằng & lặp lại được (ghi lại trong docs/benchmarks).
 # Chạy hạ tầng:        docker compose up -d
 # Chạy cả app (image): docker compose --profile app up -d --build
+# Chạy tách service:   docker compose --profile split up -d --build (ADR-0016)
 # Load test:           docker compose --profile loadtest run --rm k6 run /scripts/<file>.js
 name: ticketing
 
@@ -90,7 +91,9 @@ services:
     profiles: ["app"]
     build: .
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticketing
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${APP_DB:-ticketing}
+      REDIS_DB: ${APP_REDIS_DB:-0}
+      TOPIC_PREFIX: ${APP_TOPIC_PREFIX:-}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
@@ -99,17 +102,125 @@ services:
       TICKETING_INVENTORY_SEATS_STRATEGY: ${SEAT_STRATEGY:-CONDITIONAL_UPDATE}
       TICKETING_INVENTORY_SEATS_PRECHECK: ${SEAT_PRECHECK:-true}
       TICKETING_INVENTORY_SWEEPER_INTERVAL: ${SWEEPER_INTERVAL:-5s}
+      TICKETING_INVENTORY_HOLD_TTL: ${HOLD_TTL:-10m}
       # Tắt khi load test: k6 gửi mọi request từ một IP
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-false}
       TRUST_USER_HEADER: ${TRUST_USER_HEADER:-true}
-      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+      # Không đặt trong .env thì app dùng giá trị dev
+      JWT_SECRET:
+      QUEUE_PASS_SECRET:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:ActiveProcessorCount=2
     ports: ["127.0.0.1:${APP_PORT:-8080}:8080"]
     cpus: 2
     mem_limit: 1g
+    stop_grace_period: 20s
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
       redpanda: { condition: service_started }
+
+  # ---------- chạy tách service (ADR-0016): docker compose --profile split up -d --build ----------
+  # Tổng CPU mặc định bằng app monolith (2). Không chạy cùng lúc với profile app: chung cổng APP_PORT.
+
+  db-init:   # mỗi service một database, trong cùng server Postgres
+    profiles: ["split"]
+    image: postgres:18-alpine
+    environment: { PGHOST: postgres, PGUSER: ticketing, PGPASSWORD: ticketing }
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        for db in ${DB_PREFIX:-}core ${DB_PREFIX:-}inventory ${DB_PREFIX:-}queue; do
+          psql -d ticketing -Atc "select 1 from pg_database where datname = '$$db'" | grep -q 1 || createdb $$db
+        done
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  core:
+    profiles: ["split"]
+    build: .
+    environment: &service-env
+      SPRING_PROFILES_ACTIVE: core
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_PREFIX:-}core
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      REDIS_DB: ${SPLIT_REDIS_DB:-1}
+      TOPIC_PREFIX: ${SPLIT_TOPIC_PREFIX:-split.}
+      TICKETING_REMOTE_CORE_URL: http://core:8080
+      TICKETING_REMOTE_INVENTORY_URL: http://inventory:8080
+      TICKETING_REMOTE_QUEUE_URL: http://queue:8080
+      TICKETING_INVENTORY_GA_STRATEGY: ${GA_STRATEGY:-V2B_LOCK_LATE_PRECHECK}
+      TICKETING_INVENTORY_GA_BUCKETS: ${GA_BUCKETS:-16}
+      TICKETING_INVENTORY_SEATS_STRATEGY: ${SEAT_STRATEGY:-CONDITIONAL_UPDATE}
+      TICKETING_INVENTORY_SEATS_PRECHECK: ${SEAT_PRECHECK:-true}
+      TICKETING_INVENTORY_SWEEPER_INTERVAL: ${SWEEPER_INTERVAL:-5s}
+      TICKETING_INVENTORY_HOLD_TTL: ${HOLD_TTL:-10m}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-false}
+      TRUST_USER_HEADER: ${TRUST_USER_HEADER:-true}
+      # Ba service phải có cùng giá trị. Không đặt trong .env thì dùng giá trị dev
+      JWT_SECRET:
+      QUEUE_PASS_SECRET:
+      INTERNAL_TOKEN:
+      # Heap 50%: ngoài heap JVM này cần thêm ~280 MB (đo ở inventory chạy v3). Để 70% thì inventory từng bị giết vì hết RAM.
+      # ActiveProcessorCount: JVM chọn số luồng theo CPU lúc khởi động; ghi rõ để đổi `cpus` tạm thời (scripts/bench-split.sh) không làm đổi nó.
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=1
+    cpus: ${CORE_CPUS:-0.75}
+    mem_limit: 640m
+    restart: unless-stopped   # chết thì tự sống lại và làm tiếp các lệnh đang chờ
+    stop_grace_period: 20s
+    healthcheck: &service-health
+      # image JRE không có curl/wget
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+    depends_on: &service-deps
+      db-init: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+      redpanda: { condition: service_started }
+
+  inventory:
+    profiles: ["split"]
+    build: .
+    environment:
+      <<: *service-env
+      SPRING_PROFILES_ACTIVE: inventory
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=${INVENTORY_JVM_CPUS:-1}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_PREFIX:-}inventory
+    cpus: ${INVENTORY_CPUS:-1}
+    mem_limit: 640m
+    restart: unless-stopped
+    stop_grace_period: 20s
+    healthcheck: *service-health
+    depends_on:
+      <<: *service-deps
+      queue: { condition: service_healthy }   # phải biết suất nào có phòng chờ trước khi nhận request
+
+  queue:
+    profiles: ["split"]
+    build: .
+    environment:
+      <<: *service-env
+      SPRING_PROFILES_ACTIVE: queue
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_PREFIX:-}queue
+    cpus: ${QUEUE_CPUS:-0.25}
+    mem_limit: 448m
+    restart: unless-stopped
+    stop_grace_period: 20s
+    healthcheck: *service-health
+    depends_on: *service-deps
+
+  gateway:
+    profiles: ["split"]
+    image: nginx:1.29-alpine
+    volumes:
+      - ./infra/gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports: ["127.0.0.1:${GATEWAY_PORT:-${APP_PORT:-8080}}:8080"]
+    cpus: 1
+    mem_limit: 128m
+    depends_on:
+      core: { condition: service_healthy }
+      inventory: { condition: service_healthy }
 
   k6:
     profiles: ["loadtest"]

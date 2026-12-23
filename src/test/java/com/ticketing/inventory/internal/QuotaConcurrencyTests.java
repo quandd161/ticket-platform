@@ -44,9 +44,11 @@ class QuotaConcurrencyTests {
     @Autowired
     CampaignApi campaign;
     @Autowired
+    QuotaCounter quotaCounter;
+    @Autowired
     HoldReturns returns;
     @Autowired
-    InvariantController invariants;
+    StockAuditor invariants;
     @Autowired
     TransactionTemplate tx;
     @Autowired
@@ -59,7 +61,7 @@ class QuotaConcurrencyTests {
     private void setUp(GaStrategy kind, long base, int tickets, int limit) {
         var props = new InventoryProperties(kind, 4, Duration.ofMinutes(10),
                 new InventoryProperties.Sweeper(Duration.ofSeconds(5), 500));
-        service = new HoldService(repo, campaign, returns, strategies, props, tx, Clock.systemUTC(), new SimpleMeterRegistry());
+        service = new HoldService(repo, campaign, quotaCounter, returns, strategies, props, tx, Clock.systemUTC(), new SimpleMeterRegistry());
         perf = base + kind.ordinal();
         SaleFixtures.openSale(jdbc, perf, limit);
         ga = repo.insertGa(perf, 1, 1, tickets, props.bucketsForNewGa());
@@ -101,7 +103,7 @@ class QuotaConcurrencyTests {
         assertThat(outcomes.keySet()).isEqualTo(Set.of("ok", "limit-exceeded"));
         assertThat(outcomes.get("ok").get()).isEqualTo(3);
         assertThat(repo.gaAvailability(perf).getFirst().available()).isEqualTo(997);
-        assertThat(invariants.check(perf).ok()).isTrue();
+        assertThat(invariants.audit(perf).ok()).isTrue();
     }
 
     /** Double-click: bản thua thấy quota đã đầy vì chính bản thắng → phải nhận lại hold đó, không phải 422. */
@@ -114,7 +116,7 @@ class QuotaConcurrencyTests {
         assertThat(outcomes.keySet()).isEqualTo(Set.of("ok"));
         assertThat(ids).hasSize(1);
         assertThat(repo.gaAvailability(perf).getFirst().available()).isEqualTo(998);
-        assertThat(invariants.check(perf).ok()).isTrue();
+        assertThat(invariants.audit(perf).ok()).isTrue();
     }
 
     /** Vài user giữ rồi huỷ liên tục trên cùng dòng kho: sai thứ tự khoá quota/kho sẽ lộ ra thành deadlock. */
@@ -131,6 +133,6 @@ class QuotaConcurrencyTests {
         });
         assertThat(outcomes.keySet()).isEqualTo(Set.of("ok"));
         assertThat(repo.gaAvailability(perf).getFirst().available()).isEqualTo(1_000);
-        assertThat(invariants.check(perf).ok()).isTrue();
+        assertThat(invariants.audit(perf).ok()).isTrue();
     }
 }

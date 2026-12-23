@@ -15,6 +15,9 @@ docker compose up -d                       # Postgres, Redis, Redpanda, Promethe
 # hoặc chạy app trong container có giới hạn CPU/RAM (dùng khi benchmark):
 ./gradlew bootJar && docker compose --profile app up -d --build app
 
+# hoặc chạy tách thành core + inventory + queue sau gateway (dừng app ở trên trước, vì dùng chung cổng 8080):
+./gradlew bootJar && docker compose --profile split up -d --build
+
 ./gradlew test                             # unit + integration (Testcontainers) + kiểm tra ranh giới module
 ```
 
@@ -51,10 +54,13 @@ scripts/bench-seats.sh     # CONFIGS="CONDITIONAL_UPDATE:true:best" để chọn
 
 Phòng chờ và bốc thăm với 500.000 người (~4 phút): `scripts/bench-waiting-room.sh`.
 
+Tách service (ADR-0016): so với monolith và thử giết service, `scripts/bench-split.sh` (~30 phút; `PART=load` hoặc `PART=chaos` để chạy một phần).
+
 Chiến lược app dùng: `ticketing.inventory.ga-strategy` (`GA_STRATEGY=... docker compose --profile app up -d app`). Kiểm tra invariant bằng SQL:
 
 ```bash
-docker compose exec -T postgres psql -U ticketing -d ticketing -v perf=<performanceId> -f - < scripts/check-invariants.sql
+cat scripts/check-invariants.sql scripts/check-invariants-payment.sql \
+  | docker compose exec -T postgres psql -U ticketing -d ticketing -v perf=<performanceId> -f -
 ```
 
 ## Cấu trúc
@@ -66,10 +72,14 @@ src/main/java/com/ticketing/
   identity/    tài khoản, JWT, rate limit
   campaign/    đợt bán, giới hạn vé, presale, bốc thăm Verified Fan
   waitingroom/ phòng chờ trước khi mua
-  inventory/   kho ghế / vé đứng, hold, sweeper, chiến lược trừ kho (v0 → v3)
-src/main/resources/db/migration/   Flyway
+  inventory/   kho ghế / vé đứng, hold, sweeper, giới hạn vé mỗi user, chiến lược trừ kho (v0 → v3)
+  order/       đơn hàng
+  payment/     thanh toán, webhook, hoàn tiền, cổng giả lập
+  audit/       kiểm tra invariant
+  remote/      nối các service khi chạy tách: HTTP nội bộ, outbox, saga qua Kafka
+src/main/resources/db/   Flyway: migration, core, inventory; baseline = schema ban đầu của từng service
 k6/            kịch bản load test
-infra/         cấu hình Postgres, Prometheus, Grafana
+infra/         cấu hình Postgres, Prometheus, Grafana, gateway nginx
 scripts/       SQL kiểm tra invariant
 ```
 

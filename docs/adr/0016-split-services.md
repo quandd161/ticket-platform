@@ -1,0 +1,96 @@
+# ADR-0016: Tách service core / inventory / queue
+
+- Trạng thái: Accepted — 2026-12-22. Làm theo lộ trình P5 (HANDOFF §7); bản monolith vẫn chạy được và vẫn là mặc định.
+
+## Bối cảnh
+
+`inventory` và `waitingroom` chịu tải khác hẳn phần còn lại (ADR-0001). Khi tách, luồng "tiền về → bán vé → đơn `PAID`" không còn nằm
+trong một transaction được nữa. Đây là bài học chính của P5.
+
+## Quyết định
+
+**1. Một repo, một image, chọn vai bằng Spring profile.** Hai kiểu triển khai chạy cùng một code nên so sánh được với nhau.
+
+| Service | Module | Database |
+|---|---|---|
+| `core` | catalog, campaign, identity, order, payment, audit | `core` |
+| `inventory` | inventory, cổng chặn phòng chờ (`QueueGate`) | `inventory` |
+| `queue` | waitingroom | `queue` (cấu hình phòng), Redis (hàng đợi) |
+| `monolith` | tất cả | `ticketing` |
+
+`DeploymentFilter` là bảng duy nhất nói class nào chạy ở đâu. Module mới chưa có trong bảng thì app không khởi động.
+Gateway nginx chia đường theo URL và không cho `/internal/**` đi từ ngoài vào.
+
+**2. Mỗi service một database**, không service nào đọc bảng của service khác. Ba database hiện nằm chung một server Postgres.
+Monolith và bản tách dùng chung Redis và Kafka trên máy dev, nên mỗi bên có số Redis DB và tiền tố topic riêng (`REDIS_DB`, `TOPIC_PREFIX`).
+Khoá Redis đặt theo id của Postgres; trùng id là bên này sửa kho của bên kia.
+
+**3. Bộ đếm vé mỗi user chuyển từ `campaign` sang `inventory`.** Nó phải cùng transaction với kho, để giữ vé không cần giao dịch phân tán.
+`campaign` vẫn sở hữu luật bán (đợt nào mở, giới hạn bao nhiêu). Giới hạn được chép vào `user_purchase.per_user_limit` lúc giữ vé.
+
+**4. HTTP khi người gọi cần câu trả lời ngay, Kafka khi việc bắt buộc phải xảy ra.**
+
+| Lời gọi | Cách | Bên kia chết thì sao |
+|---|---|---|
+| inventory → core: đợt bán | HTTP, có cache | Dùng lịch đã biết; suất chưa từng hỏi thì `503` |
+| inventory → core: quyền vào presale | HTTP | `503` |
+| inventory → core: hold nào phải giữ lại | HTTP | Sweeper dừng: trả vé muộn, không thu vé của người đang trả tiền |
+| inventory → queue: danh sách phòng | HTTP, có cache | Dùng danh sách đã biết; vừa khởi động mà chưa hỏi được thì chặn |
+| core → inventory: checkout, tạo kho, số vé còn | HTTP | `503`, client gọi lại với cùng Idempotency-Key |
+| core → inventory: bán vé, trả vé | Kafka qua outbox | Lệnh nằm chờ, inventory sống lại thì làm tiếp |
+| inventory → core: đã bán hay không | Kafka | Như trên |
+
+**5. Saga cho bước bán vé.** Thêm trạng thái đơn `CONFIRMING` và trạng thái giao dịch `RECEIVED` (tiền đã về, chưa biết có vé không):
+
+```
+tiền về   → [core]      payment RECEIVED, đơn CONFIRMING, outbox CONFIRM_SALE   (một transaction)
+          → [inventory] hold ACTIVE → CONVERTED, trả lời sold = true / false
+sold      → [core]      đơn PAID, payment SUCCEEDED
+không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiền
+```
+
+- Bước không đảo được (bán vé) nằm giữa, và chỉ có một phép bù: hoàn tiền. Không có trạng thái "đã trả tiền mà vé chưa rõ" kéo dài vô hạn.
+- Đơn `CONFIRMING` không bị hết hạn, và hold của nó được giữ lại.
+- **Đối soát:** đơn ở `CONFIRMING` quá 30 giây thì gửi lại lệnh. Đối soát với cổng thanh toán giữ như ADR-0011.
+- **Message lỗi:** DB hay Kafka chết thì thử lại mãi. Message hỏng, hoặc nói về đơn không tồn tại, thì ghi log rồi bỏ qua: thử lại sẽ chặn mọi
+  đơn nằm sau nó, còn bỏ qua thì đối soát vẫn gửi lại được.
+- **Một đồng hồ cho việc thu hồi vé.** Sweeper của inventory lấy giờ trước, gửi giờ đó sang core để hỏi "hold nào phải giữ", rồi dọn theo đúng
+  giờ đó. Mỗi bên dùng đồng hồ của mình thì mạng chậm hoặc đồng hồ lệch là vé của người đang trả tiền bị thu hồi.
+- Monolith đi qua đúng các trạng thái này, nhưng trong một transaction.
+
+**6. Outbox chỉ ở phía core.** Inventory không cần: nó commit offset sau khi đã trả lời, nên chết ở giữa thì lệnh đến lại, và bán lại một hold
+đã bán vẫn trả lời "đã bán". Mọi message đều có thể đến trùng; compare-and-set lo việc đó. Key Kafka là `holdId`.
+
+**7. Checkout gọi inventory ngoài transaction** của core, để không giữ kết nối DB trong lúc chờ mạng.
+
+## Phương án đã cân nhắc
+
+| Phương án | Lý do không chọn |
+|---|---|
+| Ba repo / ba project Gradle | Không còn so được monolith và bản tách trên cùng code; một người làm |
+| 2PC / XA | Một bên chết là bên kia giữ khoá trên dòng kho nóng |
+| Bán vé qua HTTP đồng bộ | Hết giờ thì không biết vé đã bán hay chưa; vẫn cần đối soát, và webhook phải chờ inventory |
+| Debezium đọc outbox | Thêm một hệ thống phải vận hành; CDC thuộc P7 |
+| Giữ bộ đếm user ở campaign | Mỗi lần giữ vé thêm một lượt mạng, và phải bù khi một bên thất bại |
+| Tách `campaign` khỏi core | Lộ trình chỉ yêu cầu Inventory + Queue; phần nóng của nó (bộ đếm) đã đi theo inventory |
+
+## Hệ quả
+
+- **Tiền về rồi nhưng đơn chưa `PAID` ngay.** Client phải coi `CONFIRMING` là "đang xử lý".
+- Lỗi được cô lập một phần: core chết thì suất diễn đã biết lịch vẫn giữ được vé, nhưng không checkout được.
+- **Tốn RAM hơn:** ba JVM, mỗi JVM cần khoảng 200–280 MB ngoài heap. Vì vậy heap chỉ đặt 50% giới hạn của container; đặt 70% thì inventory
+  từng bị giết vì hết RAM.
+- Service chết thì tự khởi động lại (`restart: unless-stopped`) và làm tiếp các lệnh đang chờ. Kafka chờ hết session của consumer cũ (10 giây) rồi
+  mới giao việc.
+- **Chưa cô lập hạ tầng.** Postgres, Redis và Redpanda vẫn dùng chung; một cái chết là cả ba service dính.
+- `/api/admin/invariants` giờ ghép số từ hai DB, không cùng một thời điểm. Chỉ chính xác khi hệ thống đã yên.
+- `INTERNAL_TOKEN` là khoá chung, mặc định dùng cho dev. Chạy thật phải đặt giá trị khác; chưa có mTLS.
+- Chưa có tracing xuyên service, chưa thử nhiều instance cho mỗi service.
+- **Không chuyển dữ liệu** từ DB monolith sang ba DB mới. Bản tách bắt đầu với DB trống.
+- Số migration dùng chung cho mọi thư mục (`db/migration`, `db/core`, `db/inventory`).
+
+## Kiểm chứng
+
+- `SplitFlowTests` (v2b và v3): chạy ba service thật trong test, gồm mất lệnh, message trùng và trái ngược, inventory không nghe, vé đã bị thu hồi.
+- `ServiceSchemaTests`: schema ba DB khớp với monolith. `ModularityTests`: ranh giới module.
+- `scripts/bench-split.sh`: giữ vé, cô lập tải, giết inventory và core lúc tiền đang về. **Chưa có báo cáo so với monolith** (HANDOFF §10).

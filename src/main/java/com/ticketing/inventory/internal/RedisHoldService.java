@@ -14,7 +14,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.campaign.CampaignApi;
-import com.ticketing.campaign.Quota;
 import com.ticketing.campaign.SalePhase;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.shared.Ids;
@@ -173,8 +172,7 @@ class RedisHoldService implements Holds {
      * event tới, nên duyệt theo con trỏ thay vì đọc lại lô đầu.
      */
     @Override
-    public int expireOverdue(Collection<UUID> keep) {
-        Instant now = clock.instant();
+    public int expireOverdue(Instant now, Collection<UUID> keep) {
         int limit = props.sweeper().batchSize();
         int ended = 0;
         List<Hold> page;
@@ -227,7 +225,7 @@ class RedisHoldService implements Holds {
     /** Sau COMMIT. Chết trước bước này: Redis đếm thừa, user mất một phần giới hạn chứ không mua vượt được. */
     private void giveBackSeatQuota(Hold h) {
         if (h.seated() && h.salePhaseId() != null) {
-            stock.giveBackQuota(new Quota(h.userId(), h.salePhaseId(), h.quantity()));
+            stock.giveBackQuota(Quota.toGiveBack(h.userId(), h.salePhaseId(), h.quantity()));
         }
     }
 

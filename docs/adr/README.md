@@ -20,3 +20,4 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0013](0013-presale-and-verified-fan.md) | Presale và Verified Fan | Accepted |
 | [0014](0014-waiting-room.md) | Phòng chờ ảo | Accepted |
 | [0015](0015-identity-and-rate-limit.md) | Tài khoản, JWT và rate limit | Accepted |
+| [0016](0016-split-services.md) | Tách service core / inventory / queue, saga và outbox | Accepted |

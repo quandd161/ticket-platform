@@ -33,7 +33,7 @@ export const options = {
 
 export function setup() {
   const label = `storm-${Date.now()}`;
-  const ids = createGaPerformance(BASE_URL, ORDERS, label);
+  const ids = createGaPerformance(BASE_URL, ORDERS + parseInt(__ENV.SPARE || '0'), label); // SPARE: vé thừa, để thử giữ vé sau bão
   http.put(`${BASE_URL}/mock-gateway/config`, JSON.stringify(GATEWAY), { headers: { 'Content-Type': 'application/json' } });
   return { ...ids, label };
 }

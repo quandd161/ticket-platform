@@ -12,6 +12,7 @@
 | Thời gian | Server trả `serverTime` trong response liên quan đến mở bán/hold để client đếm ngược theo đồng hồ server. |
 | Cache | Dữ liệu tĩnh (catalog, layout seat map) có `ETag` + `Cache-Control: public, max-age`. Dữ liệu động (availability) `max-age` 1 s hoặc đẩy real-time qua SSE. |
 | Mã lỗi nghiệp vụ | `409 seat-unavailable`, `409 sold-out`, `422 limit-exceeded`, `403 sale-not-open`, `410 hold-expired`, `429 rate-limited` |
+| Lỗi tạm thời | `503`: hệ thống quá tải hoặc một service không trả lời (`service-unavailable`). Gọi lại với **cùng** `Idempotency-Key`. |
 
 ## 1. Catalog (đọc)
 
@@ -100,6 +101,8 @@ Idempotency-Key: ...
 ```
 `201` → `{ "orderId", "holdId", "status": "RESERVED", "totalAmount", "currency", "expiresAt", "serverTime", "items" }`.
 Mở thanh toán là lời gọi riêng, xem §5.
+
+Trạng thái `CONFIRMING` (P5): tiền đã về, đang chờ inventory xác nhận vé; client poll tiếp.
 
 Checkout lại cùng hold → `200` với đơn cũ, kể cả khi Idempotency-Key khác. Key đã dùng cho hold khác →
 `409 idempotency-key-reused`. Có `voucherCode` → `501` tới P6.

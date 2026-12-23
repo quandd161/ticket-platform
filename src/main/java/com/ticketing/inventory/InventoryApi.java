@@ -26,15 +26,9 @@ public interface InventoryApi {
      */
     HeldTickets beginCheckout(UUID holdId, long userId, UUID proposedOrderId);
 
-    /**
-     * Bán vé của hold: ACTIVE → CONVERTED, quota giữ nguyên. Gọi lại vẫn trả true. Ném lỗi {@code 503} khi chưa kết luận được.
-     *
-     * @return false nếu vé đã được trả về kho
-     */
-    boolean confirmSale(UUID holdId);
+    /** Kiểm tra invariant của kho. Chỉ dùng cho dev/load test. */
+    StockAudit audit(long performanceId);
 
-    boolean isSold(UUID holdId);
-
-    /** Trả vé của hold đã checkout về kho. Hold không còn ACTIVE: không làm gì. */
-    void releaseHold(UUID holdId);
+    /** Các hold đã bán của suất diễn, để đối chiếu với đơn đã trả tiền. */
+    List<UUID> soldHolds(long performanceId);
 }

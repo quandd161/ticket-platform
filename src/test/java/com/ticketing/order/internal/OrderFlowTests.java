@@ -197,7 +197,7 @@ abstract class OrderFlowTests extends SaleFlowTest {
     void soldTicketsWithUnfinishedOrderAreCompletedInsteadOfExpired() {
         UUID holdId = hold(USER, 1);
         UUID orderId = payingOrder(holdId, USER);
-        assertThat(inventory.confirmSale(holdId)).isTrue();
+        assertThat(settlement.confirmSale(holdId)).isTrue();
         expiredSince(orderId, Duration.ofMinutes(3));
         await("order completed", () -> orderStatus(orderId).equals("PAID"));
         assertThat(orders.paymentSucceeded(orderId)).isEqualTo(PaymentOutcome.PAID);

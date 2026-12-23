@@ -22,5 +22,9 @@ class OrderSweeper {
         if (n > 0) {
             log.info("Expired {} orders", n);
         }
+        int resent = orders.resendUnanswered();
+        if (resent > 0) {
+            log.warn("Asked inventory again about {} paid orders", resent);
+        }
     }
 }

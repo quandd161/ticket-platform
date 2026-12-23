@@ -1,0 +1,18 @@
+# Service inventory (ADR-0016). Bật bằng SPRING_PROFILES_ACTIVE=inventory.
+ticketing:
+  service: inventory
+  kafka:
+    topic-prefix: ${TOPIC_PREFIX:split.}   # không lẫn với monolith chạy trên cùng Kafka
+server:
+  # Đứng sau gateway: IP thật của client nằm ở X-Forwarded-For. Không có dòng này thì rate limit theo IP tính mọi người là một.
+  forward-headers-strategy: native
+spring:
+  application:
+    name: ticketing-inventory
+  data:
+    redis:
+      database: ${REDIS_DB:1}   # không lẫn với monolith chạy trên cùng Redis; ba service dùng chung số này
+  datasource:
+    url: jdbc:postgresql://localhost:${POSTGRES_PORT:55432}/inventory
+  flyway:
+    locations: classpath:db/baseline/inventory,classpath:db/inventory

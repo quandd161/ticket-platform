@@ -1,6 +1,7 @@
 package com.ticketing.inventory.internal;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -35,9 +36,11 @@ class HoldSweeper {
         int total = 0;
         int n;
         do {
-            // Hỏi lại ở mỗi lô: có đơn bắt đầu trả tiền trong lúc đang dọn.
-            Collection<UUID> keep = guards.stream().flatMap(g -> g.holdsToKeep(clock.instant()).stream()).toList();
-            n = holds.expireOverdue(keep);
+            // Hỏi lại ở mỗi lô: có đơn bắt đầu trả tiền trong lúc đang dọn. Lấy giờ trước khi hỏi và dùng chung cho cả hai bước: nếu
+            // không, hold hết hạn trong lúc chờ trả lời sẽ bị thu hồi dù đơn của nó đang trả tiền.
+            Instant now = clock.instant();
+            Collection<UUID> keep = guards.stream().flatMap(g -> g.holdsToKeep(now).stream()).toList();
+            n = holds.expireOverdue(now, keep);
             total += n;
         } while (n == props.sweeper().batchSize());
         if (total > 0) {
