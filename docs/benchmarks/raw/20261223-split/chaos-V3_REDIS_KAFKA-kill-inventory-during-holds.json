@@ -1,0 +1,61 @@
+{
+  "performanceId": 3,
+  "vus": 200,
+  "seconds": 20,
+  "browsePerSecond": 100,
+  "holds": 59836,
+  "holdsPerSecond": 2992,
+  "holdFailed": 84201,
+  "holdMs": {
+    "med": 16.741612,
+    "p(95)": 61.84114499999997,
+    "p(99)": 86.31060519999954,
+    "max": 2041.013292
+  },
+  "browseQuietMs": {
+    "med": 2.0195625,
+    "p(95)": 3.3334184499999986,
+    "p(99)": 4.069986890000004,
+    "max": 4.762382
+  },
+  "browseStormMs": {
+    "med": 2.106925,
+    "p(95)": 25.143413,
+    "p(99)": 38.167296,
+    "max": 54.226357
+  },
+  "browseFailed": 0,
+  "browseDropped": 0,
+  "killed": "inventory",
+  "holdsAcknowledged": 59836,
+  "holdsInDb": 59848,
+  "healthyAgainS": 11,
+  "ledgerCaughtUpS": 12,
+  "invariants": {
+    "performanceId": 3,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 3,
+        "total": 1000000,
+        "available": 940152,
+        "held": 59848,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "seats": {
+      "total": 0,
+      "available": 0,
+      "held": 0,
+      "sold": 0,
+      "mismatches": 0
+    },
+    "overdueActiveHolds": 0,
+    "quotaViolations": 0,
+    "orderMismatches": 0,
+    "paymentMismatches": 0,
+    "redis": []
+  }
+}

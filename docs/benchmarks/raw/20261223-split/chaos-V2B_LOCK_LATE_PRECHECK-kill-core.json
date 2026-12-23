@@ -1,0 +1,80 @@
+{
+  "performanceId": 2,
+  "orders": 1500,
+  "vus": 100,
+  "gateway": {
+    "latencyMs": 5,
+    "failureRate": 0,
+    "duplicateWebhookRate": 0.5,
+    "webhookDelayMs": 20000,
+    "dropWebhookRate": 0.05
+  },
+  "gatewayPaid": 1343,
+  "gatewayDeclined": 157,
+  "gatewayRetries": 0,
+  "flowFailed": 0,
+  "durationS": 6.941292993,
+  "checkoutMs": {
+    "p(95)": 367.2293471,
+    "p(99)": 591.4944344799999,
+    "max": 963.232195,
+    "avg": 158.81692829133345,
+    "med": 126.152908
+  },
+  "startPaymentMs": {
+    "avg": 111.68558018266683,
+    "med": 121.6735245,
+    "p(95)": 232.59323204999998,
+    "p(99)": 278.74165202,
+    "max": 360.213522
+  },
+  "killed": "core",
+  "holdWhileDown": 201,
+  "browseWhileDown": 503,
+  "ordersWhileDown": {
+    "PAYMENT_PROCESSING": 1177,
+    "CONFIRMING": 1,
+    "PAYMENT_FAILED": 36,
+    "PAID": 286
+  },
+  "lastConfirmingS": 77,
+  "allSettledS": 78,
+  "unfinished": 0,
+  "sqlViolations": 0,
+  "ordersAfter": {
+    "PAYMENT_FAILED": 157,
+    "PAID": 1343
+  },
+  "paymentsAfter": {
+    "FAILED": 157,
+    "SUCCEEDED": 1343
+  },
+  "ticketsSold": 1343,
+  "invariants": {
+    "performanceId": 2,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 2,
+        "total": 1510,
+        "available": 9,
+        "held": 158,
+        "sold": 1343,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "seats": {
+      "total": 0,
+      "available": 0,
+      "held": 0,
+      "sold": 0,
+      "mismatches": 0
+    },
+    "overdueActiveHolds": 0,
+    "quotaViolations": 0,
+    "orderMismatches": 0,
+    "paymentMismatches": 0,
+    "redis": []
+  }
+}

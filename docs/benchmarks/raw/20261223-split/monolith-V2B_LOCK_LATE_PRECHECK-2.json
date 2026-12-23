@@ -1,0 +1,44 @@
+{
+  "config": "monolith",
+  "strategy": "V2B_LOCK_LATE_PRECHECK",
+  "performanceId": 4,
+  "vus": 200,
+  "seconds": 20,
+  "browsePerSecond": 100,
+  "holds": 17833,
+  "holdsPerSecond": 892,
+  "holdFailed": 0,
+  "holdMs": {
+    "med": 157.414913,
+    "p(95)": 665.4708803999994,
+    "p(99)": 990.5089185600002,
+    "max": 1998.596803
+  },
+  "browseQuietMs": {
+    "med": 0.975545,
+    "p(95)": 1.6909897,
+    "p(99)": 2.283993469999995,
+    "max": 3.131354
+  },
+  "browseStormMs": {
+    "med": 92.879334,
+    "p(95)": 443.38538625,
+    "p(99)": 678.4177980000003,
+    "max": 1055.489878
+  },
+  "browseFailed": 0,
+  "browseDropped": 0,
+  "cpuMs": {
+    "app": 23614,
+    "postgres": 40625,
+    "redis": 102,
+    "redpanda": 172
+  },
+  "rssMb": {
+    "app": 456
+  },
+  "jitMs": 480,
+  "k6CpuMs": 11112,
+  "ledgerWaitS": 0,
+  "invariantsOk": true
+}

@@ -35,7 +35,7 @@ Khoá Redis đặt theo id của Postgres; trùng id là bên này sửa kho c�
 | inventory → core: đợt bán | HTTP, có cache | Dùng lịch đã biết; suất chưa từng hỏi thì `503` |
 | inventory → core: quyền vào presale | HTTP | `503` |
 | inventory → core: hold nào phải giữ lại | HTTP | Sweeper dừng: trả vé muộn, không thu vé của người đang trả tiền |
-| inventory → queue: danh sách phòng | HTTP, có cache | Dùng danh sách đã biết; vừa khởi động mà chưa hỏi được thì chặn |
+| inventory → queue: danh sách phòng | HTTP, có cache | Dùng danh sách đã biết; vừa khởi động mà chưa hỏi được thì đường giữ vé trả `503`, các việc khác vẫn chạy |
 | core → inventory: checkout, tạo kho, số vé còn | HTTP | `503`, client gọi lại với cùng Idempotency-Key |
 | core → inventory: bán vé, trả vé | Kafka qua outbox | Lệnh nằm chờ, inventory sống lại thì làm tiếp |
 | inventory → core: đã bán hay không | Kafka | Như trên |
@@ -82,6 +82,8 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
   từng bị giết vì hết RAM.
 - Service chết thì tự khởi động lại (`restart: unless-stopped`) và làm tiếp các lệnh đang chờ. Kafka chờ hết session của consumer cũ (10 giây) rồi
   mới giao việc.
+- JVM hết heap thì thoát hẳn (`ExitOnOutOfMemoryError`) để được bật lại, thay vì sống dở. `queue` chỉ nhận 1.000 kết nối cùng lúc.
+- Mặc định `queue` có 0,25 CPU, chịu ~500 người/giây. Trước đợt mở bán lớn phải tăng `QUEUE_CPUS`.
 - **Chưa cô lập hạ tầng.** Postgres, Redis và Redpanda vẫn dùng chung; một cái chết là cả ba service dính.
 - `/api/admin/invariants` giờ ghép số từ hai DB, không cùng một thời điểm. Chỉ chính xác khi hệ thống đã yên.
 - `INTERNAL_TOKEN` là khoá chung, mặc định dùng cho dev. Chạy thật phải đặt giá trị khác; chưa có mTLS.
@@ -93,4 +95,5 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 
 - `SplitFlowTests` (v2b và v3): chạy ba service thật trong test, gồm mất lệnh, message trùng và trái ngược, inventory không nghe, vé đã bị thu hồi.
 - `ServiceSchemaTests`: schema ba DB khớp với monolith. `ModularityTests`: ranh giới module.
-- `scripts/bench-split.sh`: giữ vé, cô lập tải, giết inventory và core lúc tiền đang về. **Chưa có báo cáo so với monolith** (HANDOFF §10).
+- `scripts/bench-split.sh`: giữ vé, cô lập tải, giết inventory và core lúc tiền đang về ([báo cáo](../benchmarks/2026-12-23-p5-split.md)). Tóm tắt: cùng 2 CPU thì v3 chậm hơn
+  monolith ~3 lần, v2b ngang nhau; người xem sự kiện không còn bị bão giữ vé làm chậm; giết service không làm lệch tiền và vé.

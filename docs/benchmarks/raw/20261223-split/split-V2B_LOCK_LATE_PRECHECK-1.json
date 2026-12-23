@@ -1,0 +1,49 @@
+{
+  "config": "split",
+  "strategy": "V2B_LOCK_LATE_PRECHECK",
+  "performanceId": 3,
+  "vus": 200,
+  "seconds": 20,
+  "browsePerSecond": 100,
+  "holds": 3908,
+  "holdsPerSecond": 195,
+  "holdFailed": 5,
+  "holdMs": {
+    "med": 777.179125,
+    "p(95)": 2670.944265599999,
+    "p(99)": 3693.3314702800003,
+    "max": 5290.848794
+  },
+  "browseQuietMs": {
+    "p(95)": 1.9625691,
+    "p(99)": 2.2977622899999988,
+    "max": 14.195201,
+    "med": 1.244913
+  },
+  "browseStormMs": {
+    "med": 1.513924,
+    "p(95)": 2.007741,
+    "p(99)": 2.630389,
+    "max": 14.602618
+  },
+  "browseFailed": 0,
+  "browseDropped": 0,
+  "cpuMs": {
+    "core": 4556,
+    "inventory": 9110,
+    "postgres": 12020,
+    "redis": 101,
+    "redpanda": 183,
+    "queue": 642,
+    "gateway": 1404
+  },
+  "rssMb": {
+    "core": 382,
+    "inventory": 438,
+    "queue": 322
+  },
+  "jitMs": 4320,
+  "k6CpuMs": 4582,
+  "ledgerWaitS": 0,
+  "invariantsOk": true
+}

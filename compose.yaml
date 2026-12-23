@@ -109,7 +109,8 @@ services:
       # Không đặt trong .env thì app dùng giá trị dev
       JWT_SECRET:
       QUEUE_PASS_SECRET:
-      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:ActiveProcessorCount=2
+      # Heap 70%: để 75% thì v3 đã dùng tới 1.013/1.024 MB
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError
     ports: ["127.0.0.1:${APP_PORT:-8080}:8080"]
     cpus: 2
     mem_limit: 1g
@@ -162,8 +163,9 @@ services:
       QUEUE_PASS_SECRET:
       INTERNAL_TOKEN:
       # Heap 50%: ngoài heap JVM này cần thêm ~280 MB (đo ở inventory chạy v3). Để 70% thì inventory từng bị giết vì hết RAM.
+      # ExitOnOutOfMemoryError: không có thì JVM hết heap vẫn sống dở, không nhận kết nối mà cũng không ai khởi động lại nó.
       # ActiveProcessorCount: JVM chọn số luồng theo CPU lúc khởi động; ghi rõ để đổi `cpus` tạm thời (scripts/bench-split.sh) không làm đổi nó.
-      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=1
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=1 -XX:+ExitOnOutOfMemoryError
     cpus: ${CORE_CPUS:-0.75}
     mem_limit: 640m
     restart: unless-stopped   # chết thì tự sống lại và làm tiếp các lệnh đang chờ
@@ -173,7 +175,8 @@ services:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
       interval: 5s
       timeout: 3s
-      retries: 40
+      retries: 3
+      start_period: 180s   # dưới 1 CPU thì khởi động có thể mất hơn một phút
     depends_on: &service-deps
       db-init: { condition: service_completed_successfully }
       redis: { condition: service_started }
@@ -185,16 +188,14 @@ services:
     environment:
       <<: *service-env
       SPRING_PROFILES_ACTIVE: inventory
-      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=${INVENTORY_JVM_CPUS:-1}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=${INVENTORY_JVM_CPUS:-1} -XX:+ExitOnOutOfMemoryError
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_PREFIX:-}inventory
     cpus: ${INVENTORY_CPUS:-1}
     mem_limit: 640m
     restart: unless-stopped
     stop_grace_period: 20s
     healthcheck: *service-health
-    depends_on:
-      <<: *service-deps
-      queue: { condition: service_healthy }   # phải biết suất nào có phòng chờ trước khi nhận request
+    depends_on: *service-deps
 
   queue:
     profiles: ["split"]
@@ -204,7 +205,7 @@ services:
       SPRING_PROFILES_ACTIVE: queue
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_PREFIX:-}queue
     cpus: ${QUEUE_CPUS:-0.25}
-    mem_limit: 448m
+    mem_limit: 640m
     restart: unless-stopped
     stop_grace_period: 20s
     healthcheck: *service-health
@@ -221,6 +222,7 @@ services:
     depends_on:
       core: { condition: service_healthy }
       inventory: { condition: service_healthy }
+      queue: { condition: service_healthy }
 
   k6:
     profiles: ["loadtest"]

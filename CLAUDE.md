@@ -67,6 +67,7 @@ scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, b
   `machine.json`. Lần chạy < 15s thì số Prometheus (scrape 5s) không tin được.
 - **Idempotency-Key phải khác nhau giữa các lần chạy / lượt test**, nếu không server trả lại hold cũ (replay) và kết quả sai.
 - Heap của JVM trong container: chừa ~280 MB ngoài heap. Container bị giết vì hết RAM thì `docker inspect` có `OOMKilled=true`, log app không ghi gì.
+- `docker compose stop` không kèm tên service là dừng cả hạ tầng lẫn Prometheus/Grafana: luôn ghi tên service cần dừng.
 - Monolith và bản tách service dùng chung Redis/Kafka: phải khác `REDIS_DB` và `TOPIC_PREFIX`, nếu không hai bên ghi đè kho của nhau.
 - Container Postgres mặc định giới hạn 2 CPU và đó là trần của benchmark GA; nới bằng `POSTGRES_CPUS=4` (ghi vào `machine.json`).
 - `SELECT ... FOR UPDATE` bỏ qua một dòng sau khi chờ (WHERE không còn đúng) nhưng **vẫn giữ lock dòng đó** → dễ deadlock.

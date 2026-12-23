@@ -1,0 +1,11 @@
+k6/waiting-room.js MODE=arrive SECONDS=12 qua gateway, service queue đã làm nóng (3 CPU, 500 -> 1.500 -> 3.000 người/giây), heap 320 MB, max-connections 1000
+CPU   đích/s  vào    k6 bỏ  lỗi   p50/p99/max (ms)          CPU dùng (ms)
+1     2000    24001  0      0     0.5/4.1/16.5              7388
+1     4000    46430  1567   0     0.6/367.4/1066.8          10565
+1     8000    53497  36453  5800  150.7/2001.4/14998.1      12406
+0.25  500     5999   2      0     1.0/1033.5/1189.2         2919
+0.25  1000    9350   1809   714   512.3/3195.6/6330.1       3790
+0.25  2000    6601   9725   7099  2000.5/9355.7/17195.6     3934
+RAM sau cùng 543/640 MB, không khởi động lại lần nào
+
+Trước khi sửa (heap 224 MB, không giới hạn kết nối, JVM nguội, 2 CPU, đích 4.000/s trong 20 s): vào 2, lỗi 10540, bỏ 67610; queue hết heap, không nhận kết nối nữa

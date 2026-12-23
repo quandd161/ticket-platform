@@ -6,6 +6,9 @@ ticketing:
 server:
   # Đứng sau gateway: IP thật của client nằm ở X-Forwarded-For. Không có dòng này thì rate limit theo IP tính mọi người là một.
   forward-headers-strategy: native
+  tomcat:
+    # Quá số này thì gateway chờ rồi trả 503. Không chặn thì vài nghìn người vào cùng lúc làm hết heap và cả service chết.
+    max-connections: 1000
 spring:
   application:
     name: ticketing-queue
