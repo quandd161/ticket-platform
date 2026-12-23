@@ -4,9 +4,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** @param totalAmount số tiền phải trả, đã trừ {@code discountAmount} */
+/**
+ * @param totalAmount số tiền phải trả, đã trừ {@code discountAmount}
+ * @param heldAt      lúc giữ vé, quyết định giá (ADR-0023); null = đơn cũ, từ trước khi có giá động
+ */
 record Order(UUID id, long userId, long performanceId, Long salePhaseId, UUID holdId, Status status, long totalAmount,
-        long discountAmount, String currency, String idempotencyKey, Instant expiresAt, List<Item> items) {
+        long discountAmount, String currency, String idempotencyKey, Instant heldAt, Instant expiresAt, List<Item> items) {
 
     /**
      * RESERVED → PAYMENT_PROCESSING → CONFIRMING → PAID → TICKET_ISSUED. CONFIRMING: tiền đã về, chờ inventory bán vé
@@ -19,7 +22,7 @@ record Order(UUID id, long userId, long performanceId, Long salePhaseId, UUID ho
 
     Order discounted(long discount) {
         return new Order(id, userId, performanceId, salePhaseId, holdId, status, totalAmount - discount, discount, currency, idempotencyKey,
-                expiresAt, items);
+                heldAt, expiresAt, items);
     }
 
     /** Đúng một trong {@code seatId} và {@code gaInventoryId} khác null. */

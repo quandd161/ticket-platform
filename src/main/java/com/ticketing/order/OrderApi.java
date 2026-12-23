@@ -3,6 +3,7 @@ package com.ticketing.order;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.ticketing.catalog.Price;
@@ -53,6 +54,9 @@ public interface OrderApi {
 
     /** Số tiền thật đã trả cho một vé của dòng đơn này: giá vé trừ phần giảm giá của cả đơn, chia theo giá. */
     Price paidPerTicket(long orderItemId);
+
+    /** Số vé trong các đơn còn sống, kể cả chưa trả tiền, theo khu giá. Khu chưa có đơn nào thì không có trong kết quả. */
+    Map<Long, Long> demand(long performanceId);
 
     // ---------- phát vé: chính bảng đơn là hàng đợi, đơn PAID là đơn chưa có vé ----------
 

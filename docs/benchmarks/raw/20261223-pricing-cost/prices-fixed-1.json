@@ -1,0 +1,74 @@
+{
+  "mode": "prices",
+  "changes": false,
+  "done": 703065,
+  "failed": 0,
+  "dropped": 0,
+  "priceChanges": 0,
+  "pricesMs": {
+    "p(95)": 4.436709199999997,
+    "p(99)": 8.744579119999997,
+    "max": 38.180135,
+    "avg": 1.7901024822044358,
+    "med": 1.434552
+  },
+  "cpuMs": {
+    "app": 36081,
+    "postgres": 404
+  },
+  "seconds": 20,
+  "perSecond": 35153,
+  "invariantsOk": true,
+  "priceMismatches": 0,
+  "topStatements": [
+    {
+      "query": "SELECT id FROM orders WHERE status = 'PAID' AND id <> ALL($1) ORDER BY expires_at LIMIT $2",
+      "calls": 42,
+      "ms": 2,
+      "mean_ms": 0.059,
+      "blocks_per_call": 3.0
+    },
+    {
+      "query": "SELECT z.id, z.code, z.name, z.price, z.currency, c.effective_at, c.price FROM price_zone z LEFT JOIN LATERAL ",
+      "calls": 20,
+      "ms": 1,
+      "mean_ms": 0.074,
+      "blocks_per_call": 8.0
+    },
+    {
+      "query": "SELECT price_zone_id FROM pricing_rule WHERE sell_out_by > $1 AND last_run_at + interval_seconds * interval '1",
+      "calls": 21,
+      "ms": 0,
+      "mean_ms": 0.018,
+      "blocks_per_call": 0.0
+    },
+    {
+      "query": "SELECT id FROM orders WHERE status = $1 AND expires_at < $2 ORDER BY expires_at LIMIT $3",
+      "calls": 8,
+      "ms": 0,
+      "mean_ms": 0.018,
+      "blocks_per_call": 3.0
+    },
+    {
+      "query": "SELECT hold_id FROM orders WHERE status = 'PAYMENT_PROCESSING' AND expires_at < $1 AND expires_at >= $2 OR sta",
+      "calls": 4,
+      "ms": 0,
+      "mean_ms": 0.03,
+      "blocks_per_call": 6.0
+    },
+    {
+      "query": "UPDATE orders SET status = $3, version = version + $4, updated_at = now() WHERE id IN (SELECT id FROM orders W",
+      "calls": 4,
+      "ms": 0,
+      "mean_ms": 0.019,
+      "blocks_per_call": 3.0
+    },
+    {
+      "query": "SELECT id FROM orders WHERE status = $3 AND updated_at < $1 ORDER BY expires_at LIMIT $2",
+      "calls": 4,
+      "ms": 0,
+      "mean_ms": 0.013,
+      "blocks_per_call": 3.0
+    }
+  ]
+}

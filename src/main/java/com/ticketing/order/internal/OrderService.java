@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -119,7 +120,7 @@ class OrderService implements OrderApi, HoldExpiryGuard {
     }
 
     private Order price(HeldTickets tickets, long userId, String idempotencyKey) {
-        var prices = catalog.prices(tickets.items().stream().map(HeldTickets.Item::priceZoneId).distinct().toList());
+        var prices = catalog.prices(tickets.items().stream().map(HeldTickets.Item::priceZoneId).distinct().toList(), tickets.heldAt());
         List<Order.Item> items = new ArrayList<>();
         long total = 0;
         String currency = null;
@@ -133,7 +134,7 @@ class OrderService implements OrderApi, HoldExpiryGuard {
             items.add(new Order.Item(i.seatId(), i.gaInventoryId(), i.priceZoneId(), price.amount(), i.quantity()));
         }
         return new Order(tickets.orderId(), userId, tickets.performanceId(), tickets.salePhaseId(), tickets.holdId(),
-                Status.RESERVED, total, 0, currency, idempotencyKey, tickets.expiresAt(), items);
+                Status.RESERVED, total, 0, currency, idempotencyKey, tickets.heldAt(), tickets.expiresAt(), items);
     }
 
     Order get(UUID orderId, long userId) {
@@ -234,6 +235,11 @@ class OrderService implements OrderApi, HoldExpiryGuard {
         if (repo.transition(orderId, Set.of(Status.PAYMENT_PROCESSING), Status.PAYMENT_FAILED)) {
             count("payment-failed");
         }
+    }
+
+    @Override
+    public Map<Long, Long> demand(long performanceId) {
+        return repo.demand(performanceId);
     }
 
     @Override

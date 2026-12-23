@@ -1,0 +1,109 @@
+{
+  "mode": "prices",
+  "changes": true,
+  "done": 703322,
+  "failed": 0,
+  "dropped": 0,
+  "priceChanges": 21,
+  "pricesMs": {
+    "avg": 1.7888904789712123,
+    "med": 1.4326365,
+    "p(95)": 4.428448349999999,
+    "p(99)": 8.678312570000017,
+    "max": 43.237848
+  },
+  "cpuMs": {
+    "app": 36066,
+    "postgres": 605
+  },
+  "seconds": 20,
+  "perSecond": 35166,
+  "invariantsOk": true,
+  "priceMismatches": 0,
+  "topStatements": [
+    {
+      "query": "SELECT id FROM orders WHERE status = 'PAID' AND id <> ALL($1) ORDER BY expires_at LIMIT $2",
+      "calls": 43,
+      "ms": 2,
+      "mean_ms": 0.057,
+      "blocks_per_call": 3.0
+    },
+    {
+      "query": "SELECT z.id, z.code, z.name, z.price, z.currency, c.effective_at, c.price FROM price_zone z LEFT JOIN LATERAL ",
+      "calls": 20,
+      "ms": 2,
+      "mean_ms": 0.085,
+      "blocks_per_call": 11.3
+    },
+    {
+      "query": "SELECT coalesce((SELECT price FROM price_change WHERE price_zone_id = z.id ORDER BY effective_at DESC LIMIT 1)",
+      "calls": 42,
+      "ms": 2,
+      "mean_ms": 0.036,
+      "blocks_per_call": 6.0
+    },
+    {
+      "query": "INSERT INTO price_change (price_zone_id, effective_at, price, reason) VALUES ($1, $2, $3, $4)",
+      "calls": 21,
+      "ms": 1,
+      "mean_ms": 0.071,
+      "blocks_per_call": 6.8
+    },
+    {
+      "query": "SELECT performance_id, price FROM price_zone WHERE id = $1",
+      "calls": 21,
+      "ms": 1,
+      "mean_ms": 0.059,
+      "blocks_per_call": 2.0
+    },
+    {
+      "query": "SELECT g.id, g.section_id, g.price_zone_id, g.total, g.available + coalesce((SELECT sum(b.available) FROM ga_i",
+      "calls": 21,
+      "ms": 1,
+      "mean_ms": 0.043,
+      "blocks_per_call": 4.0
+    },
+    {
+      "query": "SELECT id FROM price_zone WHERE id = $1 FOR UPDATE",
+      "calls": 21,
+      "ms": 1,
+      "mean_ms": 0.027,
+      "blocks_per_call": 3.0
+    },
+    {
+      "query": "SELECT DISTINCT section_id, price_zone_id FROM seat_inventory WHERE performance_id = $1",
+      "calls": 21,
+      "ms": 0,
+      "mean_ms": 0.021,
+      "blocks_per_call": 2.0
+    },
+    {
+      "query": "SELECT max(effective_at) FROM price_change WHERE price_zone_id = $1",
+      "calls": 21,
+      "ms": 0,
+      "mean_ms": 0.02,
+      "blocks_per_call": 5.0
+    },
+    {
+      "query": "SELECT price_zone_id FROM pricing_rule WHERE sell_out_by > $1 AND last_run_at + interval_seconds * interval '1",
+      "calls": 21,
+      "ms": 0,
+      "mean_ms": 0.019,
+      "blocks_per_call": 0.0
+    },
+    {
+      "query": "SELECT price_zone_id, performance_id, capacity, min_price, max_price, max_step_percent, interval_seconds, sell",
+      "calls": 21,
+      "ms": 0,
+      "mean_ms": 0.017,
+      "blocks_per_call": 2.0
+    },
+    {
+      "query": "SELECT 1 FROM ONLY \"public\".\"price_zone\" x WHERE \"id\" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x",
+      "calls": 21,
+      "ms": 0,
+      "mean_ms": 0.015,
+      "blocks_per_call": 3.0
+    }
+  ]
+}

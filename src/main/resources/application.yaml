@@ -174,6 +174,9 @@ ticketing:
     payout-interval: 60s
     sweeper-interval: 5s
     job-batch-size: 500
+  pricing:
+    # Giá động (ADR-0023): bao lâu tìm luật tới lượt một lần. Chu kỳ đổi giá là của từng luật.
+    tick: 1s
   notification:
     # Nhà cung cấp email giả lập nằm trong chính app (provider-url trống): không thư nào ra ngoài. Chỉ cho dev/load test.
     mock-mail-enabled: true

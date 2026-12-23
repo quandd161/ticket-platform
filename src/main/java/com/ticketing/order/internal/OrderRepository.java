@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -23,7 +24,7 @@ class OrderRepository {
 
     private static final String SELECT = """
             SELECT id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idempotency_key,
-                   expires_at, discount_amount
+                   expires_at, discount_amount, held_at
             FROM orders WHERE %s""";
 
     private final JdbcClient jdbc;
@@ -35,11 +36,11 @@ class OrderRepository {
     void insert(Order o) {
         jdbc.sql("""
                 INSERT INTO orders (id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency,
-                                    idempotency_key, expires_at, discount_amount)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
+                                    idempotency_key, expires_at, discount_amount, held_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
                 .params(o.id(), o.userId(), o.performanceId(), o.salePhaseId(), o.holdId(), o.status().name(),
                         o.totalAmount(), o.currency(), o.idempotencyKey(), Timestamp.from(o.expiresAt()),
-                        o.discountAmount())
+                        o.discountAmount(), Timestamp.from(o.heldAt()))
                 .update();
         for (Order.Item i : o.items()) {
             jdbc.sql("""
@@ -67,11 +68,11 @@ class OrderRepository {
                     UUID id = rs.getObject(1, UUID.class);
                     return new Order(id, rs.getLong(2), rs.getLong(3), rs.getObject(4, Long.class),
                             rs.getObject(5, UUID.class), Status.valueOf(rs.getString(6)), rs.getLong(7), rs.getLong(11), rs.getString(8),
-                            rs.getString(9), rs.getTimestamp(10).toInstant(), List.of());
+                            rs.getString(9), rs.getTimestamp(12) == null ? null : rs.getTimestamp(12).toInstant(), rs.getTimestamp(10).toInstant(), List.of());
                 })
                 .optional()
                 .map(o -> new Order(o.id(), o.userId(), o.performanceId(), o.salePhaseId(), o.holdId(), o.status(),
-                        o.totalAmount(), o.discountAmount(), o.currency(), o.idempotencyKey(), o.expiresAt(), items(o.id())));
+                        o.totalAmount(), o.discountAmount(), o.currency(), o.idempotencyKey(), o.heldAt(), o.expiresAt(), items(o.id())));
     }
 
     private List<Order.Item> items(UUID orderId) {
@@ -119,6 +120,13 @@ class OrderRepository {
                 SELECT coalesce(floor(i.unit_price::numeric * o.total_amount / nullif(o.total_amount + o.discount_amount, 0)), 0), o.currency
                 FROM order_item i JOIN orders o ON o.id = i.order_id WHERE i.id = ?""")
                 .param(orderItemId).query((rs, i) -> new Price(rs.getLong(1), rs.getString(2))).single();
+    }
+
+    Map<Long, Long> demand(long performanceId) {
+        return jdbc.sql("""
+                SELECT i.price_zone_id, sum(i.quantity) FROM orders o JOIN order_item i ON i.order_id = o.id
+                WHERE o.performance_id = ? AND o.status NOT IN ('EXPIRED', 'CANCELLED', 'REFUNDED') GROUP BY 1""").param(performanceId)
+                .query((rs, i) -> Map.entry(rs.getLong(1), rs.getLong(2))).list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     // ---------- phát vé ----------

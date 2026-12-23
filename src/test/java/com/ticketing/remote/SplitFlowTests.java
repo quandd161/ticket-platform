@@ -252,6 +252,25 @@ abstract class SplitFlowTests {
         assertThat(coreDb.sql("SELECT count(*) FROM outbox_event").query(Long.class).single()).isZero();
     }
 
+    /** Giờ giữ vé đi từ inventory sang core cùng với vé, và luật giá cần sức chứa của cả vé đứng (inventory) lẫn ghế (core). */
+    @Test
+    void priceFollowsTheTimeOfTheHoldAcrossServices() {
+        long zone = coreDb.sql("SELECT id FROM price_zone WHERE performance_id = ? AND code = 'GA'").param(perf).query(Long.class).single();
+        UUID before = created(tryHold(1), "holdId");
+        var rule = call(HttpMethod.PUT, "/api/admin/price-zones/" + zone + "/pricing-rule", USER, Map.of("minPrice", 50_000, "maxPrice", 200_000,
+                "sellOutBy", Instant.now().plusSeconds(600).toString()));
+        assertThat(rule.getBody()).containsEntry("capacity", CAPACITY);
+        var changed = call(HttpMethod.PUT, "/api/admin/price-zones/" + zone + "/price", USER, Map.of("price", 60_000));
+        Instant effective = Instant.parse((String) changed.getBody().get("effectiveAt"));
+        await("effective", () -> Instant.now().isAfter(effective));
+        UUID after = created(tryHold(1), "holdId");
+        assertThat(call(HttpMethod.GET, "/api/orders/" + order(before), USER, null).getBody()).containsEntry("totalAmount", 100_000);
+        assertThat(call(HttpMethod.GET, "/api/orders/" + order(after), USER, null).getBody()).containsEntry("totalAmount", 60_000);
+        assertThat(call(HttpMethod.PUT, "/api/admin/price-zones/" + seatZone() + "/pricing-rule", USER, Map.of("minPrice", 50_000, "maxPrice", 900_000,
+                "sellOutBy", Instant.now().plusSeconds(600).toString())).getBody()).containsEntry("capacity", 10);
+        awaitConsistent(CAPACITY - 2);
+    }
+
     /** Voucher, vé QR, soát vé và thông báo đều ở core; chỉ "còn vé không" là phải hỏi inventory. */
     @Test
     void afterSaleRunsAtCore() {

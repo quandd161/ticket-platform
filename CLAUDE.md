@@ -30,6 +30,7 @@ docker compose --profile split up -d --build   # core + inventory + queue + gate
 scripts/bench-split.sh            # monolith so với tách service + giết service, DB riêng bench_* (~30 phút; PART=load|chaos)
 scripts/bench-after-sale.sh       # phát vé, giờ mở cổng, gửi thư, voucher nóng (~6 phút; PART=gate|notify|voucher)
 scripts/bench-resale.sh           # chợ bán lại: tranh vé rẻ nhất, tranh một vé, mua trọn vẹn (~4 phút)
+scripts/bench-pricing.sh          # giá động (PART=cost ~5 phút, PART=market ~33 phút)
 scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, bốc thăm (~4 phút)
 scripts/dashboard.sh up|status|down [db]   # Debezium + service dashboard
 scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
@@ -50,7 +51,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`, `dashboard`; mặc định `monolith`). Module mới phải khai báo trong
   `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
-- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V16.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V17.
 - Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
 - Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
@@ -71,6 +72,8 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   trạng thái này; hỏi "mã đã chết chưa" phải tính cả `VOID` lẫn `REISSUED`. Thứ tự khoá: đơn → quota → vé → tin đăng.
 - Thêm một thứ trả tiền được thì cài `PaymentTarget` (module `payment`), không viết luồng tiền riêng. `payment.order_id` có thể trỏ tới `orders` hoặc
   `resale_order`, xem `payment.kind`.
+- Giá (ADR-0023): giá của đơn tính theo **lúc giữ vé** (`HeldTickets.heldAt`), hỏi qua `CatalogApi.prices(zones, heldAt)`. Đổi giá chỉ qua `CatalogApi.changePrice`; không sửa
+  `price_zone.price` khi đã mở bán và không ghi `price_change` có giờ ở quá khứ. Giá không được nằm trong thứ gì cache lâu hơn 1 giây.
 - Gửi thư (ADR-0019): gọi `Notifications` trong cùng transaction với việc chính, không gọi thẳng nhà cung cấp.
 - Dashboard (ADR-0020): không đọc Postgres. Cần thêm cột thì thêm vào `column.include.list` trong `infra/debezium/connector.json`; không đưa QR, idempotency key
   hay tài khoản ra Kafka. Đơn thành `PAID` phải đặt `paid_at`.

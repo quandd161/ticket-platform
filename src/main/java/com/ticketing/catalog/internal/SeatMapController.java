@@ -86,7 +86,7 @@ class SeatMapController {
             }
             rows.getLast().seats().add(new Seat(s.seatId(), s.number(), s.x()));
         }
-        return new SeatMap(performanceId, repo.priceZones(performanceId), List.copyOf(sections.values()));
+        return new SeatMap(performanceId, repo.zoneNames(performanceId), List.copyOf(sections.values()));
     }
 
     private static byte[] gzip(byte[] plain) {

@@ -1,0 +1,74 @@
+{
+  "mode": "prices",
+  "changes": false,
+  "done": 749558,
+  "failed": 0,
+  "dropped": 0,
+  "priceChanges": 0,
+  "pricesMs": {
+    "avg": 1.6778792008197025,
+    "med": 1.3630915,
+    "p(95)": 4.100230900000001,
+    "p(99)": 7.963098110000014,
+    "max": 25.557119
+  },
+  "cpuMs": {
+    "app": 36430,
+    "postgres": 483
+  },
+  "seconds": 20,
+  "perSecond": 37478,
+  "invariantsOk": true,
+  "priceMismatches": 0,
+  "topStatements": [
+    {
+      "query": "SELECT z.id, z.code, z.name, z.price, z.currency, c.effective_at, c.price FROM price_zone z LEFT JOIN price_ch",
+      "calls": 20,
+      "ms": 57,
+      "mean_ms": 2.862,
+      "blocks_per_call": 671.0
+    },
+    {
+      "query": "SELECT id FROM orders WHERE status = 'PAID' AND id <> ALL($1) ORDER BY expires_at LIMIT $2",
+      "calls": 42,
+      "ms": 2,
+      "mean_ms": 0.046,
+      "blocks_per_call": 3.0
+    },
+    {
+      "query": "SELECT price_zone_id FROM pricing_rule WHERE sell_out_by > $1 AND last_run_at + interval_seconds * interval '1",
+      "calls": 21,
+      "ms": 0,
+      "mean_ms": 0.017,
+      "blocks_per_call": 0.0
+    },
+    {
+      "query": "SELECT id FROM orders WHERE status = $1 AND expires_at < $2 ORDER BY expires_at LIMIT $3",
+      "calls": 8,
+      "ms": 0,
+      "mean_ms": 0.019,
+      "blocks_per_call": 3.0
+    },
+    {
+      "query": "SELECT hold_id FROM orders WHERE status = 'PAYMENT_PROCESSING' AND expires_at < $1 AND expires_at >= $2 OR sta",
+      "calls": 5,
+      "ms": 0,
+      "mean_ms": 0.027,
+      "blocks_per_call": 6.0
+    },
+    {
+      "query": "UPDATE orders SET status = 'EXPIRED', version = version + 1, updated_at = now() WHERE id IN (SELECT id FROM or",
+      "calls": 4,
+      "ms": 0,
+      "mean_ms": 0.021,
+      "blocks_per_call": 3.0
+    },
+    {
+      "query": "SELECT id FROM orders WHERE status = 'CONFIRMING' AND updated_at < $1 ORDER BY expires_at LIMIT $2",
+      "calls": 4,
+      "ms": 0,
+      "mean_ms": 0.017,
+      "blocks_per_call": 3.0
+    }
+  ]
+}

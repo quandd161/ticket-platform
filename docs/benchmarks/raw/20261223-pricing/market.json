@@ -1,0 +1,112 @@
+{
+  "mode": "market",
+  "changes": false,
+  "done": 9908,
+  "failed": 0,
+  "dropped": 0,
+  "priceChanges": 0,
+  "paidMore": 0,
+  "paidLess": 1522,
+  "moreAtHold": 448,
+  "moreAtCheckout": 1787,
+  "markets": {
+    "cold_dynamic": {
+      "gaInventoryId": 21,
+      "performanceId": 21,
+      "zone": 21
+    },
+    "cold_fixed": {
+      "gaInventoryId": 20,
+      "performanceId": 20,
+      "zone": 20
+    },
+    "hot_dynamic": {
+      "gaInventoryId": 17,
+      "performanceId": 17,
+      "zone": 17
+    },
+    "hot_fixed": {
+      "gaInventoryId": 16,
+      "performanceId": 16,
+      "zone": 16
+    },
+    "medium_dynamic": {
+      "zone": 19,
+      "gaInventoryId": 19,
+      "performanceId": 19
+    },
+    "medium_fixed": {
+      "gaInventoryId": 18,
+      "performanceId": 18,
+      "zone": 18
+    }
+  },
+  "results": [
+    {
+      "market": "cold_dynamic",
+      "sold": 1134,
+      "revenue": 957199000,
+      "last_sale_second": 1819,
+      "changes": 11,
+      "min_price": 750000,
+      "max_price": 1500000,
+      "invariantsOk": true,
+      "priceMismatches": 0
+    },
+    {
+      "market": "cold_fixed",
+      "sold": 786,
+      "revenue": 1179000000,
+      "last_sale_second": 1819,
+      "changes": 0,
+      "min_price": 1500000,
+      "max_price": 1500000,
+      "invariantsOk": true,
+      "priceMismatches": 0
+    },
+    {
+      "market": "hot_dynamic",
+      "sold": 2000,
+      "revenue": 4040132000,
+      "last_sale_second": 1738,
+      "changes": 24,
+      "min_price": 1378000,
+      "max_price": 2526000,
+      "invariantsOk": true,
+      "priceMismatches": 0
+    },
+    {
+      "market": "hot_fixed",
+      "sold": 2000,
+      "revenue": 3000000000,
+      "last_sale_second": 918,
+      "changes": 0,
+      "min_price": 1500000,
+      "max_price": 1500000,
+      "invariantsOk": true,
+      "priceMismatches": 0
+    },
+    {
+      "market": "medium_dynamic",
+      "sold": 2000,
+      "revenue": 2848091000,
+      "last_sale_second": 1730,
+      "changes": 15,
+      "min_price": 1329000,
+      "max_price": 1574000,
+      "invariantsOk": true,
+      "priceMismatches": 0
+    },
+    {
+      "market": "medium_fixed",
+      "sold": 1988,
+      "revenue": 2982000000,
+      "last_sale_second": 1828,
+      "changes": 0,
+      "min_price": 1500000,
+      "max_price": 1500000,
+      "invariantsOk": true,
+      "priceMismatches": 0
+    }
+  ]
+}

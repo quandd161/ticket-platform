@@ -67,11 +67,18 @@ final class CatalogDtos {
     record SeatedSection(long id, String code, String name, long priceZoneId, List<SeatRow> rows) {
     }
 
-    /** Phần tĩnh của sơ đồ ghế. Trạng thái ghế lấy ở {@code /availability}. */
-    record SeatMap(long performanceId, List<PriceZoneView> priceZones, List<SeatedSection> sections) {
+    /** Phần tĩnh của sơ đồ ghế. Trạng thái ghế lấy ở {@code /availability}, giá ở {@code /prices}. */
+    record SeatMap(long performanceId, List<ZoneName> priceZones, List<SeatedSection> sections) {
     }
 
-    record PriceZoneView(long id, String code, String name, long price, String currency) {
+    /** @param price giá lúc này; {@code basePrice} giá gốc */
+    record PriceZoneView(long id, String code, String name, long price, long basePrice, String currency) {
+    }
+
+    record ZoneName(long id, String code, String name) {
+    }
+
+    record PriceList(long performanceId, List<PriceZoneView> priceZones, Instant serverTime) {
     }
 
     record PerformanceView(long id, long eventId, long venueId, Instant startsAt, String status,

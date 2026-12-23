@@ -63,6 +63,8 @@ Sau khi bán: phát vé, giờ mở cổng, gửi thư, voucher nóng (~6 phút)
 
 Chợ bán lại vé (ADR-0022): nhiều người tranh vé rẻ nhất, tranh một vé, mua trọn vẹn (~4 phút): `scripts/bench-resale.sh`.
 
+Giá động (ADR-0023): `scripts/bench-pricing.sh` (`PART=cost` ~5 phút; `PART=market` ~33 phút, bán đúng nhịp thật với người mua giả định).
+
 Tách service (ADR-0016): so với monolith và thử giết service, `scripts/bench-split.sh` (~30 phút; `PART=load` hoặc `PART=chaos` để chạy một phần).
 
 Dashboard qua CDC so với hỏi thẳng DB (~8 phút): `scripts/bench-dashboard.sh`. Chi phí CPU, RAM mỗi đơn và lúc không có khách (~9 phút): `scripts/bench-cost.sh`.
@@ -86,13 +88,14 @@ cat scripts/check-invariants.sql scripts/check-invariants-payment.sql \
 ```
 src/main/java/com/ticketing/
   shared/      ID (UUIDv7), lỗi nghiệp vụ → problem+json, Clock
-  catalog/     venue, section, seat, event, performance, price zone
+  catalog/     venue, section, seat, event, performance, khu giá và lịch sử giá
   identity/    tài khoản, JWT, rate limit
   campaign/    đợt bán, giới hạn vé, presale, bốc thăm Verified Fan
   waitingroom/ phòng chờ trước khi mua
   inventory/   kho ghế / vé đứng, hold, sweeper, giới hạn vé mỗi user, chiến lược trừ kho (v0 → v3)
   order/       đơn hàng
   payment/     thanh toán, webhook, hoàn tiền, cổng giả lập
+  pricing/     giá động: đổi giá theo tốc độ bán, trong khoảng ban tổ chức đặt
   promotion/   voucher số lượng có hạn
   ticketing/   vé QR có chữ ký, soát vé (kể cả máy quét mất mạng)
   resale/      chợ bán lại vé có trần giá: tin đăng, đổi chủ vé, trả tiền người bán

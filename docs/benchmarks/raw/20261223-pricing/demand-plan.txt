@@ -1,0 +1,241 @@
+Finalize GroupAggregate  (cost=43905.01..43920.08 rows=50 width=16) (actual time=119.012..129.241 rows=1.00 loops=1)
+  Group Key: i.price_zone_id
+  Buffers: shared hit=30741
+  ->  Gather Merge  (cost=43905.01..43918.98 rows=120 width=16) (actual time=119.002..129.230 rows=3.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=30741
+        ->  Sort  (cost=42904.98..42905.11 rows=50 width=16) (actual time=114.325..114.329 rows=1.00 loops=3)
+              Sort Key: i.price_zone_id
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=30741
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Partial HashAggregate  (cost=42903.07..42903.57 rows=50 width=16) (actual time=114.271..114.276 rows=1.00 loops=3)
+                    Group Key: i.price_zone_id
+                    Batches: 1  Memory Usage: 32kB
+                    Buffers: shared hit=30723
+                    Worker 0:  Batches: 1  Memory Usage: 32kB
+                    Worker 1:  Batches: 1  Memory Usage: 32kB
+                    ->  Parallel Hash Join  (cost=27288.42..42858.84 rows=8847 width=12) (actual time=33.311..113.132 rows=6666.67 loops=3)
+                          Hash Cond: (i.order_id = o.id)
+                          Buffers: shared hit=30723
+                          ->  Parallel Seq Scan on lab_item i  (cost=0.00..14476.67 rows=416667 width=28) (actual time=0.004..25.467 rows=333333.33 loops=3)
+                                Buffers: shared hit=10310
+                          ->  Parallel Hash  (cost=27177.83..27177.83 rows=8847 width=16) (actual time=33.188..33.189 rows=6666.67 loops=3)
+                                Buckets: 32768  Batches: 1  Memory Usage: 1216kB
+                                Buffers: shared hit=20413
+                                ->  Parallel Seq Scan on lab_orders o  (cost=0.00..27177.83 rows=8847 width=16) (actual time=0.037..31.006 rows=6666.67 loops=3)
+                                      Filter: ((performance_id = 7) AND (status <> ALL ('{EXPIRED,CANCELLED,REFUNDED}'::text[])))
+                                      Rows Removed by Filter: 326667
+                                      Buffers: shared hit=20413
+Planning:
+  Buffers: shared hit=392
+Planning Time: 1.706 ms
+Execution Time: 129.378 ms
+Finalize GroupAggregate  (cost=43905.01..43920.08 rows=50 width=16) (actual time=74.088..82.239 rows=1.00 loops=1)
+  Group Key: i.price_zone_id
+  Buffers: shared hit=30741
+  ->  Gather Merge  (cost=43905.01..43918.98 rows=120 width=16) (actual time=74.083..82.232 rows=3.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=30741
+        ->  Sort  (cost=42904.98..42905.11 rows=50 width=16) (actual time=69.737..69.739 rows=1.00 loops=3)
+              Sort Key: i.price_zone_id
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=30741
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Partial HashAggregate  (cost=42903.07..42903.57 rows=50 width=16) (actual time=69.689..69.691 rows=1.00 loops=3)
+                    Group Key: i.price_zone_id
+                    Batches: 1  Memory Usage: 32kB
+                    Buffers: shared hit=30723
+                    Worker 0:  Batches: 1  Memory Usage: 32kB
+                    Worker 1:  Batches: 1  Memory Usage: 32kB
+                    ->  Parallel Hash Join  (cost=27288.42..42858.84 rows=8847 width=12) (actual time=30.561..68.957 rows=6666.67 loops=3)
+                          Hash Cond: (i.order_id = o.id)
+                          Buffers: shared hit=30723
+                          ->  Parallel Seq Scan on lab_item i  (cost=0.00..14476.67 rows=416667 width=28) (actual time=0.005..13.092 rows=333333.33 loops=3)
+                                Buffers: shared hit=10310
+                          ->  Parallel Hash  (cost=27177.83..27177.83 rows=8847 width=16) (actual time=30.445..30.446 rows=6666.67 loops=3)
+                                Buckets: 32768  Batches: 1  Memory Usage: 1248kB
+                                Buffers: shared hit=20413
+                                ->  Parallel Seq Scan on lab_orders o  (cost=0.00..27177.83 rows=8847 width=16) (actual time=0.035..28.491 rows=6666.67 loops=3)
+                                      Filter: ((performance_id = 7) AND (status <> ALL ('{EXPIRED,CANCELLED,REFUNDED}'::text[])))
+                                      Rows Removed by Filter: 326667
+                                      Buffers: shared hit=20413
+Planning:
+  Buffers: shared hit=392
+Planning Time: 2.080 ms
+Execution Time: 82.361 ms
+Finalize GroupAggregate  (cost=43905.01..43920.08 rows=50 width=16) (actual time=59.013..66.066 rows=1.00 loops=1)
+  Group Key: i.price_zone_id
+  Buffers: shared hit=30741
+  ->  Gather Merge  (cost=43905.01..43918.98 rows=120 width=16) (actual time=59.007..66.060 rows=3.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=30741
+        ->  Sort  (cost=42904.98..42905.11 rows=50 width=16) (actual time=56.719..56.721 rows=1.00 loops=3)
+              Sort Key: i.price_zone_id
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=30741
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Partial HashAggregate  (cost=42903.07..42903.57 rows=50 width=16) (actual time=56.695..56.697 rows=1.00 loops=3)
+                    Group Key: i.price_zone_id
+                    Batches: 1  Memory Usage: 32kB
+                    Buffers: shared hit=30723
+                    Worker 0:  Batches: 1  Memory Usage: 32kB
+                    Worker 1:  Batches: 1  Memory Usage: 32kB
+                    ->  Parallel Hash Join  (cost=27288.42..42858.84 rows=8847 width=12) (actual time=19.403..56.003 rows=6666.67 loops=3)
+                          Hash Cond: (i.order_id = o.id)
+                          Buffers: shared hit=30723
+                          ->  Parallel Seq Scan on lab_item i  (cost=0.00..14476.67 rows=416667 width=28) (actual time=0.004..12.400 rows=333333.33 loops=3)
+                                Buffers: shared hit=10310
+                          ->  Parallel Hash  (cost=27177.83..27177.83 rows=8847 width=16) (actual time=19.291..19.291 rows=6666.67 loops=3)
+                                Buckets: 32768  Batches: 1  Memory Usage: 1280kB
+                                Buffers: shared hit=20413
+                                ->  Parallel Seq Scan on lab_orders o  (cost=0.00..27177.83 rows=8847 width=16) (actual time=0.019..18.085 rows=6666.67 loops=3)
+                                      Filter: ((performance_id = 7) AND (status <> ALL ('{EXPIRED,CANCELLED,REFUNDED}'::text[])))
+                                      Rows Removed by Filter: 326667
+                                      Buffers: shared hit=20413
+Planning:
+  Buffers: shared hit=392
+Planning Time: 1.409 ms
+Execution Time: 66.182 ms
+=== có index (performance_id)
+Finalize GroupAggregate  (cost=38334.08..38349.16 rows=50 width=16) (actual time=74.273..85.411 rows=1.00 loops=1)
+  Group Key: i.price_zone_id
+  Buffers: shared hit=30336 read=20
+  I/O Timings: shared read=8.443
+  ->  Gather Merge  (cost=38334.08..38348.06 rows=120 width=16) (actual time=74.266..85.404 rows=3.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=30336 read=20
+        I/O Timings: shared read=8.443
+        ->  Sort  (cost=37334.06..37334.18 rows=50 width=16) (actual time=71.780..71.782 rows=1.00 loops=3)
+              Sort Key: i.price_zone_id
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=30336 read=20
+              I/O Timings: shared read=8.443
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Partial HashAggregate  (cost=37332.15..37332.65 rows=50 width=16) (actual time=71.754..71.757 rows=1.00 loops=3)
+                    Group Key: i.price_zone_id
+                    Batches: 1  Memory Usage: 32kB
+                    Buffers: shared hit=30318 read=20
+                    I/O Timings: shared read=8.443
+                    Worker 0:  Batches: 1  Memory Usage: 32kB
+                    Worker 1:  Batches: 1  Memory Usage: 32kB
+                    ->  Parallel Hash Join  (cost=21717.22..37287.63 rows=8903 width=12) (actual time=31.052..70.993 rows=6666.67 loops=3)
+                          Hash Cond: (i.order_id = o.id)
+                          Buffers: shared hit=30318 read=20
+                          I/O Timings: shared read=8.443
+                          ->  Parallel Seq Scan on lab_item i  (cost=0.00..14476.67 rows=416667 width=28) (actual time=0.005..13.573 rows=333333.33 loops=3)
+                                Buffers: shared hit=10310
+                          ->  Parallel Hash  (cost=21605.93..21605.93 rows=8903 width=16) (actual time=30.940..30.941 rows=6666.67 loops=3)
+                                Buckets: 32768  Batches: 1  Memory Usage: 1248kB
+                                Buffers: shared hit=20008 read=20
+                                I/O Timings: shared read=8.443
+                                ->  Parallel Bitmap Heap Scan on lab_orders o  (cost=242.02..21605.93 rows=8903 width=16) (actual time=13.665..29.627 rows=6666.67 loops=3)
+                                      Recheck Cond: (performance_id = 7)
+                                      Filter: (status <> ALL ('{EXPIRED,CANCELLED,REFUNDED}'::text[]))
+                                      Heap Blocks: exact=5640
+                                      Buffers: shared hit=20008 read=20
+                                      I/O Timings: shared read=8.443
+                                      Worker 0:  Heap Blocks: exact=7113
+                                      Worker 1:  Heap Blocks: exact=7246
+                                      ->  Bitmap Index Scan on lab_orders_performance_id_idx  (cost=0.00..236.68 rows=21367 width=0) (actual time=12.504..12.504 rows=20000.00 loops=1)
+                                            Index Cond: (performance_id = 7)
+                                            Index Searches: 1
+                                            Buffers: shared hit=3 read=20
+                                            I/O Timings: shared read=8.443
+Planning:
+  Buffers: shared hit=405 read=1
+  I/O Timings: shared read=0.022
+Planning Time: 1.635 ms
+Execution Time: 85.527 ms
+Finalize GroupAggregate  (cost=38334.08..38349.16 rows=50 width=16) (actual time=92.582..102.151 rows=1.00 loops=1)
+  Group Key: i.price_zone_id
+  Buffers: shared hit=30356
+  ->  Gather Merge  (cost=38334.08..38348.06 rows=120 width=16) (actual time=92.577..102.145 rows=3.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=30356
+        ->  Sort  (cost=37334.06..37334.18 rows=50 width=16) (actual time=88.687..88.689 rows=1.00 loops=3)
+              Sort Key: i.price_zone_id
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=30356
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Partial HashAggregate  (cost=37332.15..37332.65 rows=50 width=16) (actual time=88.657..88.660 rows=1.00 loops=3)
+                    Group Key: i.price_zone_id
+                    Batches: 1  Memory Usage: 32kB
+                    Buffers: shared hit=30338
+                    Worker 0:  Batches: 1  Memory Usage: 32kB
+                    Worker 1:  Batches: 1  Memory Usage: 32kB
+                    ->  Parallel Hash Join  (cost=21717.22..37287.63 rows=8903 width=12) (actual time=20.510..87.822 rows=6666.67 loops=3)
+                          Hash Cond: (i.order_id = o.id)
+                          Buffers: shared hit=30338
+                          ->  Parallel Seq Scan on lab_item i  (cost=0.00..14476.67 rows=416667 width=28) (actual time=0.005..21.726 rows=333333.33 loops=3)
+                                Buffers: shared hit=10310
+                          ->  Parallel Hash  (cost=21605.93..21605.93 rows=8903 width=16) (actual time=20.360..20.361 rows=6666.67 loops=3)
+                                Buckets: 32768  Batches: 1  Memory Usage: 1248kB
+                                Buffers: shared hit=20028
+                                ->  Parallel Bitmap Heap Scan on lab_orders o  (cost=242.02..21605.93 rows=8903 width=16) (actual time=3.201..19.033 rows=6666.67 loops=3)
+                                      Recheck Cond: (performance_id = 7)
+                                      Filter: (status <> ALL ('{EXPIRED,CANCELLED,REFUNDED}'::text[]))
+                                      Heap Blocks: exact=7103
+                                      Buffers: shared hit=20028
+                                      Worker 0:  Heap Blocks: exact=7422
+                                      Worker 1:  Heap Blocks: exact=5474
+                                      ->  Bitmap Index Scan on lab_orders_performance_id_idx  (cost=0.00..236.68 rows=21367 width=0) (actual time=3.976..3.976 rows=20000.00 loops=1)
+                                            Index Cond: (performance_id = 7)
+                                            Index Searches: 1
+                                            Buffers: shared hit=23
+Planning:
+  Buffers: shared hit=404
+Planning Time: 1.587 ms
+Execution Time: 102.290 ms
+Finalize GroupAggregate  (cost=38334.08..38349.16 rows=50 width=16) (actual time=59.636..68.802 rows=1.00 loops=1)
+  Group Key: i.price_zone_id
+  Buffers: shared hit=30356
+  ->  Gather Merge  (cost=38334.08..38348.06 rows=120 width=16) (actual time=59.630..68.796 rows=3.00 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=30356
+        ->  Sort  (cost=37334.06..37334.18 rows=50 width=16) (actual time=56.982..56.985 rows=1.00 loops=3)
+              Sort Key: i.price_zone_id
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=30356
+              Worker 0:  Sort Method: quicksort  Memory: 25kB
+              Worker 1:  Sort Method: quicksort  Memory: 25kB
+              ->  Partial HashAggregate  (cost=37332.15..37332.65 rows=50 width=16) (actual time=56.960..56.963 rows=1.00 loops=3)
+                    Group Key: i.price_zone_id
+                    Batches: 1  Memory Usage: 32kB
+                    Buffers: shared hit=30338
+                    Worker 0:  Batches: 1  Memory Usage: 32kB
+                    Worker 1:  Batches: 1  Memory Usage: 32kB
+                    ->  Parallel Hash Join  (cost=21717.22..37287.63 rows=8903 width=12) (actual time=20.132..56.284 rows=6666.67 loops=3)
+                          Hash Cond: (i.order_id = o.id)
+                          Buffers: shared hit=30338
+                          ->  Parallel Seq Scan on lab_item i  (cost=0.00..14476.67 rows=416667 width=28) (actual time=0.006..12.153 rows=333333.33 loops=3)
+                                Buffers: shared hit=10310
+                          ->  Parallel Hash  (cost=21605.93..21605.93 rows=8903 width=16) (actual time=19.993..19.993 rows=6666.67 loops=3)
+                                Buckets: 32768  Batches: 1  Memory Usage: 1248kB
+                                Buffers: shared hit=20028
+                                ->  Parallel Bitmap Heap Scan on lab_orders o  (cost=242.02..21605.93 rows=8903 width=16) (actual time=3.057..18.757 rows=6666.67 loops=3)
+                                      Recheck Cond: (performance_id = 7)
+                                      Filter: (status <> ALL ('{EXPIRED,CANCELLED,REFUNDED}'::text[]))
+                                      Heap Blocks: exact=6777
+                                      Buffers: shared hit=20028
+                                      Worker 0:  Heap Blocks: exact=6271
+                                      Worker 1:  Heap Blocks: exact=6951
+                                      ->  Bitmap Index Scan on lab_orders_performance_id_idx  (cost=0.00..236.68 rows=21367 width=0) (actual time=2.774..2.774 rows=20000.00 loops=1)
+                                            Index Cond: (performance_id = 7)
+                                            Index Searches: 1
+                                            Buffers: shared hit=23
+Planning:
+  Buffers: shared hit=404
+Planning Time: 1.642 ms
+Execution Time: 68.921 ms

@@ -1,0 +1,116 @@
+{
+  "mode": "buy",
+  "changes": true,
+  "done": 6318,
+  "failed": 0,
+  "dropped": 0,
+  "priceChanges": 21,
+  "holdMs": {
+    "avg": 106.48168712013302,
+    "med": 91.19387599999999,
+    "p(95)": 271.4013051499999,
+    "p(99)": 378.54333962000004,
+    "max": 601.833515
+  },
+  "checkoutMs": {
+    "max": 704.776692,
+    "avg": 96.56168999873417,
+    "med": 82.41504549999999,
+    "p(95)": 258.3679077499999,
+    "p(99)": 383.95691994
+  },
+  "cpuMs": {
+    "app": 20116,
+    "postgres": 40383
+  },
+  "seconds": 20,
+  "perSecond": 316,
+  "invariantsOk": true,
+  "priceMismatches": 0,
+  "topStatements": [
+    {
+      "query": "INSERT INTO order_item (order_id, seat_id, ga_inventory_id, price_zone_id, unit_price, quantity) VALUES ($1, $",
+      "calls": 6318,
+      "ms": 1932,
+      "mean_ms": 0.306,
+      "blocks_per_call": 11.1
+    },
+    {
+      "query": "INSERT INTO orders (id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idemp",
+      "calls": 6318,
+      "ms": 1462,
+      "mean_ms": 0.231,
+      "blocks_per_call": 9.2
+    },
+    {
+      "query": "SELECT z.id, z.currency, least( coalesce((SELECT price FROM price_change WHERE price_zone_id = z.id AND effect",
+      "calls": 6318,
+      "ms": 1433,
+      "mean_ms": 0.227,
+      "blocks_per_call": 15.4
+    },
+    {
+      "query": "SELECT price_zone_id FROM ga_inventory WHERE id = $1",
+      "calls": 6318,
+      "ms": 526,
+      "mean_ms": 0.083,
+      "blocks_per_call": 3.3
+    },
+    {
+      "query": "SELECT id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idempotency_key, e",
+      "calls": 6318,
+      "ms": 482,
+      "mean_ms": 0.076,
+      "blocks_per_call": 2.0
+    },
+    {
+      "query": "SELECT id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idempotency_key, e",
+      "calls": 6318,
+      "ms": 472,
+      "mean_ms": 0.075,
+      "blocks_per_call": 2.0
+    },
+    {
+      "query": "INSERT INTO price_change (price_zone_id, effective_at, price, reason) VALUES ($1, $2, $3, $4)",
+      "calls": 21,
+      "ms": 9,
+      "mean_ms": 0.415,
+      "blocks_per_call": 9.7
+    },
+    {
+      "query": "SELECT coalesce((SELECT price FROM price_change WHERE price_zone_id = z.id ORDER BY effective_at DESC LIMIT 1)",
+      "calls": 42,
+      "ms": 5,
+      "mean_ms": 0.115,
+      "blocks_per_call": 6.0
+    },
+    {
+      "query": "SELECT id FROM orders WHERE status = 'PAID' AND id <> ALL($1) ORDER BY expires_at LIMIT $2",
+      "calls": 40,
+      "ms": 3,
+      "mean_ms": 0.068,
+      "blocks_per_call": 2.0
+    },
+    {
+      "query": "SELECT max(effective_at) FROM price_change WHERE price_zone_id = $1",
+      "calls": 21,
+      "ms": 3,
+      "mean_ms": 0.122,
+      "blocks_per_call": 5.0
+    },
+    {
+      "query": "SELECT g.id, g.section_id, g.price_zone_id, g.total, g.available + coalesce((SELECT sum(b.available) FROM ga_i",
+      "calls": 21,
+      "ms": 3,
+      "mean_ms": 0.12,
+      "blocks_per_call": 5.2
+    },
+    {
+      "query": "SELECT performance_id, price FROM price_zone WHERE id = $1",
+      "calls": 21,
+      "ms": 2,
+      "mean_ms": 0.108,
+      "blocks_per_call": 2.0
+    }
+  ]
+}

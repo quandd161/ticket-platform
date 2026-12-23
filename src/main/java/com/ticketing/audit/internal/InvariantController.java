@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ticketing.inventory.InventoryApi;
 import com.ticketing.inventory.StockAudit;
 
-/** Invariant của kho do inventory tự kiểm tra; ở đây đối chiếu thêm vé đã bán ↔ đơn ↔ tiền ↔ vé QR ↔ voucher ↔ bán lại. Khi tách service, hai phía ở hai DB. */
+/** Invariant của kho do inventory tự kiểm tra; ở đây đối chiếu thêm vé đã bán ↔ đơn ↔ tiền ↔ vé QR ↔ voucher ↔ bán lại ↔ giá. Khi tách service, hai phía ở hai DB. */
 @RestController
 class InvariantController {
 
@@ -25,7 +25,7 @@ class InvariantController {
     }
 
     record Report(long performanceId, boolean ok, List<StockAudit.Ga> ga, StockAudit.Seats seats, long overdueActiveHolds,
-            long quotaViolations, long orderMismatches, long paymentMismatches, long ticketMismatches, long voucherMismatches, long resaleMismatches,
+            long quotaViolations, long orderMismatches, long paymentMismatches, long ticketMismatches, long voucherMismatches, long resaleMismatches, long priceMismatches,
             List<StockAudit.Redis> redis) {
     }
 
@@ -56,9 +56,10 @@ class InvariantController {
                 .param(performanceId).query(Long.class).single();
         long vouchers = voucherMismatches(performanceId);
         long resale = resaleMismatches(performanceId);
-        return new Report(performanceId, stock.ok() && orders == 0 && payments == 0 && tickets == 0 && vouchers == 0 && resale == 0,
+        long prices = priceMismatches(performanceId);
+        return new Report(performanceId, stock.ok() && orders == 0 && payments == 0 && tickets == 0 && vouchers == 0 && resale == 0 && prices == 0,
                 stock.ga(), stock.seats(), stock.overdueActiveHolds(), stock.quotaViolations(), orders, payments, tickets,
-                vouchers, resale, stock.redis());
+                vouchers, resale, prices, stock.redis());
     }
 
     /** Đơn còn sống giữ đúng một lượt voucher với đúng số tiền giảm, đơn đã đóng thì đã trả lượt; và mỗi voucher đếm đúng số lượt. */
@@ -74,6 +75,28 @@ class InvariantController {
                           AND v.total - v.remaining <> (SELECT count(*) FROM voucher_redemption r
                                                         WHERE r.voucher_id = v.id AND r.released_at IS NULL))""")
                 .param(performanceId).query(Long.class).single();
+    }
+
+    /**
+     * Mỗi vé trong đơn có giá bằng giá thấp nhất từng có hiệu lực trong 60 giây trước lúc giữ. Xếp các lần đổi giá và các vé lên cùng một dòng thời gian rồi quét
+     * một lượt: khác cách mà catalog dùng khi bán, và không so từng vé với từng lần đổi giá.
+     */
+    private long priceMismatches(long performanceId) {
+        return jdbc.sql("""
+                WITH prices AS (SELECT id AS zone, '-infinity'::timestamptz AS at, price FROM price_zone WHERE performance_id = ?
+                                UNION ALL SELECT c.price_zone_id, c.effective_at, c.price FROM price_change c JOIN price_zone z ON z.id = c.price_zone_id
+                                WHERE z.performance_id = ?),
+                sold AS (SELECT i.id AS item, i.price_zone_id AS zone, o.held_at, i.unit_price FROM orders o JOIN order_item i ON i.order_id = o.id
+                         WHERE o.performance_id = ? AND o.held_at IS NOT NULL),
+                before AS (SELECT item, max(price) OVER (PARTITION BY zone, change) AS price  -- giá đang có hiệu lực lúc bắt đầu 60 giây
+                           FROM (SELECT item, zone, price, count(price) OVER (PARTITION BY zone ORDER BY at, item NULLS FIRST) AS change
+                                 FROM (SELECT zone, at, price, NULL::bigint AS item FROM prices
+                                       UNION ALL SELECT zone, held_at - interval '60 seconds', NULL, item FROM sold) e) n),
+                during AS (SELECT item, min(price) OVER (PARTITION BY zone ORDER BY at RANGE BETWEEN interval '60 seconds' PRECEDING AND CURRENT ROW) AS price
+                           FROM (SELECT zone, at, price, NULL::bigint AS item FROM prices UNION ALL SELECT zone, held_at, NULL, item FROM sold) e)
+                SELECT count(*) FROM sold LEFT JOIN before USING (item) LEFT JOIN during USING (item)
+                WHERE unit_price IS DISTINCT FROM least(before.price, during.price)""")
+                .params(performanceId, performanceId, performanceId).query(Long.class).single();
     }
 
     /**

@@ -64,9 +64,15 @@ performance  (id BIGSERIAL PK, event_id FK, venue_id FK, starts_at TIMESTAMPTZ,
               status TEXT CHECK (status IN ('SCHEDULED','ON_SALE','SOLD_OUT','ENDED','CANCELLED')))
 price_zone   (id BIGSERIAL PK, performance_id FK, code TEXT, name TEXT,
               price BIGINT CHECK (price >= 0), currency CHAR(3) DEFAULT 'VND',
-              UNIQUE (performance_id, code))
+              UNIQUE (performance_id, code))          -- price: giá gốc
+price_change (price_zone_id FK, effective_at TIMESTAMPTZ, price BIGINT CHECK (price >= 0), reason TEXT, created_at,   -- V16
+              PRIMARY KEY (price_zone_id, effective_at))
+pricing_rule (price_zone_id PK FK, performance_id, capacity INT, min_price, max_price, max_step_percent INT, interval_seconds INT,   -- V16, module pricing
+              sell_out_by TIMESTAMPTZ, last_run_at TIMESTAMPTZ, last_sold BIGINT)
 ```
 
+- **Giá đang có hiệu lực** là dòng `price_change` mới nhất có `effective_at <= now`, không có dòng nào thì là giá gốc. Bảng chỉ ghi thêm và `effective_at` luôn ở
+  tương lai lúc ghi, nên giá của một thời điểm đã qua không bao giờ đổi (ADR-0023).
 - Layout ghế (`section`, `seat`) thuộc **venue**, dùng lại cho nhiều suất diễn.
 - Giá thuộc **performance**: cùng ghế, suất khác có thể giá khác. Ghế → khu giá được gán
   trong `seat_inventory.price_zone_id`.
@@ -154,6 +160,7 @@ orders     (id UUID PK, user_id BIGINT, performance_id BIGINT, sale_phase_id BIG
                                           'TICKET_ISSUED','EXPIRED','CANCELLED','PAYMENT_FAILED','REFUNDED')),
             total_amount BIGINT, discount_amount BIGINT, currency CHAR(3),   -- total đã trừ discount (V13)
             paid_at TIMESTAMPTZ NULL,            -- lúc thành PAID, cho dashboard (V14)
+            held_at TIMESTAMPTZ NULL,            -- lúc giữ vé, quyết định giá (V16); NULL = đơn cũ
             idempotency_key TEXT, expires_at TIMESTAMPTZ,
             version INT NOT NULL DEFAULT 0, created_at, updated_at,
             UNIQUE (user_id, idempotency_key))
@@ -232,4 +239,5 @@ resale_payout  (order_id UUID PK FK, seller_id, amount, currency, status TEXT CH
 | 6 | Mỗi vé đã mua có đúng một mã QR còn hiệu lực | `UNIQUE(order_item_id, serial)` trừ vé `REISSUED` | `/api/admin/invariants`: `ticketMismatches` |
 | 7 | Voucher không dùng quá số lượt | `CHECK (remaining >= 0)`, partial unique theo user | `voucherMismatches`: `total - remaining` = số đơn còn sống dùng mã |
 | 8 | Vé bán lại: một tin một người mua, một lần đổi chủ, một khoản thu, một khoản trả | partial unique `resale_order(listing_id)`, `ticket.replaces UNIQUE` | `resaleMismatches` |
+| 9 | Mỗi vé bán đúng giá thấp nhất trong 60 giây trước lúc giữ | PK `price_change`, giá mới chỉ có hiệu lực ở tương lai | `priceMismatches` |
 | 5 | Redis = DB | — | Job đối soát (P2 v3) |

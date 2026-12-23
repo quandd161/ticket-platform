@@ -1,0 +1,116 @@
+{
+  "mode": "buy",
+  "changes": false,
+  "done": 6190,
+  "failed": 0,
+  "dropped": 0,
+  "priceChanges": 0,
+  "holdMs": {
+    "med": 93.3977685,
+    "p(95)": 280.2021611999999,
+    "p(99)": 396.17338178999967,
+    "max": 707.197592,
+    "avg": 110.46544863505655
+  },
+  "checkoutMs": {
+    "avg": 96.10051735605825,
+    "med": 83.235309,
+    "p(95)": 271.2543835499999,
+    "p(99)": 382.88462059,
+    "max": 816.173857
+  },
+  "cpuMs": {
+    "app": 19492,
+    "postgres": 40168
+  },
+  "seconds": 20,
+  "perSecond": 310,
+  "invariantsOk": true,
+  "priceMismatches": 0,
+  "topStatements": [
+    {
+      "query": "INSERT INTO order_item (order_id, seat_id, ga_inventory_id, price_zone_id, unit_price, quantity) VALUES ($1, $",
+      "calls": 6190,
+      "ms": 1892,
+      "mean_ms": 0.306,
+      "blocks_per_call": 11.0
+    },
+    {
+      "query": "SELECT z.id, z.currency, least( coalesce((SELECT price FROM price_change WHERE price_zone_id = z.id AND effect",
+      "calls": 6190,
+      "ms": 1730,
+      "mean_ms": 0.28,
+      "blocks_per_call": 8.0
+    },
+    {
+      "query": "INSERT INTO orders (id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idemp",
+      "calls": 6190,
+      "ms": 1573,
+      "mean_ms": 0.254,
+      "blocks_per_call": 8.8
+    },
+    {
+      "query": "SELECT id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idempotency_key, e",
+      "calls": 6190,
+      "ms": 517,
+      "mean_ms": 0.084,
+      "blocks_per_call": 2.0
+    },
+    {
+      "query": "SELECT id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idempotency_key, e",
+      "calls": 6190,
+      "ms": 475,
+      "mean_ms": 0.077,
+      "blocks_per_call": 2.0
+    },
+    {
+      "query": "SELECT price_zone_id FROM ga_inventory WHERE id = $1",
+      "calls": 6190,
+      "ms": 452,
+      "mean_ms": 0.073,
+      "blocks_per_call": 3.2
+    },
+    {
+      "query": "SELECT id FROM orders WHERE status = 'PAID' AND id <> ALL($1) ORDER BY expires_at LIMIT $2",
+      "calls": 40,
+      "ms": 3,
+      "mean_ms": 0.07,
+      "blocks_per_call": 2.5
+    },
+    {
+      "query": "SELECT id FROM orders WHERE status = $1 AND expires_at < $2 ORDER BY expires_at LIMIT $3",
+      "calls": 8,
+      "ms": 1,
+      "mean_ms": 0.107,
+      "blocks_per_call": 2.5
+    },
+    {
+      "query": "SELECT price_zone_id FROM pricing_rule WHERE sell_out_by > $1 AND last_run_at + interval_seconds * interval '1",
+      "calls": 21,
+      "ms": 1,
+      "mean_ms": 0.031,
+      "blocks_per_call": 0.0
+    },
+    {
+      "query": "SELECT id FROM orders WHERE status = $3 AND updated_at < $1 ORDER BY expires_at LIMIT $2",
+      "calls": 4,
+      "ms": 0,
+      "mean_ms": 0.05,
+      "blocks_per_call": 2.5
+    },
+    {
+      "query": "SELECT hold_id FROM orders WHERE status = $4 AND expires_at < $1 AND expires_at >= $2 OR status = $5 AND expir",
+      "calls": 4,
+      "ms": 0,
+      "mean_ms": 0.043,
+      "blocks_per_call": 5.0
+    },
+    {
+      "query": "UPDATE orders SET status = $3, version = version + $4, updated_at = now() WHERE id IN (SELECT id FROM orders W",
+      "calls": 4,
+      "ms": 0,
+      "mean_ms": 0.041,
+      "blocks_per_call": 2.5
+    }
+  ]
+}

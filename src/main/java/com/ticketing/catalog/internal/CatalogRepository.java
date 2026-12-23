@@ -13,12 +13,13 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
 import com.ticketing.catalog.PerformanceInfo;
-import com.ticketing.catalog.Price;
+import com.ticketing.catalog.PriceChange;
+import com.ticketing.catalog.PriceZoneInfo;
 import com.ticketing.catalog.internal.CatalogDtos.EventSummary;
 import com.ticketing.catalog.internal.CatalogDtos.EventView;
 import com.ticketing.catalog.internal.CatalogDtos.ListedStatus;
 import com.ticketing.catalog.internal.CatalogDtos.PerformanceSummary;
-import com.ticketing.catalog.internal.CatalogDtos.PriceZoneView;
+import com.ticketing.catalog.internal.CatalogDtos.ZoneName;
 import com.ticketing.catalog.internal.CatalogDtos.SectionKind;
 import com.ticketing.catalog.internal.CatalogDtos.SectionView;
 import com.ticketing.inventory.SeatPosition;
@@ -153,18 +154,26 @@ class CatalogRepository {
         return jdbc.sql("SELECT event_id FROM performance WHERE id = ?").param(performanceId).query(Long.class).single();
     }
 
-    Map<Long, Price> prices(Collection<Long> priceZoneIds) {
-        return jdbc.sql("SELECT id, price, currency FROM price_zone WHERE id = ANY(?)")
-                .param(new SqlArrayValue("bigint", priceZoneIds.toArray()))
-                .query((rs, i) -> Map.entry(rs.getLong(1), new Price(rs.getLong(2), rs.getString(3)))).list().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    /** Khu giá và số vé theo sức chứa của khu có ghế; vé đứng do inventory biết. */
+    Optional<PriceZoneInfo> priceZone(long id) {
+        return jdbc.sql("SELECT performance_id, price FROM price_zone WHERE id = ?").param(id)
+                .query((rs, i) -> new PriceZoneInfo(id, rs.getLong(1), rs.getLong(2), 0)).optional();
     }
 
-    List<PriceZoneView> priceZones(long performanceId) {
-        return jdbc.sql("SELECT id, code, name, price, currency FROM price_zone WHERE performance_id = ? ORDER BY id")
-                .param(performanceId)
-                .query((rs, i) -> new PriceZoneView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4),
-                        rs.getString(5)))
-                .list();
+    int capacity(Collection<Long> sectionIds) {
+        return jdbc.sql("SELECT coalesce(sum(capacity), 0) FROM section WHERE id = ANY(?)").param(new SqlArrayValue("bigint", sectionIds.toArray()))
+                .query(Integer.class).single();
+    }
+
+    List<PriceChange> priceChanges(long performanceId) {
+        return jdbc.sql("""
+                SELECT c.price_zone_id, c.effective_at, c.price, c.reason FROM price_change c JOIN price_zone z ON z.id = c.price_zone_id
+                WHERE z.performance_id = ? ORDER BY c.effective_at DESC, c.price_zone_id LIMIT 1000""").param(performanceId)
+                .query((rs, i) -> new PriceChange(rs.getLong(1), rs.getTimestamp(2).toInstant(), rs.getLong(3), rs.getString(4))).list();
+    }
+
+    List<ZoneName> zoneNames(long performanceId) {
+        return jdbc.sql("SELECT id, code, name FROM price_zone WHERE performance_id = ? ORDER BY id").param(performanceId)
+                .query((rs, i) -> new ZoneName(rs.getLong(1), rs.getString(2), rs.getString(3))).list();
     }
 }

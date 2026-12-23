@@ -1,14 +1,17 @@
 package com.ticketing.catalog.internal;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ticketing.catalog.CatalogApi;
@@ -27,6 +30,9 @@ import com.ticketing.catalog.internal.CatalogDtos.SectionSpec;
 import com.ticketing.catalog.internal.CatalogDtos.SectionView;
 import com.ticketing.catalog.internal.CatalogDtos.VenueView;
 import com.ticketing.campaign.CampaignApi;
+import com.ticketing.catalog.PriceChange;
+import com.ticketing.catalog.PriceZoneInfo;
+import com.ticketing.catalog.internal.CatalogDtos.PriceList;
 import com.ticketing.inventory.InventoryApi;
 import com.ticketing.shared.BusinessException;
 
@@ -34,12 +40,14 @@ import com.ticketing.shared.BusinessException;
 class CatalogService implements CatalogApi {
 
     private final CatalogRepository repo;
+    private final PriceBoard prices;
     private final InventoryApi inventory;
     private final CampaignApi campaign;
     private final Clock clock;
 
-    CatalogService(CatalogRepository repo, InventoryApi inventory, CampaignApi campaign, Clock clock) {
+    CatalogService(CatalogRepository repo, PriceBoard prices, InventoryApi inventory, CampaignApi campaign, Clock clock) {
         this.repo = repo;
+        this.prices = prices;
         this.inventory = inventory;
         this.campaign = campaign;
         this.clock = clock;
@@ -122,8 +130,45 @@ class CatalogService implements CatalogApi {
     }
 
     @Override
-    public Map<Long, Price> prices(Collection<Long> priceZoneIds) {
-        return repo.prices(priceZoneIds);
+    public Map<Long, Price> prices(Collection<Long> priceZoneIds, Instant heldAt) {
+        return prices.payable(priceZoneIds, heldAt);
+    }
+
+    @Override
+    public Optional<PriceZoneInfo> priceZone(long priceZoneId) {
+        return repo.priceZone(priceZoneId).map(z -> {
+            var seated = inventory.seatedSections(z.performanceId()).entrySet().stream().filter(e -> e.getValue() == priceZoneId).map(Map.Entry::getKey).toList();
+            int standing = inventory.gaAvailability(z.performanceId()).stream().filter(g -> g.priceZoneId() == priceZoneId).mapToInt(g -> g.total()).sum();
+            return new PriceZoneInfo(priceZoneId, z.performanceId(), prices.latest(priceZoneId), standing + repo.capacity(seated));
+        });
+    }
+
+    @Override
+    public long latestPrice(long priceZoneId) {
+        return prices.latest(priceZoneId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Instant> changePrice(long priceZoneId, long price, String reason) {
+        prices.lock(priceZoneId);
+        if (prices.latest(priceZoneId) == price) {
+            return Optional.empty();
+        }
+        return Optional.of(prices.append(priceZoneId, price, reason));
+    }
+
+    @Override
+    public List<PriceChange> priceChanges(long performanceId) {
+        return repo.priceChanges(performanceId);
+    }
+
+    PriceList priceList(long performanceId) {
+        var list = prices.current(performanceId);
+        if (list.priceZones().isEmpty()) {
+            throw BusinessException.notFound("performance", performanceId);
+        }
+        return list;
     }
 
     @Override
@@ -134,7 +179,7 @@ class CatalogService implements CatalogApi {
     PerformanceView performance(long id) {
         var p = repo.performance(id).orElseThrow(() -> BusinessException.notFound("performance", id));
         return new PerformanceView(p.id(), repo.eventOfPerformance(id), p.venueId(), p.startsAt(), p.status(),
-                repo.priceZones(id), inventory.gaAvailability(id), campaign.phases(id),
+                prices.current(id).priceZones(), inventory.gaAvailability(id), campaign.phases(id),
                 clock.instant());
     }
 }

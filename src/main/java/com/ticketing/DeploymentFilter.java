@@ -43,6 +43,7 @@ class DeploymentFilter implements TypeFilter, EnvironmentAware {
             Map.entry("ticketing.", CORE),
             Map.entry("notification.", CORE),
             Map.entry("resale.", CORE),
+            Map.entry("pricing.", CORE),
             Map.entry("audit.", CORE),
             Map.entry("inventory.", INVENTORY),
             Map.entry("waitingroom.", QUEUE),

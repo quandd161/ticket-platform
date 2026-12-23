@@ -256,7 +256,7 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
   máy Redis hoặc Postgres biến mất thì app hay job nền đứng mãi.
 - **Chi phí** (`scripts/bench-cost.sh`): khoảng 18 giây CPU cho 1.000 đơn; gỡ phần chạy của Spring Modulith, bớt ~120 MB RAM mỗi JVM.
 - Kết quả: `docs/benchmarks/2026-12-23-p7-dashboard.md`, `-chaos.md`, `-cost.md`. 10 người xem dashboard bằng SQL làm số đơn/giây giảm ~80%; qua CDC gần như không đổi, trễ ~1,5 giây.
-- **DB dev ở máy chính vẫn ở V12**: chạy app một lần (V13–V15) rồi mới bật dashboard; lần đó job sẽ phát vé và gửi thư giả lập cho đơn cũ (xem P6).
+- **DB dev ở máy chính vẫn ở V12**: chạy app một lần (V13–V16) rồi mới bật dashboard; lần đó job sẽ phát vé và gửi thư giả lập cho đơn cũ (xem P6).
 - **Máy khác, sau khi pull:** `docker compose up -d` để Postgres nhận `max_slot_wal_keep_size` (thêm `docker compose restart postgres` nếu container không được tạo lại).
 
 ### Đã xong (phiên 2026-12-23 — mở rộng: bán lại vé)
@@ -267,9 +267,16 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Invariant mới `resaleMismatches`. Dashboard bỏ qua vé `REISSUED`.
 - Kết quả (`docs/benchmarks/2026-12-23-resale.md`): ai cũng bấm tin rẻ nhất thì mỗi người thử trung bình 32 lần; để server chọn thì một lần, ~1.100 vé/giây so với ~115.
 
+### Đã xong (phiên 2026-12-23 — mở rộng: giá động)
+
+- Module `pricing` + bảng giá theo thời gian ở `catalog` (ADR-0023), migration `V16`: giá chốt lúc **giữ vé**, trả giá thấp nhất trong 60 giây trước đó; giá mới có hiệu lực sau 2 giây
+  nên giá của quá khứ không bao giờ đổi; thuật toán so tốc độ bán với tốc độ cần có để hết vé đúng hạn. Tổng 285 test pass.
+- Giá đã ra khỏi `/seat-map`, sang `GET /api/performances/{id}/prices`. Invariant mới `priceMismatches`.
+- Kết quả (`docs/benchmarks/2026-12-23-dynamic-pricing.md`, người mua là mô hình giả định): vé nóng thu +35%, vé ế thu −19%; không ai trả nhiều hơn giá đã thấy; không thấy chi phí thêm.
+
 ### Việc tiếp theo
 
-1. Lộ trình P1–P7 và resale đã xong. Còn phần mở rộng tuỳ chọn ở §7: dynamic pricing, multi-region.
+1. Lộ trình P1–P7, resale và dynamic pricing đã xong. Phần mở rộng tuỳ chọn cuối cùng ở §7: multi-region.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: Redis không đặt `maxmemory` (đầy thì bị giết thay vì từ chối ghi); chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.
@@ -282,3 +289,4 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
    dashboard chưa phân quyền theo ban tổ chức và chưa có panel Grafana; bản tách tốn CPU Postgres nhiều hơn mà chưa rõ vì sao; job gửi thư hỏi DB 20 lần/giây lúc không có thư.
 7. Còn hở từ resale: chưa có chuyển nhượng miễn phí; chưa có luồng huỷ hay dời suất diễn nên tiền đang giữ phải xử lý tay; giới hạn vé mua lại tính riêng với đợt bán chính;
    chưa đo chợ trăm nghìn tin.
+8. Còn hở từ giá động: chu kỳ đầu sau khi mở bán giá bị hạ oan vì đếm vé từ lúc checkout chứ không từ lúc giữ; chưa đo khi tách service hay nhiều instance.

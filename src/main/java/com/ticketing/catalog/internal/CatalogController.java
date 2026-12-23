@@ -1,8 +1,11 @@
 package com.ticketing.catalog.internal;
 
+import java.time.Duration;
 import java.util.Map;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,6 +21,7 @@ import com.ticketing.catalog.internal.CatalogDtos.EventPage;
 import com.ticketing.catalog.internal.CatalogDtos.EventView;
 import com.ticketing.catalog.internal.CatalogDtos.ListedStatus;
 import com.ticketing.catalog.internal.CatalogDtos.PerformanceView;
+import com.ticketing.catalog.internal.CatalogDtos.PriceList;
 import com.ticketing.catalog.internal.CatalogDtos.VenueView;
 
 @RestController
@@ -60,6 +64,12 @@ class CatalogController {
     @GetMapping("/api/events/{eventId}")
     EventView event(@PathVariable long eventId) {
         return catalog.event(eventId);
+    }
+
+    /** Giá đổi theo thời gian (ADR-0023). Người mua trả giá lúc giữ vé, xem {@link com.ticketing.catalog.CatalogApi#prices}. */
+    @GetMapping("/api/performances/{performanceId}/prices")
+    ResponseEntity<PriceList> prices(@PathVariable long performanceId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(1)).cachePublic()).body(catalog.priceList(performanceId));
     }
 
     @GetMapping("/api/performances/{performanceId}")

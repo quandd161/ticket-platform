@@ -20,8 +20,9 @@
 |---|---|---|
 | GET | `/api/events?status=PUBLISHED&after=&limit=20` | Danh sách sự kiện, mới nhất trước → `{ "items": [{ "id", "name", "organizer", "status", "nextPerformanceAt" }], "nextCursor" }`. Phân trang bằng con trỏ: truyền `nextCursor` vào `after`. `status`: `PUBLISHED` hoặc `CANCELLED`; `limit` 1–100 |
 | GET | `/api/events/{eventId}` | Chi tiết + danh sách suất diễn |
-| GET | `/api/performances/{perfId}` | Chi tiết suất: venue, khu giá, đợt bán, `serverTime` |
-| GET | `/api/performances/{perfId}/seat-map` | **Layout tĩnh** của các khu có ghế → `{ "priceZones", "sections": [{ "id", "code", "name", "priceZoneId", "rows": [{ "label", "y", "seats": [{ "id", "number", "x" }] }] }] }`. Có `ETag`, `max-age` 1 ngày, nén gzip |
+| GET | `/api/performances/{perfId}` | Chi tiết suất: venue, khu giá kèm giá lúc này, đợt bán, `serverTime` |
+| GET | `/api/performances/{perfId}/seat-map` | **Layout tĩnh** của các khu có ghế → `{ "priceZones", "sections": [{ "id", "code", "name", "priceZoneId", "rows": [{ "label", "y", "seats": [{ "id", "number", "x" }] }] }] }`. Có `ETag`, `max-age` 1 ngày, nén gzip. `priceZones` chỉ có tên, không có giá |
+| GET | `/api/performances/{perfId}/prices` | Giá lúc này → `{ "priceZones": [{ "id", "code", "name", "price", "basePrice", "currency" }], "serverTime" }`. `max-age` 1 giây. Người mua trả giá thấp nhất trong 60 giây trước lúc giữ vé (ADR-0023) |
 | GET | `/api/performances/{perfId}/availability` | **Động** → `{ "serverTime", "asOf", "ga": [{ "gaInventoryId", "total", "available", ... }], "unavailableSeatIds": [...] }`. Trễ tối đa 1 giây (`asOf` là lúc đọc DB) |
 | GET | `/api/performances/{perfId}/availability/stream` | Server-Sent Events cho người đang xem, xem dưới. `503 too-many-viewers` → chuyển sang gọi `/availability` định kỳ |
 
@@ -46,6 +47,9 @@ cache được mãi; availability nhỏ và đổi liên tục.
 | POST | `/api/admin/events` | Tạo event |
 | POST | `/api/admin/performances` | Tạo suất, khu giá, gán ghế/khu GA vào khu giá, **khởi tạo inventory** |
 | POST | `/api/admin/performances/{perfId}/sale-phases` | Tạo đợt bán `{kind, startsAt, endsAt, perUserLimit}`. `kind`: `GENERAL` (mặc định), `PRESALE` (thêm `accessCode`), `VERIFIED_FAN` (thêm `registrationEndsAt`, `winnerCount`). `409 sale-phase-overlap` nếu chồng giờ với đợt khác |
+| PUT | `/api/admin/price-zones/{zoneId}/price` | Đặt giá `{ "price" }` → `{ "price", "effectiveAt" }`, có hiệu lực sau 2 giây; `effectiveAt` null nếu giá vốn đã vậy. `409 price-out-of-range` nếu ngoài khoảng của luật, `503 price-change-too-slow` thì gọi lại |
+| PUT, DELETE | `/api/admin/price-zones/{zoneId}/pricing-rule` | Bật/sửa giá động `{minPrice, maxPrice, sellOutBy, maxStepPercent = 10, intervalSeconds = 60}`, hoặc bỏ nó (giá đứng yên ở mức hiện tại). Giá hiện tại phải nằm trong khoảng, nếu không `409 price-out-of-range` |
+| GET | `/api/admin/performances/{perfId}/pricing` | Các luật và 1.000 lần đổi giá gần nhất, kèm lý do |
 | PUT, DELETE | `/api/admin/performances/{perfId}/waiting-room` | Bật/sửa phòng chờ `{opensAt, admitPerSecond, maxActive, passTtlSeconds}`, hoặc bỏ nó. `opensAt` nên trùng giờ mở đợt bán |
 
 ## 2b. Tài khoản, quyền mua, phòng chờ (P4)

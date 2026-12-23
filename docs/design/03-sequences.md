@@ -20,7 +20,7 @@ sequenceDiagram
 
     U->>API: GET /performances/{id}/seat-map
     API->>CAT: layout (cache)
-    U->>API: GET /performances/{id}/availability
+    U->>API: GET /performances/{id}/availability, /prices
     API->>INV: ghế không trống
     U->>API: POST /performances/{id}/holds {seatIds} + Idempotency-Key
     API->>CMP: đợt bán đang mở? (theo now() server)
@@ -38,7 +38,7 @@ sequenceDiagram
     end
 
     U->>API: POST /holds/{holdId}/checkout + Idempotency-Key
-    API->>ORD: tạo đơn RESERVED (hold_id UNIQUE), expires_at <= hold.expires_at
+    API->>ORD: tạo đơn RESERVED (hold_id UNIQUE), expires_at <= hold.expires_at,<br/>giá tính theo lúc giữ vé (ADR-0023)
     ORD->>PAY: initiate(order)
     PAY->>GW: POST /mock-gateway/payments
     GW-->>PAY: providerTxnId, redirectUrl

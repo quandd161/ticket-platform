@@ -66,7 +66,7 @@ class DefaultInventoryApi implements InventoryApi, HoldSettlement {
         var items = h.items().stream().map(i -> new HeldTickets.Item(i.seatId(), i.gaInventoryId(),
                 i.seatId() != null ? zoneOfSeat.get(i.seatId()) : repo.priceZoneOfGa(i.gaInventoryId()),
                 i.quantity())).toList();
-        return new HeldTickets(h.id(), checkout.orderId(), h.performanceId(), h.salePhaseId(), h.expiresAt(), items);
+        return new HeldTickets(h.id(), checkout.orderId(), h.performanceId(), h.salePhaseId(), h.createdAt(), h.expiresAt(), items);
     }
 
     @Override

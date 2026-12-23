@@ -172,7 +172,7 @@ $('plot').addEventListener('pointermove', (e) => { // cả cột từ trên xu�
 $('plot').addEventListener('pointerleave', () => { $('tip').hidden = true; });
 
 function showZones(zones) {
-  table($('zones'), [['Khu'], ['Giá', true], ['Đã phát', true], ['Đã vào', true], ['Tỉ lệ vào cửa']], zones.map((z) => {
+  table($('zones'), [['Khu'], ['Giá gốc', true], ['Đã phát', true], ['Đã vào', true], ['Tỉ lệ vào cửa']], zones.map((z) => {
     const meter = el('div', null, 'meter'), fill = el('i'), share = z.issued ? 100 * z.checkedIn / z.issued : 0;
     fill.style.width = share + '%';
     meter.append(fill); meter.title = share.toFixed(1).replace('.', ',') + '%';
