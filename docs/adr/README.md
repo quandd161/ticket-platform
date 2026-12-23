@@ -24,3 +24,5 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0017](0017-voucher.md) | Voucher số lượng có hạn | Accepted |
 | [0018](0018-qr-tickets-and-gate.md) | Vé QR và soát vé, kể cả khi mất mạng | Accepted |
 | [0019](0019-notifications.md) | Hàng đợi thông báo | Accepted |
+| [0020](0020-organizer-dashboard-cdc.md) | Dashboard cho ban tổ chức qua CDC | Accepted |
+| [0021](0021-failure-handling.md) | Khi một phần hạ tầng chết | Accepted |

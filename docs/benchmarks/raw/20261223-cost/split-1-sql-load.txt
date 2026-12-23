@@ -1,0 +1,40 @@
+1106 | 2641 | 129 | UPDATE ga_inventory SET available = available - $1, version = version + $4 WHERE id = $2 AND available >= $3
+2025 | 583 | 1239 | UPDATE payment SET status = $1, refund_reason = coalesce($2::text, refund_reason), updated_at = now() WHERE id = $3 AND status = ANY($4)
+2025 | 560 | 1154 | UPDATE orders SET status = $1, version = version + $5, updated_at = now(), paid_at = CASE WHEN $2 THEN now() ELSE paid_at END WHERE id = $3 AND status = ANY($4)
+1009 | 328 | 756 | UPDATE payment SET provider_txn_id = $1, redirect_url = $2, updated_at = now() WHERE id = $3
+1104 | 296 | 676 | UPDATE orders SET status = $1, version = version + $5, updated_at = now() WHERE id = $2 AND status = ANY($3) AND expires_at > $4
+1105 | 280 | 335 | INSERT INTO order_item (order_id, seat_id, ga_inventory_id, price_zone_id, unit_price, quantity) VALUES ($1, $2, $3, $4, $5, $6)
+3130 | 264 | 23 | SELECT id, order_id, provider_txn_id, amount, currency, status, redirect_url, created_at FROM payment WHERE id = $1
+3216 | 251 | 24 | SELECT id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idempotency_key, expires_at, discount_amount FROM orders WHERE id = $1
+3216 | 244 | 0 | SELECT seat_id, ga_inventory_id, price_zone_id, unit_price, quantity FROM order_item WHERE order_id = $1 ORDER BY id
+1103 | 232 | 464 | INSERT INTO mock_gateway_payment (txn_id, merchant_ref, amount, currency, status, expires_at) VALUES ($1, $2, $3, $4, $6, $5) ON CONFLICT (merchant_ref) DO NOTHING
+1106 | 230 | 308 | UPDATE hold SET order_id = coalesce(order_id, $1), updated_at = now() WHERE id = $2 AND status = $4 AND expires_at > $3 RETURNING order_id
+1106 | 211 | 394 | INSERT INTO hold_item (hold_id, seat_id, ga_inventory_id, quantity, bucket_no) VALUES ($1, $2, $3, $4, $5)
+2025 | 211 | 126 | SELECT id, order_id, provider_txn_id, amount, currency, status, redirect_url, created_at FROM payment WHERE order_id = $1 ORDER BY id FOR UPDATE
+1008 | 195 | 507 | INSERT INTO payment_webhook_event (provider, provider_event_id, payload, processed_at) VALUES ($1, $2, $3::jsonb, now()) ON CONFLICT DO NOTHING
+1104 | 189 | 586 | INSERT INTO payment (id, order_id, provider, amount, currency, status) VALUES ($1, $2, $3, $4, $5, $6)
+1105 | 188 | 671 | INSERT INTO orders (id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idempotency_key, expires_at, discount_amount) VALUES ($
+1106 | 180 | 247 | INSERT INTO user_purchase AS up (user_id, sale_phase_id, quantity, per_user_limit) SELECT q.user_id, q.sale_phase_id, q.quantity, q.per_user_limit FROM (SELECT user_id, sale_phase_
+1008 | 178 | 472 | UPDATE hold SET status = $1, updated_at = now() WHERE id = $2 AND status = $3
+1008 | 166 | 215 | UPDATE mock_gateway_payment SET status = $1 WHERE txn_id = $2 AND status = $4 AND expires_at > $3
+1106 | 120 | 580 | INSERT INTO hold (id, performance_id, user_id, sale_phase_id, status, idempotency_key, expires_at, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+1012 | 118 | 590 | INSERT INTO mock_mail (message_id, recipient, subject, body) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
+1184 | 95 | 4 | SELECT txn_id, merchant_ref, amount, CASE WHEN status = $3 AND expires_at <= $1 THEN $4 ELSE status END FROM mock_gateway_payment WHERE merchant_ref = $2
+1105 | 93 | 0 | SELECT id, price, currency FROM price_zone WHERE id = ANY($1)
+1106 | 92 | 0 | SELECT seat_id, ga_inventory_id, quantity, bucket_no FROM hold_item WHERE hold_id = $1 ORDER BY id
+1106 | 92 | 19 | SELECT id, performance_id, user_id, sale_phase_id, status, idempotency_key, expires_at, created_at FROM hold WHERE id = $1
+1105 | 89 | 64 | SELECT $2 FROM ONLY "public"."orders" x WHERE "id" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x
+1008 | 88 | 3 | SELECT txn_id, merchant_ref, amount, CASE WHEN status = $3 AND expires_at <= $1 THEN $4 ELSE status END FROM mock_gateway_payment WHERE txn_id = $2
+1106 | 75 | 0 | SELECT id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idempotency_key, expires_at, discount_amount FROM orders WHERE user_id = $1 AND i
+1106 | 73 | 0 | SELECT id, user_id, performance_id, sale_phase_id, hold_id, status, total_amount, currency, idempotency_key, expires_at, discount_amount FROM orders WHERE hold_id = $1
+1104 | 62 | 0 | SELECT id, order_id, provider_txn_id, amount, currency, status, redirect_url, created_at FROM payment WHERE order_id = $1 AND status = $2
+1106 | 61 | 0 | SELECT id FROM hold WHERE user_id = $1 AND idempotency_key = $2
+1008 | 61 | 355 | INSERT INTO outbox_event (id, aggregate_type, aggregate_id, event_type, payload) VALUES ($1, $2, $3, $4, $5::jsonb)
+27 | 60 | 795 | INSERT INTO notification (id, user_id, priority, dedup_key, subject, body, send_at, expires_at) SELECT * FROM unnest($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (dedup_key) DO NOTH
+393 | 60 | 835 | UPDATE notification SET attempts = attempts + 1, send_at = $1 WHERE id = ANY(ARRAY(SELECT id FROM notification WHERE status = 'PENDING' AND priority = $2 AND send_at <= $3 
+27 | 58 | 596 | UPDATE orders SET status = $2, version = version + $3, updated_at = now() WHERE id = ANY($1) AND status = $4
+1106 | 56 | 62 | SELECT $2 FROM ONLY "public"."hold" x WHERE "id" OPERATOR(pg_catalog.=) $1 FOR KEY SHARE OF x
+1106 | 47 | 1 | SELECT price_zone_id FROM ga_inventory WHERE id = $1
+60 | 36 | 18 | select (select count(*) from orders where status <> $1) + (select count(*) from notification where status = $2)
+1106 | 31 | 2 | SELECT performance_id FROM ga_inventory WHERE id = $1
+29 | 28 | 701 | UPDATE notification SET status = $1, last_error = $2, sent_at = CASE WHEN $3 = 'SENT' THEN now() END WHERE id = ANY($4) AND status = 'PENDING'

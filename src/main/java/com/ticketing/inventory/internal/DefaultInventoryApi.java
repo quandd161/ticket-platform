@@ -86,7 +86,7 @@ class DefaultInventoryApi implements InventoryApi, HoldSettlement {
 
     @Override
     public boolean isSold(UUID holdId) {
-        return holds.find(holdId).filter(h -> h.status() == Hold.Status.CONVERTED).isPresent();
+        return holds.isSold(holdId);
     }
 
     @Override

@@ -1,5 +1,7 @@
 package com.ticketing;
 
+import java.security.Security;
+
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.AutoConfigurationExcludeFilter;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -19,6 +21,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class TicketingPlatformApplication {
 
 	public static void main(String[] args) {
+		// JVM nhớ địa chỉ IP của một tên trong 30 giây: máy khác lên thay dưới cùng tên mà app vẫn gọi vào máy cũ
+		Security.setProperty("networkaddress.cache.ttl", "3");
+		Security.setProperty("networkaddress.cache.negative.ttl", "1");
 		SpringApplication.run(TicketingPlatformApplication.class, args);
 	}
 

@@ -38,6 +38,7 @@ erDiagram
 | `ticketing` | `ticket`, `gate_incident` | Vé QR, soát vé (ADR-0018) |
 | `notification` | `notification`, `restock_watch` | Hàng đợi gửi email (ADR-0019) |
 | `remote` | `outbox_event` | Transactional outbox, chỉ khi chạy tách service (P5) |
+| `dashboard` | không có | Đọc `orders`, `ticket` và catalog qua CDC, giữ tổng trong Kafka Streams (ADR-0020). Chỉ `cdc_heartbeat` là bảng của nó, do Debezium ghi |
 
 Chạy tách service (ADR-0016): DB `inventory` chứa bảng của `inventory`, DB `queue` chứa `waiting_room`, DB `core` chứa phần còn lại.
 
@@ -152,6 +153,7 @@ orders     (id UUID PK, user_id BIGINT, performance_id BIGINT, sale_phase_id BIG
             status TEXT CHECK (status IN ('PENDING','RESERVED','PAYMENT_PROCESSING','CONFIRMING','PAID',   -- V12: CONFIRMING
                                           'TICKET_ISSUED','EXPIRED','CANCELLED','PAYMENT_FAILED','REFUNDED')),
             total_amount BIGINT, discount_amount BIGINT, currency CHAR(3),   -- total đã trừ discount (V13)
+            paid_at TIMESTAMPTZ NULL,            -- lúc thành PAID, cho dashboard (V14)
             idempotency_key TEXT, expires_at TIMESTAMPTZ,
             version INT NOT NULL DEFAULT 0, created_at, updated_at,
             UNIQUE (user_id, idempotency_key))

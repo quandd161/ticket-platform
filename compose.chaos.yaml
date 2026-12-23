@@ -1,0 +1,98 @@
+# Stack riêng cho scripts/chaos.sh (HANDOFF §8, kịch bản 5). Project khác tên nên không đụng tới dữ liệu của compose.yaml; không có volume,
+# tắt là mất hết. App nối tới Postgres và Redis qua toxiproxy, để làm chậm hay cắt đường mạng được.
+name: ticketing-chaos
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment: { POSTGRES_DB: ticketing, POSTGRES_USER: ticketing, POSTGRES_PASSWORD: ticketing }
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    volumes:
+      - ./infra/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    cpus: 2
+    mem_limit: 1g
+    shm_size: 256m
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ticketing -d ticketing"], interval: 1s, retries: 60 }
+
+  redis-primary: &redis
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--repl-diskless-sync-delay", "0"]
+    cpus: 1
+    mem_limit: 512m
+
+  redis-replica: # nhận dữ liệu qua toxiproxy, để tạo được độ trễ sao chép
+    <<: *redis
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--replicaof", "toxiproxy", "6380"]
+    depends_on: { toxiproxy: { condition: service_started } }
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    command: ["redpanda", "start", "--mode=dev-container", "--smp=1", "--memory=1G", "--max-networking-io-control-blocks=1000",
+              "--kafka-addr=0.0.0.0:9092", "--advertise-kafka-addr=redpanda:9092"]
+    cpus: 1
+    mem_limit: 1500m
+
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host=0.0.0.0", "-config=/toxiproxy.json"]
+    volumes: ["./infra/chaos/toxiproxy.json:/toxiproxy.json:ro"]
+    ports: ["127.0.0.1:${TOXIPROXY_PORT:-58474}:8474"]
+
+  # Lối vào Postgres và Redis, để kịch bản *-host-gone cho cả máy biến mất. Bản standby nhận tên `db` / `cache` lúc thay thế
+  db: &db
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host=0.0.0.0", "-config=/db.json"]
+    volumes: ["./infra/chaos/db.json:/db.json:ro"]
+    depends_on: { toxiproxy: { condition: service_started } }
+  db-standby: *db
+  cache: &cache
+    <<: *db
+    command: ["-host=0.0.0.0", "-config=/cache.json"]
+    volumes: ["./infra/chaos/cache.json:/cache.json:ro"]
+  cache-standby: *cache
+
+  app1: &app
+    build: .
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/ticketing
+      SPRING_DATA_REDIS_HOST: cache
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      TICKETING_INVENTORY_GA_STRATEGY: ${GA_STRATEGY:-V3_REDIS_KAFKA}
+      RATE_LIMIT_ENABLED: "false"
+      TRUST_USER_HEADER: "true"
+      # Mọi chu kỳ rút ngắn, để hold kịp hết hạn và mọi đối soát kịp chạy trong một phút
+      TICKETING_INVENTORY_HOLD_TTL: 25s
+      TICKETING_INVENTORY_SWEEPER_INTERVAL: 2s
+      TICKETING_INVENTORY_RECONCILE_INTERVAL: 3s
+      TICKETING_ORDER_SWEEPER_INTERVAL: 2s
+      TICKETING_ORDER_PAYMENT_GRACE: 15s
+      TICKETING_PAYMENT_RECONCILE_AFTER: 5s
+      TICKETING_PAYMENT_JOB_INTERVAL: 3s
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError
+    cpus: 2
+    mem_limit: 900m
+    ports: ["127.0.0.1:${CHAOS_APP1_PORT:-58091}:8080"]
+    depends_on: &app-deps
+      postgres: { condition: service_healthy }
+      redis-primary: { condition: service_started }
+      redpanda: { condition: service_started }
+      toxiproxy: { condition: service_started }
+      db: { condition: service_started }
+      db-standby: { condition: service_started }
+      cache: { condition: service_started }
+      cache-standby: { condition: service_started }
+
+  app2:
+    <<: *app
+    ports: ["127.0.0.1:${CHAOS_APP2_PORT:-58092}:8080"]
+
+  k6:
+    profiles: ["loadtest"]
+    image: grafana/k6:latest
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      - ./k6:/scripts:ro
+      - ./docs/benchmarks/raw:/results
+    cpus: 1

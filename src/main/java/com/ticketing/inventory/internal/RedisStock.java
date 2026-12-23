@@ -196,6 +196,13 @@ class RedisStock {
             return 1
             """, Long.class);
 
+    /** Mốc đã đi hết đường mà kho không đổi từ lúc gửi: không còn event nào đang bay, bộ đếm có khác 0 cũng là đếm sai. */
+    private static final RedisScript<Long> NOTHING_IN_FLIGHT = new DefaultRedisScript<>("""
+            if redis.call('HGET', KEYS[1], 'version') ~= ARGV[1] then return 0 end
+            redis.call('HSET', KEYS[1], 'unsettled', 0)
+            return 1
+            """, Long.class);
+
     private final StringRedisTemplate redis;
     private final JsonMapper json;
 
@@ -297,6 +304,16 @@ class RedisStock {
     boolean repair(long gaInventoryId, long expectedVersion, int available) {
         return redis.execute(REPAIR, List.of(stockKey(gaInventoryId)), Long.toString(expectedVersion),
                 Integer.toString(available)) == 1;
+    }
+
+    /** Gửi một mốc đi cùng đường với các event kho. */
+    void checkpoint(long gaInventoryId, Level level) {
+        redis.opsForStream().add(EVENTS, Map.of("key", Long.toString(level.performanceId()),
+                "event", json.writeValueAsString(HoldEvent.checkpoint(gaInventoryId, level.performanceId(), level.version()))));
+    }
+
+    void nothingInFlight(long gaInventoryId, long expectedVersion) {
+        redis.execute(NOTHING_IN_FLIGHT, List.of(stockKey(gaInventoryId)), Long.toString(expectedVersion));
     }
 
     Optional<Level> level(long gaInventoryId) {

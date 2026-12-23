@@ -1,0 +1,47 @@
+{
+  "performanceId": 2,
+  "rate": 100,
+  "seconds": 20,
+  "paid": 1745,
+  "failed": 5,
+  "dropped": 251,
+  "journeyMs": {
+    "max": 9698,
+    "med": 3392,
+    "p(99)": 7783.879999999994
+  },
+  "tickets": 1745,
+  "mailsSentIncludingWarmup": 5178,
+  "idle": {
+    "cpuPercentOfOneCore": {
+      "app": 2.09,
+      "postgres": 4.91,
+      "redis": 0.62,
+      "redpanda": 0.94
+    },
+    "commitsPerS": 43.0,
+    "walBytesPerS": 87626,
+    "rssMb": {
+      "app": 595,
+      "postgres": 76,
+      "redis": 311,
+      "redpanda": 799
+    }
+  },
+  "perOrder": {
+    "cpuMs": {
+      "app": 15.03,
+      "postgres": 12.71,
+      "redis": 0.09,
+      "redpanda": 0.16
+    },
+    "commits": 28.6,
+    "walKb": 12.4
+  },
+  "loadRssMb": {
+    "app": 843,
+    "postgres": 81,
+    "redis": 309,
+    "redpanda": 800
+  }
+}

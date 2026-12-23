@@ -1,0 +1,1 @@
+{"visibleAfter": {"idle": {"samples": 30, "p50Ms": 1488, "maxMs": 2035}, "selling": {"samples": 20, "p50Ms": 1478, "maxMs": 1673}}, "catchUp": {"pausedS": 15, "walBytes": 31451384, "ms": 17897}, "rssMb": {"connect": 692, "dashboard": 484, "app": 294}}

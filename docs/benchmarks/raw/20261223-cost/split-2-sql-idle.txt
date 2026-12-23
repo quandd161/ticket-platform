@@ -1,0 +1,18 @@
+633 | 90 | 385 | INSERT INTO mock_mail (message_id, recipient, subject, body) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
+396 | 46 | 516 | UPDATE notification SET attempts = attempts + 1, send_at = $1 WHERE id = ANY(ARRAY(SELECT id FROM notification WHERE status = 'PENDING' AND priority = $2 AND send_at <= $3 
+25 | 19 | 446 | UPDATE notification SET status = $1, last_error = $2, sent_at = CASE WHEN $3 = 'SENT' THEN now() END WHERE id = ANY($4) AND status = 'PENDING'
+43 | 3 | 0 | SELECT id FROM orders WHERE status = 'PAID' AND id <> ALL($1) ORDER BY expires_at LIMIT $2
+25 | 2 | 0 | SELECT id, email FROM user_account WHERE id = ANY($1)
+44 | 1 | 0 | SELECT id, aggregate_id, event_type, payload FROM outbox_event ORDER BY id LIMIT $1
+44 | 1 | 0 | SELECT pg_try_advisory_xact_lock($1)
+22 | 0 | 0 | SELECT performance_id, opens_at, admit_per_second, max_active, pass_ttl_seconds FROM waiting_room
+8 | 0 | 0 | SELECT id FROM orders WHERE status = $1 AND expires_at < $2 ORDER BY expires_at LIMIT $3
+4 | 0 | 0 | UPDATE orders SET status = $3, version = version + $4, updated_at = now() WHERE id IN (SELECT id FROM orders WHERE status = $5 AND expires_at < $1 ORDER BY expires_at 
+4 | 0 | 0 | UPDATE hold SET status = $5, updated_at = now() WHERE id IN (SELECT id FROM hold WHERE status = $6 AND expires_at < $1 AND id <> ALL($2) AND (NOT $3 OR 
+4 | 0 | 0 | SELECT hold_id FROM orders WHERE status = $4 AND expires_at < $1 AND expires_at >= $2 OR status = $5 AND expires_at < $3
+5 | 0 | 0 | SELECT id FROM sale_phase WHERE kind = $2 AND drawn_at IS NULL AND registration_ends_at <= $1 ORDER BY registration_ends_at LIMIT $3 FOR UPDATE SKIP LOCKED
+4 | 0 | 0 | WITH back AS (UPDATE voucher_redemption SET released_at = now() WHERE order_id = ANY($1) AND released_at IS NULL RETURNING voucher_id), per_voucher AS (SELECT vo
+53 | 0 | 0 | BEGIN
+4 | 0 | 0 | SELECT id FROM orders WHERE status = $3 AND updated_at < $1 ORDER BY expires_at LIMIT $2
+2 | 0 | 0 | SELECT performance_id FROM restock_watch GROUP BY performance_id
+4 | 0 | 0 | BEGIN

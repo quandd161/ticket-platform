@@ -13,6 +13,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 /**
  * Đối soát Redis ↔ Postgres (invariant #5). Chỉ so khi không còn event đang bay ({@code unsettled == 0}); chỉ sửa khi
  * cùng một độ lệch xuất hiện ở hai lần liên tiếp mà kho không đổi, để không nhầm với thay đổi đang dở. Lấy DB làm chuẩn.
+ * <p>
+ * Redis failover có thể làm mất lần giảm {@code unsettled}, và bộ đếm kẹt lớn hơn 0 mãi. Nên khi nó khác 0 thì gửi một mốc đi cùng đường với
+ * các event: mốc tới nơi mà kho không đổi thì đặt lại bộ đếm về 0.
  */
 @Component
 @V3Only
@@ -40,6 +43,7 @@ class StockReconciler {
         for (long ga : stock.knownInventories()) {
             var level = stock.level(ga);
             var db = repo.stockOf(ga);
+            level.filter(l -> l.unsettled() != 0).ifPresent(l -> stock.checkpoint(ga, l));
             if (level.isEmpty() || db.isEmpty() || level.get().unsettled() != 0
                     || level.get().available() == db.get().available()) {
                 suspects.remove(ga);

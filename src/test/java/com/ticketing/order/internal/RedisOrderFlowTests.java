@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.test.context.TestPropertySource;
 
@@ -24,6 +25,8 @@ class RedisOrderFlowTests extends OrderFlowTests {
 
     @Autowired
     KafkaListenerEndpointRegistry listeners;
+    @Autowired
+    StringRedisTemplate redis;
 
     private void withLedgerPaused(Runnable body) {
         var container = listeners.getListenerContainer("inventory-ledger");
@@ -50,6 +53,49 @@ class RedisOrderFlowTests extends OrderFlowTests {
         awaitConsistent(99);
         assertThat(orders.paymentSucceeded(id[0])).isEqualTo(PaymentOutcome.PAID);
         awaitConsistent(99);
+    }
+
+    /** Redis failover ngay sau khi bán, thay đổi cuối chưa kịp sang replica: mất cả trạng thái lẫn event. Tái hiện được ở scripts/chaos.sh. */
+    @Test
+    void aSaleForgottenByRedisIsNotUndone() {
+        UUID holdId = hold(1, 1);
+        UUID id = payingOrder(holdId, 1);
+        redis.opsForValue().set("ga:relay-lock", "nobody"); // relay đứng, event nằm lại ở Redis
+        try {
+            await("relay stopped", () -> { sleep(1_100); return true; });
+            assertThat(orders.paymentSucceeded(id)).isEqualTo(PaymentOutcome.PAID);
+            redis.delete("ga:events");
+            redis.opsForHash().put("hold:" + holdId, "status", "ACTIVE");
+            redis.opsForHash().put("ga:" + ga, "unsettled", "0");
+        } finally {
+            redis.delete("ga:relay-lock");
+        }
+        expiredSince(id, Duration.ofMinutes(5));
+        sleep(1_000); // sweeper chạy mỗi 200 ms
+        assertThat(jdbc.sql("SELECT status FROM hold WHERE id = ?").param(holdId).query(String.class).single()).isEqualTo("CONVERTED");
+        awaitConsistent(99);
+    }
+
+    /** Redis đã bán nhưng transaction ghi Postgres rollback (app chết đúng lúc đó): event sẽ tới sau, nên vé vẫn là đã bán. */
+    @Test
+    void aSaleKnownOnlyToRedisCounts() {
+        UUID holdId = hold(1, 1);
+        assertThat(settlement.isSold(holdId)).isFalse();
+        redis.opsForHash().put("hold:" + holdId, "status", "CONVERTED");
+        assertThat(settlement.isSold(holdId)).isTrue();
+    }
+
+    /** Chiều ngược lại: Redis quên là vé đã được trả về kho. */
+    @Test
+    void ticketsAlreadyReturnedAreNotSold() {
+        UUID holdId = hold(1, 1);
+        UUID id = payingOrder(holdId, 1);
+        settlement.releaseHold(holdId);
+        awaitConsistent(100);
+        redis.opsForHash().put("hold:" + holdId, "status", "ACTIVE");
+        assertThat(orders.paymentSucceeded(id)).isEqualTo(PaymentOutcome.TOO_LATE);
+        assertThat(settlement.isSold(holdId)).isFalse();
+        awaitConsistent(100);
     }
 
     /** DB chưa biết vé đã bán và hold đã quá hạn từ lâu: sweeper không được trả vé về kho. */

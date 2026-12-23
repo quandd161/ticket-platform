@@ -38,3 +38,6 @@ out/
 
 ### Local env ###
 .env
+
+### Hồ sơ CPU của scripts/bench-cost.sh ###
+*.jfr

@@ -193,4 +193,7 @@ Mã QR là base64url của 109 byte: phiên bản (1) ‖ `keyId` (4) ‖ id vé
 |---|---|---|
 | GET | `/actuator/prometheus` | Metrics |
 | GET | `/actuator/health` | Health |
+| GET | `/api/admin/dashboard/performances` | Số liệu bán vé của mọi suất diễn, gần thời gian thực (service `dashboard`, cổng riêng, ADR-0020) |
+| GET | `/api/admin/dashboard/performances/{perfId}?minutes=60` | Tổng, từng khu giá, doanh thu theo phút, và nhịp CDC gần nhất để biết số liệu có đang trễ không |
+| GET | `/dashboard` | Trang xem trên trình duyệt (service `dashboard`) |
 | GET | `/api/admin/invariants/{perfId}` | Chạy các câu kiểm tra invariant, trả JSON (giống `scripts/check-invariants.sql`) |

@@ -230,6 +230,49 @@ services:
       inventory: { condition: service_healthy }
       queue: { condition: service_healthy }
 
+  # ---------- dashboard cho ban tổ chức (ADR-0020): bật bằng scripts/dashboard.sh, vì còn phải đăng ký connector ----------
+
+  connect:
+    profiles: ["dashboard"]
+    image: quay.io/debezium/connect:3.8
+    environment:
+      BOOTSTRAP_SERVERS: redpanda:9092
+      GROUP_ID: ticketing-connect
+      CONFIG_STORAGE_TOPIC: connect.configs
+      OFFSET_STORAGE_TOPIC: connect.offsets
+      STATUS_STORAGE_TOPIC: connect.status
+      HEAP_OPTS: -Xms256m -Xmx512m
+      # Mặc định quét từng class trong connector của mọi loại DB, mất gần 90 giây mới khởi động xong
+      CONNECT_PLUGIN_DISCOVERY: service_load
+    ports: ["127.0.0.1:${CONNECT_PORT:-58083}:8083"]
+    cpus: 1
+    mem_limit: 1g
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_started }
+
+  dashboard:
+    profiles: ["dashboard"]
+    build: .
+    environment:
+      SPRING_PROFILES_ACTIVE: dashboard
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+      TOPIC_PREFIX: ${DASHBOARD_TOPIC_PREFIX:-}
+      SPRING_KAFKA_STREAMS_STATE_DIR: /var/lib/dashboard
+      TRUST_USER_HEADER: ${TRUST_USER_HEADER:-true}
+      JWT_SECRET:
+      # RocksDB nằm ngoài heap. Nạp 400.000 dòng: heap 50% thì tới 600/640 MB, 35% thì ~500 MB
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=35 -XX:ActiveProcessorCount=1 -XX:+ExitOnOutOfMemoryError
+      MALLOC_ARENA_MAX: 2
+    ports: ["127.0.0.1:${DASHBOARD_PORT:-58081}:8080"]
+    cpus: 1
+    mem_limit: 640m
+    restart: unless-stopped
+    stop_grace_period: 20s
+    depends_on:
+      redpanda: { condition: service_started }
+
   k6:
     profiles: ["loadtest"]
     image: grafana/k6:latest

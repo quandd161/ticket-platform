@@ -1,0 +1,61 @@
+{
+  "performanceId": 1,
+  "gaInventoryId": 1,
+  "requests": 4598,
+  "errors": 80,
+  "refused": 0,
+  "gaveUp": 0,
+  "stepMs": {
+    "max": 10394,
+    "med": 6,
+    "p(99)": 205.3199999999997
+  },
+  "scenario": "v2b-postgres-silent",
+  "settledS": 24,
+  "promises": {
+    "holdsPromised": 1221,
+    "holdsLost": 0,
+    "ordersPromised": 1099,
+    "ordersLost": 0,
+    "moneyTaken": 1099,
+    "paidGotTickets": 1099,
+    "paidRefunded": 0,
+    "paidGotNothing": 0,
+    "soldTicketsBackInStock": 0,
+    "ticketsIssued": 1099
+  },
+  "dbConnectionsStuck": 0,
+  "invariants": {
+    "performanceId": 1,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 1,
+        "total": 20000,
+        "available": 18901,
+        "held": 0,
+        "sold": 1099,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "seats": {
+      "total": 0,
+      "available": 0,
+      "held": 0,
+      "sold": 0,
+      "mismatches": 0
+    },
+    "overdueActiveHolds": 0,
+    "quotaViolations": 0,
+    "orderMismatches": 0,
+    "paymentMismatches": 0,
+    "ticketMismatches": 0,
+    "voucherMismatches": 0,
+    "redis": []
+  },
+  "errorWindowS": [
+    18,
+    23
+  ]
+}

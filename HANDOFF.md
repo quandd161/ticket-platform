@@ -248,9 +248,20 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - **Máy khác: lần đầu chạy bản này, job sẽ phát vé và gửi thư giả lập cho mọi đơn `PAID` cũ trong DB dev.** Đã thử trên bản sao DB dev
   của máy chính: 5.397 đơn có vé sau 7 giây, thư cần khoảng 30 giây ở tốc độ mặc định; tránh đo lúc đó.
 
+### Đã xong (phiên 2026-12-23 — P7, hết lộ trình có số thứ tự)
+
+- **Dashboard cho ban tổ chức** (ADR-0020): Debezium → Kafka Streams → service `dashboard`, không đọc Postgres. `scripts/dashboard.sh up`, rồi mở
+  http://localhost:58081/dashboard. Migration `V14` (`orders.paid_at`, `cdc_heartbeat`). Tổng 220 test pass.
+- **Kịch bản 5, chaos** (ADR-0021, `scripts/chaos.sh`): 14 kịch bản, invariant đúng ở tất cả. Tìm ra và đã sửa 5 lỗi thật, nặng nhất: v3 trả vé đã bán về kho khi Redis failover;
+  máy Redis hoặc Postgres biến mất thì app hay job nền đứng mãi.
+- **Chi phí** (`scripts/bench-cost.sh`): khoảng 18 giây CPU cho 1.000 đơn; gỡ phần chạy của Spring Modulith, bớt ~120 MB RAM mỗi JVM.
+- Kết quả: `docs/benchmarks/2026-12-23-p7-dashboard.md`, `-chaos.md`, `-cost.md`. 10 người xem dashboard bằng SQL làm số đơn/giây giảm ~80%; qua CDC gần như không đổi, trễ ~1,5 giây.
+- **DB dev ở máy chính vẫn ở V12**: chạy app một lần (V13, V14) rồi mới bật dashboard; lần đó job sẽ phát vé và gửi thư giả lập cho đơn cũ (xem P6).
+- **Máy khác, sau khi pull:** `docker compose up -d` để Postgres nhận `max_slot_wal_keep_size` (thêm `docker compose restart postgres` nếu container không được tạo lại).
+
 ### Việc tiếp theo
 
-1. P7 (đánh bóng), theo §7 và §8.
+1. Lộ trình P1–P7 đã xong. Còn phần mở rộng tuỳ chọn ở §7: resale, dynamic pricing, multi-region.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: Redis không đặt `maxmemory` (đầy thì bị giết thay vì từ chối ghi); chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.
@@ -259,3 +270,5 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
    của v2b chậm 4–5 lần ở cả hai bản.
 5. Còn hở từ P6: máy quét offline không biết vé đã dùng ở cổng khác; thư đã gửi chưa được dọn; tốc độ gửi thư tính theo từng instance; đơn 0 đồng vẫn đi qua
    cổng thanh toán; chưa có hoàn vé sau khi đã phát; dashboard Grafana chưa có panel cho P6; chưa đo voucher khi Postgres có hơn 2 CPU.
+6. Còn hở từ P7: v3 vẫn mất hold khi Redis failover (sao chép bất đồng bộ); chuyển sang replica là do script, chưa có Sentinel/Patroni; chưa có tracing (OpenTelemetry);
+   dashboard chưa phân quyền theo ban tổ chức và chưa có panel Grafana; bản tách tốn CPU Postgres nhiều hơn mà chưa rõ vì sao; job gửi thư hỏi DB 20 lần/giây lúc không có thư.

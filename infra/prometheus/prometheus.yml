@@ -7,7 +7,7 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       # app chạy trong compose (profile app) hoặc chạy trên host bằng ./gradlew bootRun
-      - targets: ["app:8080", "core:8080", "inventory:8080", "queue:8080", "host.docker.internal:8080"]
+      - targets: ["app:8080", "core:8080", "inventory:8080", "queue:8080", "dashboard:8080", "host.docker.internal:8080"]
   - job_name: postgres
     static_configs:
       - targets: ["postgres-exporter:9187"]

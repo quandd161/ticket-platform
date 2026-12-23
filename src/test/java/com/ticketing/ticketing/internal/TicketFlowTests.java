@@ -88,6 +88,8 @@ class TicketFlowTests extends SaleFlowTest {
         concurrently(i -> issuer.issueAll(), 6); // nhiều instance cùng chạy
 
         assertThat(orderStatus(standing)).isEqualTo("TICKET_ISSUED");
+        assertThat(jdbc.sql("SELECT id FROM orders WHERE performance_id = ? AND paid_at IS NOT NULL").param(perf).query(UUID.class).list())
+                .containsExactlyInAnyOrder(standing, seated); // dashboard chia doanh thu theo giờ này
         assertThat(tickets(standing, USER)).hasSize(2).allSatisfy(t -> assertThat(t.get("seatId")).isNull());
         assertThat(tickets(seated, USER)).hasSize(2).extracting(t -> t.get("seatId")).doesNotContainNull().doesNotHaveDuplicates();
         assertThat(tickets(unpaid, 2)).isEmpty();

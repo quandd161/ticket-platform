@@ -1,0 +1,64 @@
+{
+  "performanceId": 2,
+  "rate": 30,
+  "seconds": 20,
+  "paid": 600,
+  "failed": 0,
+  "dropped": 0,
+  "journeyMs": {
+    "med": 19,
+    "p(99)": 167.01,
+    "max": 197
+  },
+  "tickets": 600,
+  "mailsSentIncludingWarmup": 13058,
+  "idle": {
+    "cpuPercentOfOneCore": {
+      "core": 2.92,
+      "inventory": 2.09,
+      "queue": 1.88,
+      "postgres": 2.95,
+      "redis": 0.47,
+      "redpanda": 0.9,
+      "gateway": 0.19
+    },
+    "commitsPerS": 34.6,
+    "walBytesPerS": 12,
+    "rssMb": {
+      "core": 613,
+      "inventory": 342,
+      "queue": 239,
+      "postgres": 128,
+      "redis": 307,
+      "redpanda": 784,
+      "gateway": 30
+    }
+  },
+  "perOrder": {
+    "cpuMs": {
+      "core": 17.35,
+      "inventory": 6.55,
+      "queue": 1.55,
+      "postgres": 17.54,
+      "redis": 0.27,
+      "redpanda": 2.08,
+      "gateway": 1.04
+    },
+    "commits": 34.0,
+    "walKb": 14.0
+  },
+  "loadRssMb": {
+    "core": 614,
+    "inventory": 335,
+    "queue": 238,
+    "postgres": 131,
+    "redis": 307,
+    "redpanda": 784,
+    "gateway": 30
+  },
+  "jitMs": {
+    "core": 1090,
+    "inventory": 830,
+    "queue": 320
+  }
+}

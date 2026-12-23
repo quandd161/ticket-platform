@@ -33,7 +33,8 @@ sequenceDiagram
 
 1. **Trừ kho và event nằm trong cùng một Lua script**, nên không có khoảng hở giữa hai việc.
 2. **Mọi thay đổi kho đi cùng một đường.** Huỷ và hết hạn cũng đổi ở Redis trước rồi thành event, nên DB nhận đúng thứ tự.
-   Sweeper vẫn tìm hold quá hạn từ DB. Hold không có trong Redis thì sửa thẳng DB.
+   Sweeper vẫn tìm hold quá hạn từ DB. Hold không có trong Redis thì sửa thẳng DB. Từ [ADR-0021](0021-failure-handling.md), lần bán
+   (`CONVERTED`) còn được ghi thẳng vào DB cùng transaction với đơn.
 3. **At-least-once + idempotent.** Relay gửi lại cả lô khi lỗi. Worker dùng `ON CONFLICT DO NOTHING` và CAS, chỉ tính kho cho
    dòng thật sự đổi. Kafka listener thử lại mãi, vì mặc định của Spring Kafka là bỏ qua lô sau 10 lần.
 4. **Postgres là chốt chặn cuối.** Nếu Redis cho qua quá kho thật, `available >= 0` chặn lại và hold thừa bị từ chối.
@@ -55,7 +56,8 @@ sequenceDiagram
 - Đổi chiến lược khi đang chạy: phải chờ `unsettled = 0` rồi mới tắt v3, vì worker chỉ chạy ở v3. Kho có bucket (v2c)
   không dùng được với v3.
 - Lua script đụng key ở nhiều hash slot nên chưa chạy được trên Redis Cluster.
-- Nếu Redis mất dữ liệu làm `unsettled` kẹt lớn hơn 0, đối soát sẽ không tự sửa kho đó.
+- Redis mất dữ liệu làm `unsettled` kẹt lớn hơn 0 thì đối soát gửi một mốc theo cùng đường với event; mốc tới nơi mà kho không đổi thì đặt lại
+  bộ đếm. Trong lúc bán liên tục thì kho luôn đổi, nên việc sửa phải chờ tới lúc ngớt ([ADR-0021](0021-failure-handling.md)).
 - Idempotency-Key chỉ được nhớ ở Redis trong thời hạn hold + 1 giờ.
 
 ## Kiểm chứng

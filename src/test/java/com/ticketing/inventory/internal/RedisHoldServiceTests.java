@@ -202,6 +202,47 @@ class RedisHoldServiceTests {
         assertConsistent(perf, ga, 0);
     }
 
+    /** Redis failover mất lần giảm bộ đếm event và một lần trừ kho: đối soát vẫn phải tự chạy được. */
+    @Test
+    void reconcilerRecoversFromACounterThatNeverReachesZero() throws InterruptedException {
+        long perf = 6_020;
+        SaleFixtures.openSale(jdbc, perf, 10);
+        long ga = repo.insertGa(perf, 1, 1, 10);
+        holds.holdGa(1, perf, "stuck-1", ga, 1);
+        awaitSettled(ga);
+        redis.opsForHash().put("ga:" + ga, "unsettled", "7");
+        redis.opsForHash().put("ga:" + ga, "available", "10"); // đúng phải là 9
+
+        // Event thật đang bay thì không được đặt lại bộ đếm
+        var listener = listeners.getListenerContainer("inventory-ledger");
+        listener.pause();
+        try {
+            while (!listener.isContainerPaused()) {
+                Thread.sleep(20);
+            }
+            holds.holdGa(2, perf, "stuck-2", ga, 1);
+            reconciler.reconcile();
+            Thread.sleep(500);
+            assertThat(stock.level(ga).orElseThrow().unsettled()).isEqualTo(8);
+            holds.holdGa(3, perf, "stuck-3", ga, 1); // đi sau mốc: mốc này không còn giá trị
+        } finally {
+            listener.resume();
+        }
+        Instant deadline = Instant.now().plusSeconds(20);
+        while (repo.stockOf(ga).orElseThrow().available() != 7) {
+            assertThat(Instant.now()).isBefore(deadline);
+            Thread.sleep(20);
+        }
+        Thread.sleep(300);
+        assertThat(stock.level(ga).orElseThrow().unsettled()).isEqualTo(7);
+
+        reconciler.reconcile();
+        awaitSettled(ga);
+        reconciler.reconcile();
+        reconciler.reconcile();
+        assertConsistent(perf, ga, 7);
+    }
+
     @Test
     void userLimitIsEnforcedInRedisAndGivenBackOnRelease() throws InterruptedException {
         long perf = 6_008;

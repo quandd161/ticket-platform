@@ -154,17 +154,26 @@ class RedisHoldService implements Holds {
     /**
      * Chỉ bán hold đã nằm trong Postgres: trước đó {@link LedgerWriter} vẫn có thể từ chối nó, và user sẽ mất tiền mà
      * không có vé. Bình thường hold vào DB sau vài chục ms, sớm hơn nhiều so với lúc tiền về.
+     * <p>
+     * Ghi luôn vào Postgres, trong transaction của đơn, không chờ event: Redis failover có thể quên lần bán này cùng event của nó, và khi đó
+     * sweeper sẽ trả một vé đã bán về kho. Postgres cũng có tiếng nói cuối: Redis vừa failover có thể còn giữ một hold đã trả vé.
      */
     @Override
     public boolean convert(UUID holdId) {
         Hold hold = find(holdId).orElseThrow(() -> BusinessException.notFound("hold", holdId));
         return switch (hold.seated() ? RedisStock.ConvertOutcome.MISSING : stock.convert(hold)) {
-            case OK -> true;
             case NOT_ACTIVE -> false;
-            case MISSING -> Boolean.TRUE.equals(tx.execute(s -> repo.convert(holdId)));
+            case OK, MISSING -> Boolean.TRUE.equals(tx.execute(s -> repo.convert(holdId)));
             case NOT_SETTLED -> throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "hold-not-settled",
                     "The hold is still being written, retry shortly");
         };
+    }
+
+    /** Postgres còn ACTIVE thì hỏi Redis: transaction ghi lần bán có thể đã rollback, và event sẽ tới sau. */
+    @Override
+    public boolean isSold(UUID holdId) {
+        Hold.Status inDb = repo.findHold(holdId).map(Hold::status).orElse(Hold.Status.ACTIVE);
+        return inDb == Hold.Status.CONVERTED || inDb == Hold.Status.ACTIVE && Holds.super.isSold(holdId);
     }
 
     /**

@@ -30,6 +30,10 @@ docker compose --profile split up -d --build   # core + inventory + queue + gate
 scripts/bench-split.sh            # monolith so với tách service + giết service, DB riêng bench_* (~30 phút; PART=load|chaos)
 scripts/bench-after-sale.sh       # phát vé, giờ mở cổng, gửi thư, voucher nóng (~6 phút; PART=gate|notify|voucher)
 scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, bốc thăm (~4 phút)
+scripts/dashboard.sh up|status|down [db]   # Debezium + service dashboard
+scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
+scripts/bench-cost.sh             # CPU/RAM/commit mỗi đơn và lúc yên (~2 phút mỗi cấu hình; JFR=1 ghi hồ sơ CPU)
+scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 giây mỗi kịch bản, SCENARIOS="v3:redis-failover")
 ```
 
 ## Quy ước code
@@ -43,9 +47,9 @@ scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, b
   một `UPDATE` đơn giản. `V2C_BUCKETED` (ADR-0007) chỉ có lợi khi Postgres còn dư CPU.
 - Ghế (ADR-0012) luôn ghi thẳng Postgres, kể cả với v3; thứ tự khoá hold → quota → ghế. Hold ghế tạo ở `SeatHoldService`, sau đó đi
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
-- Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`; mặc định `monolith`). Module mới phải khai báo trong
+- Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`, `dashboard`; mặc định `monolith`). Module mới phải khai báo trong
   `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
-- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V14.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V15.
 - Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
 - Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
@@ -63,9 +67,12 @@ scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, b
 - Vé (ADR-0018): job phát vé lấy đơn `PAID` từ bảng `orders`, chuyển thành `TICKET_ISSUED`. Code hỏi "đơn đã trả tiền chưa" phải tính cả hai trạng thái.
   Job này tắt trong test (`ticketing.tickets.issuing: false`), test nào cần thì tự bật.
 - Gửi thư (ADR-0019): gọi `Notifications` trong cùng transaction với việc chính, không gọi thẳng nhà cung cấp.
+- Dashboard (ADR-0020): không đọc Postgres. Cần thêm cột thì thêm vào `column.include.list` trong `infra/debezium/connector.json`; không đưa QR, idempotency key
+  hay tài khoản ra Kafka. Đơn thành `PAID` phải đặt `paid_at`.
+- Kết nối tới thứ có thể biến mất (ADR-0021) phải có giới hạn chờ. Câu SQL dài hơn 30 giây sẽ bị cắt (`DB_SOCKET_TIMEOUT`).
 - Chạy thật phải đặt `JWT_SECRET`, `QUEUE_PASS_SECRET`, `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY`: mặc định trong repo chỉ dùng cho dev.
 - v3 (`V3_REDIS_KAFKA`, ADR-0008): mọi thay đổi kho đi Redis trước rồi thành event; không sửa kho thẳng ở DB khi hold còn
-  trong Redis. Bean chỉ của v3 gắn `@V3Only`; test v3 import `RedisKafkaContainers`.
+  trong Redis. Ngoại lệ: bán vé ghi `CONVERTED` thẳng vào Postgres trong transaction của đơn, vì Redis failover làm mất event (ADR-0021). Bean chỉ của v3 gắn `@V3Only`; test v3 import `RedisKafkaContainers`.
 
 ## Bẫy đã gặp
 
@@ -88,6 +95,11 @@ scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, b
   `REDIS_MEMORY` là Redis bị giết giữa lúc đo.
 - Hold quá hạn còn tồn thì sweeper và autovacuum tranh đĩa với phép đo: script đo phải chờ dọn xong (xem `bench-ga.sh`, `bench-waiting-room.sh`).
   Hold của lượt trước hết hạn **giữa** lượt sau (TTL 10 phút) cũng vậy; dùng DB riêng cho mỗi lượt thì tránh được (xem `bench-split.sh`).
+- Tắt Debezium mà không xoá slot thì Postgres giữ WAL chờ nó: luôn dùng `scripts/dashboard.sh down`. Offset của connector vẫn còn sau khi xoá connector;
+  không có slot mà còn offset thì Debezium bỏ qua bước chụp và dashboard trống trơn (`dashboard.sh` tự xoá).
+- k6 `--console-output` ghi nối tiếp vào file cũ. toxiproxy: toxic `latency` vẫn giao nốt dữ liệu sau khi server chết; đổi upstream lúc đang tải thì trả 503.
+- Docker cấp lại IP vừa trả: container thay thế nhận đúng IP cũ thì kết nối cũ bị từ chối ngay, không mô phỏng được "máy biến mất".
+- Test Kafka Streams phải có `state-dir` riêng: mặc định là `/tmp/kafka-streams`, giữ bảng của lần chạy trước.
 - `now()` trong Postgres đứng yên suốt transaction: đo thời gian một câu SQL thì dùng `pg_stat_statements`.
 - Kiểm tra invariant (`/api/admin/invariants/{perfId}`, `scripts/check-invariants.sql`) sau mọi load test; số hold
   không vượt số vé chưa chắc đã đúng (v0 làm kho "phình").

@@ -85,9 +85,9 @@ class OrderRepository {
     /** CAS. @return true nếu chính lời gọi này chuyển trạng thái. */
     boolean transition(UUID id, Collection<Status> from, Status to) {
         return jdbc.sql("""
-                UPDATE orders SET status = ?, version = version + 1, updated_at = now()
+                UPDATE orders SET status = ?, version = version + 1, updated_at = now(), paid_at = CASE WHEN ? THEN now() ELSE paid_at END
                 WHERE id = ? AND status = ANY(?)""")
-                .params(to.name(), id, names(from)).update() == 1;
+                .params(to.name(), to == Status.PAID, id, names(from)).update() == 1;
     }
 
     /** CAS chỉ khi đơn chưa hết hạn. */

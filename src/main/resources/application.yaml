@@ -19,6 +19,11 @@ spring:
       # Với virtual threads, pool DB là giới hạn đồng thời thật sự. Ghi giá trị này vào mọi benchmark.
       maximum-pool-size: 20
       connection-timeout: 5000
+      data-source-properties:
+        # Máy database biến mất thì không ai báo đóng kết nối. Không có giới hạn này, câu SQL đang chạy đợi mãi: mất dần chỗ trong pool, và job nền
+        # nào đang dở là đứng luôn (ADR-0021). Tính bằng giây; câu nào chạy lâu hơn (migration trên bảng lớn) sẽ bị cắt, khi đó đặt 0.
+        socketTimeout: ${DB_SOCKET_TIMEOUT:30}
+        connectTimeout: 3
   data:
     redis:   # chỉ v3 dùng
       host: localhost
@@ -53,7 +58,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health, info, metrics, prometheus, modulith
+        include: health, info, metrics, prometheus
   metrics:
     distribution:
       percentiles-histogram:

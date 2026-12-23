@@ -28,19 +28,24 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-validation")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
 	implementation("org.flywaydb:flyway-database-postgresql")
-	implementation("org.springframework.modulith:spring-modulith-starter-core")
-	implementation("org.springframework.modulith:spring-modulith-starter-insight")
+	// Chỉ annotation. Phần runtime và đo đạc của Modulith quét mọi class lúc chạy, tốn ~120 MB mỗi JVM; ranh giới module đã có ModularityTests kiểm tra
+	implementation("org.springframework.modulith:spring-modulith-api")
 	implementation("org.springframework.security:spring-security-crypto")
 	implementation("org.springframework.security:spring-security-oauth2-jose")   // chỉ dùng JWT, không bật Spring Security
+	implementation("org.apache.kafka:kafka-streams")   // dashboard
+	compileOnly("org.rocksdb:rocksdbjni")   // BoundedRocksDb; lúc chạy thì đi theo kafka-streams
 	implementation("com.google.zxing:core:3.5.3")   // vẽ mã QR
 	runtimeOnly("io.micrometer:micrometer-registry-prometheus")
 	runtimeOnly("org.postgresql:postgresql")
-	runtimeOnly("org.springframework.modulith:spring-modulith-runtime")
+	// Cho RedisConnectionConfig; máy khác Linux thì Lettuce tự dùng NIO
+	runtimeOnly("io.netty:netty-transport-native-epoll::linux-x86_64")
+	runtimeOnly("io.netty:netty-transport-native-epoll::linux-aarch_64")
 	testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-jdbc-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-validation-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+	testImplementation("org.apache.kafka:kafka-streams-test-utils")
 	testImplementation("org.springframework.boot:spring-boot-testcontainers")
 	testImplementation("org.springframework.modulith:spring-modulith-starter-test")
 	testImplementation("org.testcontainers:testcontainers-junit-jupiter")

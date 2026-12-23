@@ -18,11 +18,13 @@ import org.springframework.core.type.filter.TypeFilter;
 class DeploymentFilter implements TypeFilter, EnvironmentAware {
 
     enum Service {
-        MONOLITH, CORE, INVENTORY, QUEUE
+        MONOLITH, CORE, INVENTORY, QUEUE,
+        /** Bên đọc cho ban tổ chức (ADR-0020). Chạy cạnh monolith cũng như cạnh bản tách; không nối Postgres. */
+        DASHBOARD
     }
 
     private static final Set<Service> EVERYWHERE = EnumSet.allOf(Service.class);
-    private static final Set<Service> SPLIT = EnumSet.complementOf(EnumSet.of(Service.MONOLITH));
+    private static final Set<Service> SPLIT = EnumSet.of(Service.CORE, Service.INVENTORY, Service.QUEUE);
     private static final Set<Service> CORE = EnumSet.of(Service.MONOLITH, Service.CORE);
     private static final Set<Service> INVENTORY = EnumSet.of(Service.MONOLITH, Service.INVENTORY);
     private static final Set<Service> QUEUE = EnumSet.of(Service.MONOLITH, Service.QUEUE);
@@ -47,6 +49,7 @@ class DeploymentFilter implements TypeFilter, EnvironmentAware {
             Map.entry("waitingroom.internal.QueueGate", INVENTORY),
             Map.entry("waitingroom.internal.QueuePass", EnumSet.of(Service.MONOLITH, Service.INVENTORY, Service.QUEUE)),
             Map.entry("waitingroom.internal.Rooms", EnumSet.of(Service.MONOLITH, Service.INVENTORY, Service.QUEUE)),
+            Map.entry("dashboard.", EnumSet.of(Service.DASHBOARD)),
             Map.entry("remote.", SPLIT),
             Map.entry("remote.SagaKafkaConfig", EnumSet.of(Service.CORE, Service.INVENTORY)),
             Map.entry("remote.core.", EnumSet.of(Service.CORE)),

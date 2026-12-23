@@ -18,6 +18,9 @@ docker compose up -d                       # Postgres, Redis, Redpanda, Promethe
 # hoặc chạy tách thành core + inventory + queue sau gateway (dừng app ở trên trước, vì dùng chung cổng 8080):
 ./gradlew bootJar && docker compose --profile split up -d --build
 
+# dashboard cho ban tổ chức (ADR-0020), chạy cạnh app: http://localhost:58081/dashboard
+./gradlew bootJar && scripts/dashboard.sh up         # tắt bằng `scripts/dashboard.sh down`, đừng chỉ stop container
+
 ./gradlew test                             # unit + integration (Testcontainers) + kiểm tra ranh giới module
 ```
 
@@ -31,6 +34,8 @@ Cổng mặc định dưới đây; đổi trong `.env` (`APP_PORT`, `POSTGRES_P
 | Postgres | `localhost:55432`, db/user/pass `ticketing` |
 | Redis | `localhost:56379` |
 | Redpanda (Kafka API) | `localhost:59092` |
+| Dashboard ban tổ chức | http://localhost:58081/dashboard (sau `scripts/dashboard.sh up`) |
+| Kafka Connect (Debezium) | http://localhost:58083 |
 
 ## Load test
 
@@ -58,6 +63,15 @@ Sau khi bán: phát vé, giờ mở cổng, gửi thư, voucher nóng (~6 phút)
 
 Tách service (ADR-0016): so với monolith và thử giết service, `scripts/bench-split.sh` (~30 phút; `PART=load` hoặc `PART=chaos` để chạy một phần).
 
+Dashboard qua CDC so với hỏi thẳng DB (~8 phút): `scripts/bench-dashboard.sh`. Chi phí CPU, RAM mỗi đơn và lúc không có khách (~9 phút): `scripts/bench-cost.sh`.
+
+Chaos test (ADR-0021): giết từng thứ giữa lúc đang bán rồi đối chiếu vé, đơn, tiền. Stack riêng, không đụng dữ liệu đang có (~80 giây mỗi kịch bản):
+
+```bash
+scripts/chaos.sh                                  # tất cả
+SCENARIOS="v3:redis-failover" scripts/chaos.sh    # một kịch bản; danh sách ở đầu file
+```
+
 Chiến lược app dùng: `ticketing.inventory.ga-strategy` (`GA_STRATEGY=... docker compose --profile app up -d app`). Kiểm tra invariant bằng SQL:
 
 ```bash
@@ -81,10 +95,11 @@ src/main/java/com/ticketing/
   ticketing/   vé QR có chữ ký, soát vé (kể cả máy quét mất mạng)
   notification/ hàng đợi email, nhắc giờ mở bán, báo có vé trả lại, hộp thư giả lập
   audit/       kiểm tra invariant
+  dashboard/   số liệu bán vé cho ban tổ chức: đọc thay đổi từ Kafka, cộng dồn bằng Kafka Streams
   remote/      nối các service khi chạy tách: HTTP nội bộ, outbox, saga qua Kafka
 src/main/resources/db/   Flyway: migration, core, inventory; baseline = schema ban đầu của từng service
 k6/            kịch bản load test
-infra/         cấu hình Postgres, Prometheus, Grafana, gateway nginx
+infra/         cấu hình Postgres, Prometheus, Grafana, gateway nginx, Debezium, chaos test
 scripts/       SQL kiểm tra invariant
 ```
 

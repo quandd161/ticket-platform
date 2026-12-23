@@ -1,0 +1,46 @@
+package com.ticketing.dashboard.internal;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
+import tools.jackson.databind.PropertyNamingStrategies.SnakeCaseStrategy;
+import tools.jackson.databind.annotation.JsonNaming;
+
+/** Các dòng Debezium gửi tới, chỉ gồm cột cần dùng. Danh sách cột cho phép ra khỏi DB nằm ở infra/debezium/connector.json. */
+final class Rows {
+
+    private Rows() {
+    }
+
+    @JsonNaming(SnakeCaseStrategy.class)
+    record Order(long performanceId, String status, long totalAmount, long discountAmount, Instant paidAt) {
+
+        boolean counted() {
+            return paidAt != null && (status.equals("PAID") || status.equals("TICKET_ISSUED"));
+        }
+
+        Instant paidMinute() {
+            return paidAt.truncatedTo(ChronoUnit.MINUTES);
+        }
+    }
+
+    @JsonNaming(SnakeCaseStrategy.class)
+    record Ticket(long performanceId, long priceZoneId, String status) {
+    }
+
+    @JsonNaming(SnakeCaseStrategy.class)
+    record Performance(long id, long eventId, long venueId, Instant startsAt) {
+    }
+
+    record Event(String name) {
+    }
+
+    record Venue(String name) {
+    }
+
+    record PriceZone(String name, long price) {
+    }
+
+    record Heartbeat(Instant at) {
+    }
+}

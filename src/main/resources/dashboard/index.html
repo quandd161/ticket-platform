@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bán vé trực tiếp</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f5f5f4; --surface: #ffffff; --ink: #191919; --muted: #666666; --hairline: #e4e4e2;
+    --series: #257de0; --track: #cce3fd; --warning-bg: #fff3d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #101010; --surface: #191919; --ink: #efefef; --muted: #9c9c9c; --hairline: #2e2e2e;
+      --series: #338ced; --track: #0f3563; --warning-bg: #3d3115;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 16px; }
+  #warning { background: var(--warning-bg); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; }
+  .card { background: var(--surface); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .tiles .card { margin: 0; }
+  .value { font-size: 24px; font-weight: 600; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; }
+  .scroll { overflow-x: auto; }
+  th, td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--hairline); }
+  th { font-weight: 500; color: var(--muted); }
+  .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #shows button { all: unset; cursor: pointer; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+  #shows button:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+  #shows tr[aria-current] td { font-weight: 600; }
+  .meter { background: var(--track); height: 8px; border-radius: 4px; min-width: 90px; }
+  .meter i { display: block; height: 100%; border-radius: 4px; background: var(--series); }
+  #plot { position: relative; }
+  #plot svg { display: block; width: 100%; height: 220px; }
+  #plot text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  #tip { position: absolute; top: 0; pointer-events: none; background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; padding: 6px 9px; white-space: nowrap; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); }
+  input { font: inherit; padding: 6px 8px; width: min(420px, 100%); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="title">Bán vé trực tiếp</h1><span class="muted" id="place"></span></header>
+  <div id="warning" role="status" hidden></div>
+  <form class="card" id="login" hidden>
+    <label for="token">Trang này cần tài khoản admin. Dán token lấy từ POST /api/auth/login:</label><br>
+    <input id="token" type="password" autocomplete="off"> <button>Mở</button>
+  </form>
+  <div id="content" hidden>
+    <div class="tiles" id="tiles"></div>
+    <section class="card">
+      <h2>Doanh thu mỗi phút, 60 phút gần nhất</h2>
+      <div id="plot"><svg role="img" aria-label="Doanh thu mỗi phút trong 60 phút gần nhất"></svg><div id="tip" hidden></div></div>
+      <details><summary>Xem dạng bảng</summary><div class="scroll"><table id="minutes"></table></div></details>
+    </section>
+    <section class="card"><h2>Theo khu giá</h2><div class="scroll"><table id="zones"></table></div></section>
+  </div>
+  <section class="card" id="list" hidden><h2>Các suất diễn, doanh thu cao nhất trước</h2><div class="scroll"><table id="shows"></table></div></section>
+</main>
+<script>
+// Tên sự kiện do người khác nhập: chỉ đưa vào trang bằng textContent, không ghép chuỗi HTML.
+const $ = (id) => document.getElementById(id);
+const number = new Intl.NumberFormat('vi-VN');
+const compact = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumFractionDigits: 1 });
+const money = (v) => number.format(v) + '\u00a0₫';
+const clock = (iso) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+const STALE_AFTER_MS = 15000; // Debezium báo còn sống mỗi 5 giây
+let selected = Number(new URLSearchParams(location.search).get('performance')) || null;
+let token = sessionStorage.getItem('token');
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined && text !== null) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function table(target, heads, rows) { // heads: [chữ, là số?]
+  const head = el('tr');
+  heads.forEach(([text, isNumber]) => head.append(el('th', text, isNumber ? 'n' : '')));
+  const thead = el('thead'); thead.append(head);
+  const body = el('tbody');
+  rows.forEach((cells) => {
+    const tr = el('tr');
+    cells.forEach((c, i) => { const td = el('td', c instanceof Node ? null : c, heads[i][1] ? 'n' : ''); if (c instanceof Node) td.append(c); tr.append(td); });
+    body.append(tr);
+  });
+  target.replaceChildren(thead, body);
+  return body;
+}
+
+async function get(path) {
+  const res = await fetch(path, token ? { headers: { Authorization: 'Bearer ' + token } } : {});
+  if (res.status === 401 || res.status === 403) { $('login').hidden = false; throw new Error('Cần tài khoản admin.'); }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || 'Máy chủ trả lỗi ' + res.status);
+  $('login').hidden = true;
+  return res.json();
+}
+
+function showTiles(s) {
+  const tile = (label, value, note) => {
+    const c = el('div', null, 'card');
+    c.append(el('div', label, 'muted'), el('div', value, 'value'), el('div', note || '\u00a0', 'muted'));
+    return c;
+  };
+  $('tiles').replaceChildren(
+    tile('Doanh thu', money(s.revenue), s.discount ? 'đã trừ ' + money(s.discount) + ' giảm giá' : ''),
+    tile('Đơn đã trả tiền', number.format(s.orders)),
+    tile('Vé đã phát', number.format(s.ticketsIssued), s.revoked ? number.format(s.revoked) + ' vé bị thu hồi' : ''),
+    tile('Đã vào cửa', number.format(s.checkedIn), s.ticketsIssued ? (100 * s.checkedIn / s.ticketsIssued).toFixed(1).replace('.', ',') + '% số vé' : ''));
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+const shape = (tag, attrs, text) => {
+  const e = document.createElementNS(SVG, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text) e.textContent = text;
+  return e;
+};
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = 10 ** Math.floor(Math.log10(v));
+  return [1, 2, 3, 4, 5, 10].map((m) => m * p).find((m) => m >= v);
+}
+let bars = [];
+function showChart(sold) {
+  const svg = $('plot').querySelector('svg');
+  const W = svg.clientWidth, H = 220, left = 56, bottom = 22, top = 8;
+  const byMinute = new Map(sold.map((m) => [Date.parse(m.minute), m]));
+  const last = Math.max(Math.floor(Date.now() / 60000) * 60000, ...byMinute.keys());
+  bars = Array.from({ length: 60 }, (_, i) => { const t = last - (59 - i) * 60000; return { t, ...(byMinute.get(t) || { orders: 0, revenue: 0 }) }; });
+  const max = niceMax(Math.max(...bars.map((b) => b.revenue)));
+  const slot = (W - left) / 60, plotH = H - bottom - top;
+  const y = (v) => top + plotH * (1 - v / max);
+  const parts = [];
+  [0, max / 2, max].forEach((v) => {
+    parts.push(shape('line', { x1: left, x2: W, y1: y(v), y2: y(v), stroke: 'var(--hairline)' }));
+    parts.push(shape('text', { x: left - 8, y: y(v) + 4, 'text-anchor': 'end' }, compact.format(v)));
+  });
+  bars.forEach((b, i) => {
+    b.x = left + i * slot;
+    if (b.revenue > 0) {
+      const w = Math.min(24, Math.max(1, slot - 2)), h = Math.max(1, plotH * b.revenue / max), r = Math.min(4, w / 2, h);
+      const x0 = b.x + (slot - w) / 2, y0 = top + plotH;
+      parts.push(shape('path', { fill: 'var(--series)', d: `M${x0},${y0}v${-(h - r)}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z` }));
+    }
+    if (i % 15 === 0) parts.push(shape('text', { x: b.x, y: H - 6 }, clock(b.t)));
+  });
+  parts.push(shape('text', { x: W, y: H - 6, 'text-anchor': 'end' }, clock(last)));
+  svg.replaceChildren(...parts);
+  table($('minutes'), [['Phút'], ['Đơn', true], ['Doanh thu', true]], [...bars].reverse().filter((b) => b.orders)
+    .map((b) => [clock(b.t), number.format(b.orders), money(b.revenue)]));
+}
+$('plot').addEventListener('pointermove', (e) => { // cả cột từ trên xuống là vùng bắt chuột
+  const x = e.clientX - $('plot').getBoundingClientRect().left;
+  const b = bars.findLast((bar) => bar.x <= x);
+  $('tip').hidden = !b;
+  if (!b) return;
+  $('tip').replaceChildren(el('div', clock(b.t), 'muted'), el('div', money(b.revenue)), el('div', number.format(b.orders) + ' đơn', 'muted'));
+  $('tip').style.left = Math.min(x + 12, $('plot').clientWidth - $('tip').offsetWidth) + 'px';
+});
+$('plot').addEventListener('pointerleave', () => { $('tip').hidden = true; });
+
+function showZones(zones) {
+  table($('zones'), [['Khu'], ['Giá', true], ['Đã phát', true], ['Đã vào', true], ['Tỉ lệ vào cửa']], zones.map((z) => {
+    const meter = el('div', null, 'meter'), fill = el('i'), share = z.issued ? 100 * z.checkedIn / z.issued : 0;
+    fill.style.width = share + '%';
+    meter.append(fill); meter.title = share.toFixed(1).replace('.', ',') + '%';
+    return [z.name || 'Khu ' + z.priceZoneId, z.price === null ? '' : money(z.price), number.format(z.issued), number.format(z.checkedIn), meter];
+  }));
+}
+function showList(all) {
+  const body = table($('shows'), [['Suất diễn'], ['Diễn lúc'], ['Vé', true], ['Doanh thu', true]], all.map((s) => {
+    const pick = el('button', (s.event || 'Suất diễn') + ' #' + s.performanceId);
+    pick.addEventListener('click', () => { selected = s.performanceId; history.replaceState(null, '', '?performance=' + selected); refresh(); });
+    return [pick, s.startsAt ? new Date(s.startsAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '', number.format(s.ticketsIssued), money(s.revenue)];
+  }));
+  all.forEach((s, i) => { if (s.performanceId === selected) body.rows[i].setAttribute('aria-current', 'true'); });
+}
+
+let listAt = 0;
+async function refresh() {
+  try {
+    if (Date.now() - listAt > 5000 || !selected) {
+      const overview = await get('/api/admin/dashboard/performances');
+      selected ??= overview.performances[0]?.performanceId ?? null;
+      if (!document.activeElement?.closest('#shows')) showList(overview.performances); // không giật nút khỏi tay người dùng bàn phím
+      $('list').hidden = !overview.performances.length;
+      listAt = Date.now();
+    }
+    if (!selected) return warn('Chưa có đơn nào được trả tiền.');
+    const d = await get('/api/admin/dashboard/performances/' + selected);
+    $('content').hidden = false;
+    $('title').textContent = d.summary.event || 'Suất diễn #' + selected;
+    $('place').textContent = [d.summary.venue, d.summary.startsAt && new Date(d.summary.startsAt).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })].filter(Boolean).join(' · ');
+    showTiles(d.summary); showChart(d.minutes); showZones(d.zones);
+    const age = d.sourceAliveAt ? Date.now() - Date.parse(d.sourceAliveAt) : Infinity;
+    warn(age > STALE_AFTER_MS ? 'Số liệu đang đứng' + (d.sourceAliveAt ? ' từ ' + new Date(d.sourceAliveAt).toLocaleTimeString('vi-VN') : '') + '. Việc bán vé không bị ảnh hưởng.' : null);
+  } catch (e) {
+    warn(e instanceof TypeError ? 'Không kết nối được máy chủ. Số liệu trên trang là số cũ.' : e.message);
+  }
+}
+function warn(text) { $('warning').hidden = !text; $('warning').textContent = text || ''; }
+$('login').addEventListener('submit', (e) => { e.preventDefault(); token = $('token').value.trim(); sessionStorage.setItem('token', token); listAt = 0; refresh(); });
+async function loop() { if (!document.hidden) await refresh(); setTimeout(loop, 1000); }
+loop();
+</script>
+</body>
+</html>

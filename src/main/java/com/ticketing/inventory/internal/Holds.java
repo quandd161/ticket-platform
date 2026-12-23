@@ -39,6 +39,11 @@ interface Holds {
     /** @see com.ticketing.inventory.HoldSettlement#confirmSale */
     boolean convert(UUID holdId);
 
+    /** @see com.ticketing.inventory.HoldSettlement#isSold */
+    default boolean isSold(UUID holdId) {
+        return find(holdId).filter(h -> h.status() == Hold.Status.CONVERTED).isPresent();
+    }
+
     /**
      * Một lô của sweeper.
      *

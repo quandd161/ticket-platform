@@ -67,7 +67,8 @@ class LedgerWriter {
         apply(messages.stream().map(m -> json.readValue(m, HoldEvent.class)).toList());
     }
 
-    void apply(List<HoldEvent> events) {
+    void apply(List<HoldEvent> all) {
+        List<HoldEvent> events = all.stream().filter(e -> e.type() != HoldEvent.Type.CHECKPOINT).toList();
         try {
             applyInOneTransaction(events);
         } catch (ShortageException e) {
@@ -84,6 +85,7 @@ class LedgerWriter {
         // Sau COMMIT. Lỗi ở đây → Kafka gửi lại cả lô → mọi bước trên là no-op, rồi settle lại.
         events.stream().collect(Collectors.groupingBy(HoldEvent::gaInventoryId, TreeMap::new, Collectors.toList()))
                 .forEach(stock::settle);
+        ofType(all, HoldEvent.Type.CHECKPOINT).forEach(c -> stock.nothingInFlight(c.gaInventoryId(), c.stockVersion()));
         meters.counter("ticketing.ledger.events").increment(events.size());
         meters.counter("ticketing.ledger.batches").increment();
     }

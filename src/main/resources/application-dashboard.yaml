@@ -1,0 +1,33 @@
+# Service dashboard (ADR-0020): bên đọc cho ban tổ chức. Bật bằng SPRING_PROFILES_ACTIVE=dashboard, cạnh monolith hoặc bản tách service.
+# Chỉ cần Kafka. TOPIC_PREFIX phải trùng với TOPIC_PREFIX lúc đăng ký connector (scripts/dashboard.sh).
+ticketing:
+  service: dashboard
+  rate-limit:
+    enabled: false   # cần Redis
+spring:
+  application:
+    name: ticketing-dashboard
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+  kafka:
+    streams:
+      application-id: ${TOPIC_PREFIX:}dashboard
+      replication-factor: 1
+      properties:
+        # Chết giữa lúc cộng dồn thì bảng nguồn và tổng có thể lệch nhau mãi mãi. Hai cái phải được ghi trong cùng một transaction Kafka.
+        processing.guarantee: exactly_once_v2
+        # Mỗi lần commit là một transaction. 100 ms (mặc định) tốn hơn mà người xem không thấy khác, vì trang hỏi mỗi giây.
+        commit.interval.ms: 500
+        # Dùng chính topic CDC làm bản lưu của bảng nguồn, khỏi ghi thêm một bản
+        topology.optimization: all
+        rocksdb.config.setter: com.ticketing.dashboard.internal.BoundedRocksDb
+        deserialization.exception.handler: org.apache.kafka.streams.errors.LogAndContinueExceptionHandler
+        # Instance chết thì instance khác nhận việc sau chừng này
+        session.timeout.ms: 10000
+        heartbeat.interval.ms: 3000
+management:
+  health:
+    redis:
+      enabled: false

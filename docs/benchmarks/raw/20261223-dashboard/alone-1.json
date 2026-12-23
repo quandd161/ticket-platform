@@ -1,0 +1,30 @@
+{
+  "mode": "none",
+  "performanceId": 4,
+  "code": "HOT-1798006859602",
+  "vus": 64,
+  "seconds": 15,
+  "ordersPerSecond": 228,
+  "ok": 3425,
+  "exhausted": 0,
+  "failed": 0,
+  "checkoutMs": {
+    "avg": 132.14031557839414,
+    "med": 104.638302,
+    "p(95)": 338.6048735999999,
+    "p(99)": 540.0825495199998,
+    "max": 1160.582073
+  },
+  "dashboard": "alone",
+  "cpuMs": {
+    "app": 12110,
+    "postgres": 18407,
+    "redpanda": 223,
+    "connect": 612,
+    "dashboard": 231
+  },
+  "walFsync": {
+    "count": 6222,
+    "avgMs": 2.18
+  }
+}
