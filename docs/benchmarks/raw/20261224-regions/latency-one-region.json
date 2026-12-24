@@ -1,0 +1,83 @@
+{
+  "mode": "latency",
+  "seconds": 20,
+  "vusPerGroup": 5,
+  "performanceId": 1000000000004,
+  "failed": 0,
+  "groups": {
+    "vn": {
+      "page": {
+        "count": 197,
+        "perSecond": 9.8,
+        "med": 4,
+        "p(95)": 11.199999999999989,
+        "max": 20
+      },
+      "hold": {
+        "count": 197,
+        "perSecond": 9.8,
+        "med": 6,
+        "p(95)": 11.199999999999989,
+        "max": 32
+      },
+      "checkout": {
+        "count": 197,
+        "perSecond": 9.8,
+        "p(95)": 11.199999999999989,
+        "max": 17,
+        "med": 7
+      },
+      "pay": {
+        "count": 197,
+        "perSecond": 9.8,
+        "med": 34,
+        "p(95)": 45.39999999999998,
+        "max": 61
+      },
+      "ticket": {
+        "count": 192,
+        "perSecond": 9.6,
+        "med": 471,
+        "p(95)": 480,
+        "max": 634
+      }
+    },
+    "eu": {
+      "page": {
+        "count": 74,
+        "perSecond": 3.7,
+        "max": 217,
+        "med": 184,
+        "p(95)": 212.25
+      },
+      "hold": {
+        "count": 74,
+        "perSecond": 3.7,
+        "max": 250,
+        "med": 185,
+        "p(95)": 242.5
+      },
+      "checkout": {
+        "count": 73,
+        "perSecond": 3.6,
+        "med": 186,
+        "p(95)": 194.25,
+        "max": 208
+      },
+      "pay": {
+        "count": 73,
+        "perSecond": 3.6,
+        "max": 217,
+        "med": 212,
+        "p(95)": 215.25
+      },
+      "ticket": {
+        "count": 71,
+        "perSecond": 3.5,
+        "med": 648,
+        "p(95)": 884,
+        "max": 889
+      }
+    }
+  }
+}

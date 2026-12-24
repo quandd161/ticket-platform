@@ -1,0 +1,126 @@
+# Hai vùng trên một máy (ADR-0024), điều khiển bằng scripts/region.sh. Project khác tên nên không đụng tới compose.yaml; không có volume đặt tên, tắt là mất hết.
+#   Cụm 1: chủ ở vn, bản sao ở eu.   Cụm 2: chủ ở eu, bản sao ở vn.
+# Mọi thứ đi giữa hai vùng đều qua `wan` (toxiproxy), nơi tạo độ trễ và cắt mạng.
+name: ticketing-regions
+
+x-db: &db
+  image: postgres:18-alpine
+  environment: &db-env { POSTGRES_DB: ticketing, POSTGRES_USER: ticketing, POSTGRES_PASSWORD: ticketing }
+  command: ["postgres", "-c", "config_file=/etc/postgresql/postgres.conf"]
+  volumes: &db-files
+    - ./infra/region/postgres.conf:/etc/postgresql/postgres.conf:ro
+    - ./infra/region/allow-replication.sh:/docker-entrypoint-initdb.d/allow-replication.sh:ro
+    - ./infra/region/standby.sh:/standby.sh:ro
+  cpus: 1.5
+  mem_limit: 512m
+  shm_size: 128m
+  healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ticketing -d ticketing"], interval: 1s, retries: 60 }
+
+x-standby: &standby
+  <<: *db
+  user: postgres
+  entrypoint: ["/standby.sh"]
+  command: ["-c", "config_file=/etc/postgresql/postgres.conf"]
+
+x-app: &app
+  build: .
+  image: ticketing-regions-app
+  cpus: 1.5
+  mem_limit: 640m
+
+x-app-env: &app-env
+  SPRING_DATASOURCE_USERNAME: ticketing
+  SPRING_DATA_REDIS_PORT: 6379
+  RATE_LIMIT_ENABLED: "false"
+  TRUST_USER_HEADER: "true"
+  TICKETING_PAYMENT_GATEWAY_URL: http://gateway:8080
+  TICKETING_INVENTORY_HOLD_TTL: ${HOLD_TTL:-10m}
+  # Rút ngắn để đối soát kịp chạy trong lúc đo
+  TICKETING_PAYMENT_RECONCILE_AFTER: ${RECONCILE_AFTER:-10s}
+  TICKETING_PAYMENT_JOB_INTERVAL: 3s
+  TICKETING_ORDER_PAYMENT_GRACE: ${PAYMENT_GRACE:-30s}
+  TICKETING_INVENTORY_GA_STRATEGY: ${GA_STRATEGY:-V2B_LOCK_LATE_PRECHECK}
+  TICKETING_NOTIFICATION_INTERVAL: 1s
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError
+
+x-edge: &edge
+  image: nginx:1.29-alpine
+  volumes:
+    - ./infra/region/edge.conf.template:/etc/nginx/templates/default.conf.template:ro
+    - ./infra/region/writers.sh:/docker-entrypoint.d/05-writers.sh:ro
+  cpus: 1
+  mem_limit: 64m
+
+services:
+  # ---------- vùng vn ----------
+  db-c1-vn: *db
+  db-c2-vn:
+    <<: *standby
+    environment: { <<: *db-env, PRIMARY_HOST: wan, PRIMARY_PORT: 5422 }
+  redis-vn: &redis { image: "redis:8-alpine", cpus: 0.5, mem_limit: 128m }
+  app-c1-vn:
+    <<: *app
+    depends_on: { db-c1-vn: { condition: service_healthy } }
+    environment: { <<: *app-env, TICKETING_REGION_CELL: 1, SPRING_DATASOURCE_URL: "jdbc:postgresql://db-c1-vn:5432/ticketing", SPRING_DATA_REDIS_HOST: redis-vn,
+                   TICKETING_REGION_PEERS_2: "http://app-c2-vn:8080", TICKETING_PAYMENT_WEBHOOK_URL: "http://api:8080/api/payments/webhooks/mock?cell=1" }
+  app-c2-vn:
+    <<: *app
+    depends_on: { db-c2-vn: { condition: service_healthy } }
+    environment: { <<: *app-env, TICKETING_REGION_CELL: 2, SPRING_DATASOURCE_URL: "jdbc:postgresql://db-c2-vn:5432/ticketing", SPRING_DATA_REDIS_HOST: redis-vn,
+                   TICKETING_REGION_PEERS_1: "http://app-c1-vn:8080", TICKETING_PAYMENT_WEBHOOK_URL: "http://api:8080/api/payments/webhooks/mock?cell=2" }
+  edge-vn:
+    <<: *edge
+    environment: { REGION: vn, HOME_CELL: 1, PEER_PORT: 8102, EDGE_TOKEN: dev-only-edge-token }
+    ports: ["127.0.0.1:${EDGE_VN_PORT:-58101}:8080"]
+
+  # ---------- vùng eu ----------
+  db-c2-eu: *db
+  db-c1-eu:
+    <<: *standby
+    environment: { <<: *db-env, PRIMARY_HOST: wan, PRIMARY_PORT: 5411 }
+  redis-eu: *redis
+  app-c2-eu:
+    <<: *app
+    depends_on: { db-c2-eu: { condition: service_healthy } }
+    environment: { <<: *app-env, TICKETING_REGION_CELL: 2, SPRING_DATASOURCE_URL: "jdbc:postgresql://db-c2-eu:5432/ticketing", SPRING_DATA_REDIS_HOST: redis-eu,
+                   TICKETING_REGION_PEERS_1: "http://app-c1-eu:8080", TICKETING_PAYMENT_WEBHOOK_URL: "http://api:8080/api/payments/webhooks/mock?cell=2" }
+  app-c1-eu:
+    <<: *app
+    depends_on: { db-c1-eu: { condition: service_healthy } }
+    environment: { <<: *app-env, TICKETING_REGION_CELL: 1, SPRING_DATASOURCE_URL: "jdbc:postgresql://db-c1-eu:5432/ticketing", SPRING_DATA_REDIS_HOST: redis-eu,
+                   TICKETING_REGION_PEERS_2: "http://app-c2-eu:8080", TICKETING_PAYMENT_WEBHOOK_URL: "http://api:8080/api/payments/webhooks/mock?cell=1" }
+  edge-eu:
+    <<: *edge
+    environment: { REGION: eu, HOME_CELL: 2, PEER_PORT: 8101, EDGE_TOKEN: dev-only-edge-token }
+    ports: ["127.0.0.1:${EDGE_EU_PORT:-58102}:8080"]
+
+  # ---------- ngoài cả hai vùng ----------
+  wan:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host=0.0.0.0", "-config=/wan.json"]
+    volumes: ["./infra/region/wan.json:/wan.json:ro"]
+    ports: ["127.0.0.1:${WAN_PORT:-58475}:8474"]
+
+  # Tên `api` của webhook: như một bản ghi DNS trỏ tới cửa vào nào còn sống
+  api:
+    image: nginx:1.29-alpine
+    volumes: ["./infra/region/api.conf:/etc/nginx/conf.d/default.conf:ro"]
+    cpus: 0.5
+    mem_limit: 64m
+
+  # Cổng thanh toán giả lập: chính app này, chạy riêng với database riêng
+  gateway-db:
+    <<: *db
+    cpus: 1
+  gateway:
+    <<: *app
+    depends_on: { gateway-db: { condition: service_healthy } }
+    environment: { <<: *app-env, SPRING_DATASOURCE_URL: "jdbc:postgresql://gateway-db:5432/ticketing", SPRING_DATA_REDIS_HOST: redis-eu, TICKETING_PAYMENT_JOB_INTERVAL: 1h }
+    ports: ["127.0.0.1:${GATEWAY_BANK_PORT:-58103}:8080"]
+
+  k6:
+    profiles: ["loadtest"]
+    image: grafana/k6:latest
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes: ["./k6:/scripts:ro", "./docs/benchmarks/raw:/results"]
+    cpus: 1.5

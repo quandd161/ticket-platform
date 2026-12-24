@@ -75,14 +75,14 @@ class NotificationSender {
         var expired = batch.stream().filter(c -> c.expiresAt() != null && !c.expiresAt().isAfter(now)).toList();
         finish(expired.stream().map(Claimed::id).toList(), "EXPIRED", null);
         var live = batch.stream().filter(c -> !expired.contains(c)).toList();
-        var emails = users.emails(live.stream().map(Claimed::userId).distinct().toList());
+        var contacts = users.emails(live.stream().map(Claimed::userId).distinct().toList());
         var sent = new ConcurrentLinkedQueue<UUID>();
         try (var workers = Executors.newFixedThreadPool(props.concurrency(), Thread.ofVirtual().factory())) {
             for (Claimed c : live) {
                 workers.execute(() -> {
                     try {
-                        String to = emails.get(c.userId());
-                        var result = to == null ? new MailProvider.Result(false, "no email address")
+                        String to = contacts.askLater().contains(c.userId()) ? null : contacts.emails().get(c.userId());
+                        var result = to == null ? new MailProvider.Result(contacts.askLater().contains(c.userId()), "no email address")
                                 : provider.send(c.id(), to, c.subject(), c.body());
                         if (result.error() == null) {
                             sent.add(c.id());

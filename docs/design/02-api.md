@@ -14,6 +14,16 @@
 | Mã lỗi nghiệp vụ | `409 seat-unavailable`, `409 sold-out`, `422 limit-exceeded`, `403 sale-not-open`, `410 hold-expired`, `429 rate-limited` |
 | Lỗi tạm thời | `503`: hệ thống quá tải hoặc một service không trả lời (`service-unavailable`). Gọi lại với **cùng** `Idempotency-Key`. |
 
+**Khi chạy nhiều vùng** (ADR-0024). Client gọi cửa vào gần mình; cửa vào nhìn ID trong URL và gửi tới đúng nơi.
+
+| Chủ đề | Quy ước |
+|---|---|
+| URL không có ID | `POST /api/auth/*`, `GET /api/events`, API admin tạo mới: thêm `?cell=<số cụm>`. Không có thì là cụm của vùng đang gọi. Đăng nhập phải tới đúng cụm đã đăng ký; token dùng được ở mọi cụm |
+| `503 other-region-unreachable` | Đang tạm ngừng nhận tiền vì chưa chép được đơn sang vùng kia. Hold và đơn vẫn còn, gọi lại sau |
+| `503 read-only-region` | Đang chuyển vùng, chưa có gì được làm. Gọi lại với cùng `Idempotency-Key` |
+| `503 region-unavailable` | Cửa vào không gọi được vùng đang giữ sự kiện này. **Không biết request đã được làm hay chưa**: gọi lại với cùng `Idempotency-Key` |
+| Sau khi chuyển vùng | Hold hoặc đơn chưa trả tiền có thể biến mất (`404`): mua lại từ đầu |
+
 ## 1. Catalog (đọc)
 
 | Method | Path | Mô tả |
@@ -136,7 +146,7 @@ bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
 
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/mock-gateway/payments` | Tạo giao dịch theo `merchantRef` (idempotent) → `providerTxnId`, `redirectUrl` |
+| POST | `/mock-gateway/payments` | Tạo giao dịch theo `merchantRef` (idempotent), `notifyUrl` là nơi nhận webhook (trống = chính app này) → `providerTxnId`, `redirectUrl` |
 | POST | `/mock-gateway/pay/{providerTxnId}?outcome=SUCCESS\|FAIL` | "User bấm trả tiền"; gateway gửi webhook |
 | GET | `/mock-gateway/payments?merchantRef=` | Tra cứu trạng thái (đối soát) |
 | POST | `/mock-gateway/refunds?merchantRef=` | Hoàn tiền (idempotent) |

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.ticketing.region.Standby;
 import com.ticketing.shared.Ids;
 import com.ticketing.ticketing.TicketingApi;
 
@@ -16,10 +17,12 @@ class TicketTransfer implements TicketingApi {
 
     private final TicketRepository repo;
     private final TicketSigner signer;
+    private final Standby standby;
 
-    TicketTransfer(TicketRepository repo, TicketSigner signer) {
+    TicketTransfer(TicketRepository repo, TicketSigner signer, Standby standby) {
         this.repo = repo;
         this.signer = signer;
+        this.standby = standby;
     }
 
     @Override
@@ -32,6 +35,7 @@ class TicketTransfer implements TicketingApi {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<UUID> reissue(UUID ticketId, long from, long to) {
         return repo.retire(ticketId, from).map(old -> {
+            standby.commitWhenCopied(); // như lúc phát vé: mã mới và việc mã cũ chết phải có ở cả hai vùng
             UUID id = Ids.uuidV7();
             repo.insertReplacement(id, to, signer.sign(new TicketSigner.Content(id, old.performanceId(), old.priceZoneId(), old.seatId())), ticketId);
             return id;

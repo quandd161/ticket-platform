@@ -101,6 +101,13 @@ ticketing:
       availability-cache: 1s
       stream-interval: 1s
       max-viewers: 5000
+  region:
+    # Chạy ở nhiều vùng (ADR-0024). cell = 0: chỉ có một vùng, không dùng gì ở đây. Mọi app của một cụm có cùng số, dù ở vùng nào.
+    cell: 0
+    # Cụm khác → app của cụm đó trong cùng vùng này, ví dụ { 2: "http://app-c2:8080" }
+    peers: {}
+    token: ${REGION_TOKEN:dev-only-region-token}
+    copy-timeout: 5s
   identity:
     jwt-secret: ${JWT_SECRET:dev-only-jwt-key-dev-only-jwt-key}   # tối thiểu 32 byte
     token-ttl: 12h
@@ -145,6 +152,7 @@ ticketing:
     mock-gateway-enabled: true
     gateway-url: ""
     gateway-timeout: 3s
+    webhook-url: ""
     webhook-secret: ${PAYMENT_WEBHOOK_SECRET:dev-only-webhook-key}
     # reconcile-after + job-interval phải nhỏ hơn order.payment-grace, để webhook mất được phát hiện trước khi vé bị thu hồi
     reconcile-after: 1m

@@ -1,0 +1,2 @@
+latency average = 207.762 ms
+tps = 96.264113 (without initial connection time)

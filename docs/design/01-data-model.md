@@ -4,6 +4,9 @@
 > DB: PostgreSQL. Tiền lưu `BIGINT` theo đơn vị nhỏ nhất (VND → đồng), không dùng float.
 > Thời gian lưu `TIMESTAMPTZ`, luôn lấy từ server/DB (`now()`), không tin client.
 
+> **ID nói nó thuộc cụm nào khi chạy nhiều vùng (ADR-0024).** Số: `cụm × 10^12 + n`. UUID: version 8, hai chữ số hex sau version là số cụm (`xxxxxxxx-xxxx-8CCx-…`).
+> Chỉ có một vùng thì vẫn là sequence bình thường và UUIDv7. Bảng không có thêm cột nào; V17 chỉ thêm `mock_gateway_payment.notify_url`.
+
 ## 1. Tổng quan theo module
 
 ```mermaid

@@ -1,0 +1,25 @@
+{
+  "mode": "pay",
+  "seconds": 12,
+  "vusPerGroup": 150,
+  "performanceId": 1000000000007,
+  "failed": 0,
+  "groups": {
+    "vn": {
+      "hold": {
+        "count": 1902,
+        "perSecond": 158.5,
+        "med": 106,
+        "p(95)": 518.6999999999998,
+        "max": 1642
+      },
+      "pay": {
+        "count": 1764,
+        "perSecond": 147,
+        "med": 596,
+        "p(95)": 1110.6999999999998,
+        "max": 2226
+      }
+    }
+  }
+}

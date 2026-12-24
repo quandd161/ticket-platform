@@ -1,0 +1,8 @@
+[
+  {"name": "edge-vn", "listen": "0.0.0.0:8101", "upstream": "edge-vn:8080", "enabled": true},
+  {"name": "edge-eu", "listen": "0.0.0.0:8102", "upstream": "edge-eu:8080", "enabled": true},
+  {"name": "db-c1-vn", "listen": "0.0.0.0:5411", "upstream": "db-c1-vn:5432", "enabled": true},
+  {"name": "db-c1-eu", "listen": "0.0.0.0:5412", "upstream": "db-c1-eu:5432", "enabled": true},
+  {"name": "db-c2-vn", "listen": "0.0.0.0:5421", "upstream": "db-c2-vn:5432", "enabled": true},
+  {"name": "db-c2-eu", "listen": "0.0.0.0:5422", "upstream": "db-c2-eu:5432", "enabled": true}
+]

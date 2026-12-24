@@ -35,6 +35,8 @@ scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, b
 scripts/dashboard.sh up|status|down [db]   # Debezium + service dashboard
 scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
 scripts/bench-cost.sh             # CPU/RAM/commit mỗi đơn và lúc yên (~2 phút mỗi cấu hình; JFR=1 ghi hồ sơ CPU)
+scripts/region.sh up|status|cut|kill|failover|rejoin|down   # hai vùng trên một máy, stack riêng (chạy bootJar trước)
+scripts/bench-regions.sh          # nhiều vùng: PART=latency|hot|outage (outage ~2 phút mỗi kịch bản, SCENARIOS="kill split")
 scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 giây mỗi kịch bản, SCENARIOS="v3:redis-failover")
 ```
 
@@ -51,7 +53,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`, `dashboard`; mặc định `monolith`). Module mới phải khai báo trong
   `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
-- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V17.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V18.
 - Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
 - Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
@@ -78,7 +80,10 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Dashboard (ADR-0020): không đọc Postgres. Cần thêm cột thì thêm vào `column.include.list` trong `infra/debezium/connector.json`; không đưa QR, idempotency key
   hay tài khoản ra Kafka. Đơn thành `PAID` phải đặt `paid_at`.
 - Kết nối tới thứ có thể biến mất (ADR-0021) phải có giới hạn chờ. Câu SQL dài hơn 30 giây sẽ bị cắt (`DB_SOCKET_TIMEOUT`).
-- Chạy thật phải đặt `JWT_SECRET`, `QUEUE_PASS_SECRET`, `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY`: mặc định trong repo chỉ dùng cho dev.
+- Nhiều vùng (ADR-0024, module `region`): COMMIT mặc định không chờ vùng kia. Việc không rút lại được (nhận tiền, cho xem QR, chuyển tiền ra) phải gọi `Standby.awaitCopied()`
+  ngoài transaction, hoặc `commitWhenCopied()` trong transaction **không giữ dòng nóng**. Job mới tự động chỉ chạy ở vùng chủ; job làm mới bộ nhớ cho người xem thì gắn `@RunsOnStandby`.
+  ID mới lấy từ `Ids` hoặc sequence, đừng tự sinh: cửa vào đọc số cụm trong ID. API đọc công khai mới muốn đọc tại chỗ thì thêm vào `edge.conf.template` (`$anywhere`).
+- Chạy thật phải đặt `JWT_SECRET`, `QUEUE_PASS_SECRET`, `REGION_TOKEN`, `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY`: mặc định trong repo chỉ dùng cho dev.
 - v3 (`V3_REDIS_KAFKA`, ADR-0008): mọi thay đổi kho đi Redis trước rồi thành event; không sửa kho thẳng ở DB khi hold còn
   trong Redis. Ngoại lệ: bán vé ghi `CONVERTED` thẳng vào Postgres trong transaction của đơn, vì Redis failover làm mất event (ADR-0021). Bean chỉ của v3 gắn `@V3Only`; test v3 import `RedisKafkaContainers`.
 
@@ -109,6 +114,8 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - k6 `--console-output` ghi nối tiếp vào file cũ. toxiproxy: toxic `latency` vẫn giao nốt dữ liệu sau khi server chết; đổi upstream lúc đang tải thì trả 503.
 - Docker cấp lại IP vừa trả: container thay thế nhận đúng IP cũ thì kết nối cũ bị từ chối ngay, không mô phỏng được "máy biến mất".
 - Test Kafka Streams phải có `state-dir` riêng: mặc định là `/tmp/kafka-streams`, giữ bảng của lần chạy trước.
+- Vòng lặp nền viết `while (thread != null)` với `thread = ...start()`: luồng có thể chạy trước phép gán và thoát ngay. Dùng cờ riêng, đặt trước khi chạy.
+- Image nginx chỉ điền file template khi lệnh chạy là `nginx`; `localhost` trong container là IPv6 còn nginx chỉ nghe IPv4: healthcheck dùng `127.0.0.1`.
 - `now()` trong Postgres đứng yên suốt transaction: đo thời gian một câu SQL thì dùng `pg_stat_statements`.
 - Kiểm tra invariant (`/api/admin/invariants/{perfId}`, `scripts/check-invariants.sql`) sau mọi load test; số hold
   không vượt số vé chưa chắc đã đúng (v0 làm kho "phình").

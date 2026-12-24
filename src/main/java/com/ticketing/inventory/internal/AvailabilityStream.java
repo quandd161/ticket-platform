@@ -20,6 +20,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.ticketing.region.RunsOnStandby;
 import com.ticketing.inventory.GaAvailability;
 import com.ticketing.shared.BusinessException;
 
@@ -97,6 +98,7 @@ class AvailabilityStream {
         return viewer.emitter;
     }
 
+    @RunsOnStandby
     @Scheduled(fixedDelayString = "${ticketing.inventory.seats.stream-interval}")
     void poll() {
         channels.forEach((performanceId, channel) -> {

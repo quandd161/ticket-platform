@@ -56,7 +56,7 @@ class MockGateway {
         SUCCESS, FAIL
     }
 
-    record CreateTxn(UUID merchantRef, long amount, String currency, Instant expiresAt) {
+    record CreateTxn(UUID merchantRef, long amount, String currency, Instant expiresAt, String notifyUrl) {
     }
 
     record Txn(String providerTxnId, UUID merchantRef, long amount, String status, String redirectUrl) {
@@ -103,10 +103,10 @@ class MockGateway {
     Txn create(@RequestBody CreateTxn req) {
         return unreliable(() -> {
             jdbc.sql("""
-                    INSERT INTO mock_gateway_payment (txn_id, merchant_ref, amount, currency, status, expires_at)
-                    VALUES (?, ?, ?, ?, 'PENDING', ?) ON CONFLICT (merchant_ref) DO NOTHING""")
+                    INSERT INTO mock_gateway_payment (txn_id, merchant_ref, amount, currency, status, expires_at, notify_url)
+                    VALUES (?, ?, ?, ?, 'PENDING', ?, nullif(?, '')) ON CONFLICT (merchant_ref) DO NOTHING""")
                     .params("txn_" + UUID.randomUUID(), req.merchantRef(), req.amount(), req.currency(),
-                            Timestamp.from(req.expiresAt()))
+                            Timestamp.from(req.expiresAt()), req.notifyUrl())
                     .update();
             return find("merchant_ref = ?", req.merchantRef());
         });
@@ -173,18 +173,19 @@ class MockGateway {
         if (!chance(c.dropWebhookRate())) {
             byte[] body = json.writeValueAsBytes(Map.of("eventId", "evt_" + UUID.randomUUID(), "providerTxnId", txnId,
                     "merchantRef", txn.merchantRef(), "amount", txn.amount(), "status", txn.status()));
+            String url = jdbc.sql("SELECT coalesce(notify_url, ?) FROM mock_gateway_payment WHERE txn_id = ?")
+                    .params("http://localhost:" + env.getProperty("local.server.port") + "/api/payments/webhooks/mock", txnId).query(String.class).single();
             int copies = chance(c.duplicateWebhookRate()) ? 2 : 1;
             for (int i = 0; i < copies; i++) {
-                Thread.ofVirtual().name("mock-webhook").start(() -> deliver(body, c.webhookDelayMs()));
+                Thread.ofVirtual().name("mock-webhook").start(() -> deliver(url, body, c.webhookDelayMs()));
             }
         }
         return txn;
     }
 
     /** Gửi tới khi nhận 2xx, giãn dần 0,5s, 1s, 2s... Hết lượt thì thôi: merchant phải tự đối soát. */
-    private void deliver(byte[] body, int maxDelayMs) {
+    private void deliver(String url, byte[] body, int maxDelayMs) {
         pause(maxDelayMs == 0 ? 0 : ThreadLocalRandom.current().nextInt(maxDelayMs + 1));
-        String url = "http://localhost:" + env.getProperty("local.server.port") + "/api/payments/webhooks/mock";
         for (int attempt = 0; attempt < WEBHOOK_ATTEMPTS; attempt++) {
             try {
                 http.post().uri(url).contentType(MediaType.APPLICATION_JSON)

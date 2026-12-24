@@ -21,6 +21,9 @@ docker compose up -d                       # Postgres, Redis, Redpanda, Promethe
 # dashboard cho ban tổ chức (ADR-0020), chạy cạnh app: http://localhost:58081/dashboard
 ./gradlew bootJar && scripts/dashboard.sh up         # tắt bằng `scripts/dashboard.sh down`, đừng chỉ stop container
 
+# hai vùng trên một máy (ADR-0024), stack riêng, cửa vào ở cổng 58101 (vn) và 58102 (eu):
+./gradlew bootJar && scripts/region.sh up            # xem các lệnh khác (cắt mạng, chuyển vùng) bằng cách gọi không tham số; tắt bằng `down`
+
 ./gradlew test                             # unit + integration (Testcontainers) + kiểm tra ranh giới module
 ```
 
@@ -69,6 +72,9 @@ Tách service (ADR-0016): so với monolith và thử giết service, `scripts/b
 
 Dashboard qua CDC so với hỏi thẳng DB (~8 phút): `scripts/bench-dashboard.sh`. Chi phí CPU, RAM mỗi đơn và lúc không có khách (~9 phút): `scripts/bench-cost.sh`.
 
+Nhiều vùng (ADR-0024): khách ở xa chờ bao lâu, cái giá của việc chờ vùng kia, mất cả một vùng giữa lúc bán: `scripts/bench-regions.sh`
+(`PART=latency`, `hot` hoặc `outage`; ~2 phút mỗi kịch bản mất vùng).
+
 Chaos test (ADR-0021): giết từng thứ giữa lúc đang bán rồi đối chiếu vé, đơn, tiền. Stack riêng, không đụng dữ liệu đang có (~80 giây mỗi kịch bản):
 
 ```bash
@@ -102,10 +108,11 @@ src/main/java/com/ticketing/
   notification/ hàng đợi email, nhắc giờ mở bán, báo có vé trả lại, hộp thư giả lập
   audit/       kiểm tra invariant
   dashboard/   số liệu bán vé cho ban tổ chức: đọc thay đổi từ Kafka, cộng dồn bằng Kafka Streams
+  region/      nhiều vùng: app là chủ hay bản sao, chờ vùng kia có dữ liệu, gọi sang cụm khác
   remote/      nối các service khi chạy tách: HTTP nội bộ, outbox, saga qua Kafka
 src/main/resources/db/   Flyway: migration, core, inventory; baseline = schema ban đầu của từng service
 k6/            kịch bản load test
-infra/         cấu hình Postgres, Prometheus, Grafana, gateway nginx, Debezium, chaos test
+infra/         cấu hình Postgres, Prometheus, Grafana, gateway nginx, Debezium, chaos test, nhiều vùng
 scripts/       SQL kiểm tra invariant
 ```
 

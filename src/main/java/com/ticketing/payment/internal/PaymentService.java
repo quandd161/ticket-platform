@@ -27,6 +27,7 @@ import com.ticketing.payment.internal.GatewayClient.CreateTxn;
 import com.ticketing.payment.internal.GatewayClient.Txn;
 import com.ticketing.payment.internal.GatewayClient.TxnStatus;
 import com.ticketing.payment.internal.Payment.Status;
+import com.ticketing.region.Standby;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.shared.Ids;
 
@@ -59,11 +60,12 @@ class PaymentService implements PaymentApi {
     private final Notifications notifications;
     private final PaymentProperties props;
     private final TransactionTemplate tx;
+    private final Standby standby;
     private final Clock clock;
     private final MeterRegistry meters;
 
     PaymentService(PaymentRepository repo, OrderApi orders, List<PaymentTarget> targets, GatewayClient gateway, Notifications notifications,
-            PaymentProperties props, TransactionTemplate tx, Clock clock, MeterRegistry meters) {
+            PaymentProperties props, TransactionTemplate tx, Standby standby, Clock clock, MeterRegistry meters) {
         this.repo = repo;
         this.orders = orders;
         this.targets = targets.stream().collect(Collectors.toMap(PaymentTarget::kind, t -> t));
@@ -71,6 +73,7 @@ class PaymentService implements PaymentApi {
         this.notifications = notifications;
         this.props = props;
         this.tx = tx;
+        this.standby = standby;
         this.clock = clock;
         this.meters = meters;
     }
@@ -92,7 +95,8 @@ class PaymentService implements PaymentApi {
             }
         });
         if (payment.redirectUrl() == null) {
-            Txn txn = gateway.create(new CreateTxn(payment.id(), payment.amount(), payment.currency(), order.expiresAt()));
+            standby.awaitCopied(); // từ đây khách trả tiền được: vùng nào lên thay cũng phải biết giao dịch này để đối soát
+            Txn txn = gateway.create(new CreateTxn(payment.id(), payment.amount(), payment.currency(), order.expiresAt(), props.webhookUrl()));
             repo.saveTransaction(payment.id(), txn.providerTxnId(), txn.redirectUrl());
         }
         return repo.find(payment.id()).orElseThrow();
@@ -223,6 +227,9 @@ class PaymentService implements PaymentApi {
             page = repo.unfinished(status, before, after, props.jobBatchSize());
             if (page.isEmpty()) {
                 break;
+            }
+            if (status == Status.REFUND_PENDING) {
+                standby.awaitCopied(); // vùng khác đã lên thay thì có thể đã bán vé cho khoản này: không có xác nhận của nó thì không hoàn
             }
             try (var workers = Executors.newFixedThreadPool(props.jobConcurrency(), Thread.ofVirtual().factory())) {
                 for (Payment p : page) {

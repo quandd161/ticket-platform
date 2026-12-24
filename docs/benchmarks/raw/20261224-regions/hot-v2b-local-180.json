@@ -1,0 +1,18 @@
+{
+  "mode": "hot",
+  "seconds": 12,
+  "vusPerGroup": 50,
+  "performanceId": 1000000000003,
+  "failed": 0,
+  "groups": {
+    "vn": {
+      "hold": {
+        "count": 6500,
+        "perSecond": 541.7,
+        "med": 78,
+        "p(95)": 234,
+        "max": 613
+      }
+    }
+  }
+}

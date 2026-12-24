@@ -31,9 +31,11 @@ class DeploymentFilter implements TypeFilter, EnvironmentAware {
 
     private static final Map<String, Set<Service>> RUNS_IN = Map.ofEntries(
             Map.entry("shared.", EVERYWHERE),
+            Map.entry("region.", EVERYWHERE),
             Map.entry("identity.", EVERYWHERE),
             Map.entry("identity.internal.AuthController", CORE),
             Map.entry("identity.internal.AccountDirectory", CORE),
+            Map.entry("identity.internal.PeerAccounts", CORE),
             Map.entry("catalog.", CORE),
             Map.entry("campaign.", CORE),
             Map.entry("order.", CORE),

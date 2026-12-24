@@ -1,0 +1,78 @@
+# Cửa vào của một vùng (ADR-0024). Hai câu hỏi cho mỗi request: thuộc cụm nào (đọc từ ID trong URL, xem shared/Ids), và cụm đó đang ghi ở vùng nào
+# (/etc/nginx/cells/writers.map, do scripts/region.sh sửa). ${REGION} và ${PEER} do entrypoint của image nginx điền.
+resolver 127.0.0.11 valid=2s;
+
+# --- thuộc cụm nào ---
+map $uri $cell_of_id {
+    "~^/api/(?:[a-z-]+/)+(?<n>\d+)\d{12}(?:/|$)"                    $n;     # cụm × 10^12 + n
+    "~^/api/(?:[a-z-]+/)+[0-9a-f]{8}-[0-9a-f]{4}-801[0-9a-f]-"      1;      # UUID version 8, hai chữ số hex là số cụm
+    "~^/api/(?:[a-z-]+/)+[0-9a-f]{8}-[0-9a-f]{4}-802[0-9a-f]-"      2;
+}
+# Không có ID trong URL (danh sách sự kiện, đăng nhập, webhook...): client chọn bằng ?cell=, không chọn thì là cụm của vùng này
+map $cell_of_id $cell { "" $cell_asked; default $cell_of_id; }
+map $arg_cell   $cell_asked { "~^[12]$" $arg_cell; default $cell_default; }
+# Cửa vào vùng kia đã chọn cụm rồi mới chuyển sang đây: phải theo nó, nếu không "cụm của vùng này" lại đổi nghĩa giữa đường
+map "$trusted $http_x_cell" $cell_default { "1 1" 1; "1 2" 2; default ${HOME_CELL}; }
+
+# --- đọc tại chỗ được không: chỉ những thứ công khai, vốn đã được phép trễ một giây. Đơn và hold của khách thì luôn hỏi nơi ghi, để họ thấy ngay việc mình vừa làm ---
+map "$request_method $uri" $anywhere {
+    "~^GET /api/events(/\d+)?$"                                                                  1;
+    "~^GET /api/performances/\d+(/(seat-map|availability|availability/stream|prices|resale))?$" 1;
+    default 0;
+}
+
+map $cell $writer { include /etc/nginx/cells/writers.map; default none; }
+map $http_x_from_edge $trusted { "${EDGE_TOKEN}" 1; default 0; }
+map $trusted $client_ip { 1 $http_x_forwarded_for; default $remote_addr; }
+map $host $edge_token { default "${EDGE_TOKEN}"; }
+
+map "$anywhere $trusted $writer" $go {
+    "~^1"             local;
+    "~^0 1 "          local;   # vùng kia đã chuyển sang đây: không chuyển tiếp nữa, để không chạy vòng khi hai bảng lệch nhau
+    "~ ${REGION}$"    local;
+    default           peer;
+}
+map "$anywhere $cell" $local_app { "1 1" read-c1; "1 2" read-c2; "0 1" app-c1; default app-c2; }
+map $go $target { local $local_app; default peer; }
+
+upstream app-c1  { zone app-c1 64k;  server app-c1-${REGION}:8080 resolve max_fails=0; keepalive 64; }
+upstream app-c2  { zone app-c2 64k;  server app-c2-${REGION}:8080 resolve max_fails=0; keepalive 64; }
+# Bản sao ở đây chết thì đọc ở vùng kia: chậm hơn nhưng vẫn xem được
+upstream read-c1 { zone read-c1 64k; server app-c1-${REGION}:8080 resolve max_fails=1 fail_timeout=2s; server wan:${PEER_PORT} resolve backup; keepalive 64; }
+upstream read-c2 { zone read-c2 64k; server app-c2-${REGION}:8080 resolve max_fails=1 fail_timeout=2s; server wan:${PEER_PORT} resolve backup; keepalive 64; }
+upstream peer    { zone peer 64k;    server wan:${PEER_PORT} resolve max_fails=0; keepalive 256; }
+
+proxy_http_version 1.1;
+proxy_connect_timeout 2s;
+# Mạng giữa hai vùng đứt thì không ai báo. Dài hơn lần chờ lâu nhất của app (5 giây chờ vùng kia + gọi cổng thanh toán)
+proxy_read_timeout 10s;
+
+server {
+    listen 8080;
+    access_log off;
+
+    error_page 502 504 = @unavailable;
+    location @unavailable {
+        default_type application/problem+json;
+        add_header Retry-After 1 always;
+        return 503 '{"type":"https://ticketing.local/problems/region-unavailable","title":"region-unavailable","status":503,"detail":"The region that owns this event does not answer, retry shortly"}';
+    }
+
+    location /internal/ { return 404; }
+    location /actuator/ { return 404; }
+    location /mock-     { return 404; }
+    location = /edge/health { default_type text/plain; return 200 "${REGION}\n"; }
+
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    # Client không tự khai IP của mình được; riêng edge vùng kia (đi qua mạng nội bộ giữa hai vùng, có khoá chung) thì được tin
+    proxy_set_header X-Forwarded-For $client_ip;
+    proxy_set_header X-From-Edge $edge_token;
+    proxy_set_header X-Cell $cell;
+    proxy_set_header X-Region-Token "";
+    add_header X-Served-By "${REGION} $target" always;
+
+    # POST không tự gửi lại sang nơi khác: có thể đã được xử lý, client gửi lại với cùng Idempotency-Key
+    location ~ /availability/stream$ { proxy_buffering off; proxy_read_timeout 1h; proxy_pass http://$target; }
+    location / { proxy_next_upstream error timeout http_502 http_503; proxy_pass http://$target; }
+}

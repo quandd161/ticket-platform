@@ -24,6 +24,7 @@ import com.ticketing.notification.Notifications.Message;
 import com.ticketing.notification.Notifications.Priority;
 import com.ticketing.order.OrderApi;
 import com.ticketing.order.OrderApi.PaidOrder;
+import com.ticketing.region.Standby;
 import com.ticketing.shared.Ids;
 import com.ticketing.shared.LocalTimes;
 import com.ticketing.ticketing.internal.TicketRepository.NewTicket;
@@ -46,13 +47,14 @@ class TicketIssuer {
     private final TicketSigner signer;
     private final TicketingProperties props;
     private final TransactionTemplate tx;
+    private final Standby standby;
     private final Clock clock;
     private final MeterRegistry meters;
     /** Đơn có dữ liệu sai nên không phát vé được. Bỏ qua để không chặn các đơn khác; khởi động lại thì thử lại. */
     private final Set<UUID> broken = ConcurrentHashMap.newKeySet();
 
     TicketIssuer(OrderApi orders, CatalogApi catalog, Notifications notifications, TicketRepository repo, TicketSigner signer,
-            TicketingProperties props, TransactionTemplate tx, Clock clock, MeterRegistry meters) {
+            TicketingProperties props, TransactionTemplate tx, Standby standby, Clock clock, MeterRegistry meters) {
         this.orders = orders;
         this.catalog = catalog;
         this.notifications = notifications;
@@ -60,6 +62,7 @@ class TicketIssuer {
         this.signer = signer;
         this.props = props;
         this.tx = tx;
+        this.standby = standby;
         this.clock = clock;
         this.meters = meters;
         meters.gaugeCollectionSize("ticketing.tickets.broken-orders", List.of(), broken);
@@ -67,7 +70,7 @@ class TicketIssuer {
 
     @Scheduled(fixedDelayString = "${ticketing.tickets.issue-interval}")
     void scheduled() {
-        if (props.issuing()) {
+        if (props.issuing() && standby.isReachable()) {
             issueAll();
         }
     }
@@ -103,6 +106,7 @@ class TicketIssuer {
     }
 
     private int issueTogether(List<UUID> ids) {
+        standby.commitWhenCopied(); // khách đã thấy mã QR thì vùng nào lên thay cũng phải có đúng mã đó
         List<PaidOrder> locked = orders.lockPaid(ids);
         if (locked.isEmpty()) {
             return 0;

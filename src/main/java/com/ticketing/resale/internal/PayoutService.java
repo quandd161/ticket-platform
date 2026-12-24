@@ -17,6 +17,7 @@ import com.ticketing.notification.Notifications.Priority;
 import com.ticketing.payment.PaymentApi;
 import com.ticketing.resale.internal.ResaleRepository.Listing;
 import com.ticketing.resale.internal.ResaleRepository.Payout;
+import com.ticketing.region.Standby;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.ticketing.TicketingApi;
 
@@ -34,17 +35,19 @@ class PayoutService {
     private final Notifications notifications;
     private final ResaleProperties props;
     private final TransactionTemplate tx;
+    private final Standby standby;
     private final Clock clock;
     private final MeterRegistry meters;
 
     PayoutService(ResaleRepository repo, TicketingApi tickets, PaymentApi payments, Notifications notifications, ResaleProperties props,
-            TransactionTemplate tx, Clock clock, MeterRegistry meters) {
+            TransactionTemplate tx, Standby standby, Clock clock, MeterRegistry meters) {
         this.repo = repo;
         this.tickets = tickets;
         this.payments = payments;
         this.notifications = notifications;
         this.props = props;
         this.tx = tx;
+        this.standby = standby;
         this.clock = clock;
         this.meters = meters;
     }
@@ -57,6 +60,9 @@ class PayoutService {
         List<Payout> page;
         do {
             page = repo.duePayouts(now, after, props.jobBatchSize());
+            if (!page.isEmpty()) {
+                standby.awaitCopied(); // như lúc hoàn tiền: vùng chủ cũ đang bị cô lập không được chuyển tiền ra
+            }
             for (Payout p : page) {
                 try {
                     paid += settle(p) ? 1 : 0;

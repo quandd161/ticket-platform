@@ -1,0 +1,53 @@
+{
+  "performanceId": 1000000000002,
+  "promises": {
+    "holds": 267,
+    "holdsLost": 1,
+    "orders": 241,
+    "ordersLost": 9,
+    "paid": 230,
+    "paidGotTicket": 230,
+    "paidRefunded": 0,
+    "paidGotNothing": 0,
+    "moneyNobodyKnows": 0,
+    "refundedButHasTicket": 0,
+    "qrShown": 220,
+    "qrDead": 0
+  },
+  "settledS": 0,
+  "invariants": "ĐÚNG",
+  "longestPause": {
+    "hold-vn": {
+      "seconds": 0.391,
+      "from": 2.767
+    },
+    "hold-eu": {
+      "seconds": 10.267,
+      "from": 12.632
+    },
+    "pay-vn": {
+      "seconds": 22.536,
+      "from": 12.464
+    },
+    "pay-eu": {
+      "seconds": 10.175,
+      "from": 12.703
+    }
+  },
+  "errors": {
+    "503 other-region-unreachable": 720,
+    "503 region-unavailable": 15,
+    "0 -": 7
+  },
+  "denied": {
+    "410 /api/orders/:id/payments": 11
+  },
+  "gaveUp": 10,
+  "timelineS": {
+    "cut": 0.0,
+    "operator": 5.085,
+    "switched": 6.253,
+    "healed": 16.391,
+    "rejoined": 59.39
+  }
+}

@@ -256,7 +256,7 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
   máy Redis hoặc Postgres biến mất thì app hay job nền đứng mãi.
 - **Chi phí** (`scripts/bench-cost.sh`): khoảng 18 giây CPU cho 1.000 đơn; gỡ phần chạy của Spring Modulith, bớt ~120 MB RAM mỗi JVM.
 - Kết quả: `docs/benchmarks/2026-12-23-p7-dashboard.md`, `-chaos.md`, `-cost.md`. 10 người xem dashboard bằng SQL làm số đơn/giây giảm ~80%; qua CDC gần như không đổi, trễ ~1,5 giây.
-- **DB dev ở máy chính vẫn ở V12**: chạy app một lần (V13–V16) rồi mới bật dashboard; lần đó job sẽ phát vé và gửi thư giả lập cho đơn cũ (xem P6).
+- **DB dev ở máy chính vẫn ở V12**: chạy app một lần (V13–V17) rồi mới bật dashboard; lần đó job sẽ phát vé và gửi thư giả lập cho đơn cũ (xem P6).
 - **Máy khác, sau khi pull:** `docker compose up -d` để Postgres nhận `max_slot_wal_keep_size` (thêm `docker compose restart postgres` nếu container không được tạo lại).
 
 ### Đã xong (phiên 2026-12-23 — mở rộng: bán lại vé)
@@ -274,9 +274,18 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Giá đã ra khỏi `/seat-map`, sang `GET /api/performances/{id}/prices`. Invariant mới `priceMismatches`.
 - Kết quả (`docs/benchmarks/2026-12-23-dynamic-pricing.md`, người mua là mô hình giả định): vé nóng thu +35%, vé ế thu −19%; không ai trả nhiều hơn giá đã thấy; không thấy chi phí thêm.
 
+### Đã xong (phiên 2026-12-23 → 24 — mở rộng: nhiều vùng)
+
+- Module `region` (ADR-0024), migration `V17`, stack hai vùng `compose.regions.yaml` + `scripts/region.sh`. Mỗi suất diễn thuộc một cụm có một vùng chủ và một bản sao; ID mang số cụm;
+  đọc công khai tại chỗ; chỉ chờ vùng kia trước khi nhận tiền, cho xem QR, chuyển tiền ra. **Mặc định vẫn là một vùng** (`ticketing.region.cell=0`), không có gì đổi. Tổng 315 test pass.
+- Kết quả (`docs/benchmarks/2026-12-24-multi-region.md`): vùng chủ chết hoặc mạng đứt, 0 khách mất tiền (sao chép kiểu thường: 26 và 119). Chờ ở mọi COMMIT thì dòng kho nóng còn
+  ~5 vé/giây thay vì ~540. Vùng phụ chết thì ngừng nhận tiền cho tới khi người trực gõ `alone`.
+- Năm lỗi thật tìm thấy nhờ phá cả hệ thống, nặng nhất: `rejoin` xoá nhầm vùng chủ mới; app không biết mình đã lên làm chủ.
+- `@EnableScheduling` đã chuyển vào `region.internal.RegionConfig`: job chỉ chạy khi database là chủ.
+
 ### Việc tiếp theo
 
-1. Lộ trình P1–P7, resale và dynamic pricing đã xong. Phần mở rộng tuỳ chọn cuối cùng ở §7: multi-region.
+1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: Redis không đặt `maxmemory` (đầy thì bị giết thay vì từ chối ghi); chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.
@@ -290,3 +299,5 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 7. Còn hở từ resale: chưa có chuyển nhượng miễn phí; chưa có luồng huỷ hay dời suất diễn nên tiền đang giữ phải xử lý tay; giới hạn vé mua lại tính riêng với đợt bán chính;
    chưa đo chợ trăm nghìn tin.
 8. Còn hở từ giá động: chu kỳ đầu sau khi mở bán giá bị hạ oan vì đếm vé từ lúc checkout chứ không từ lúc giữ; chưa đo khi tách service hay nhiều instance.
+9. Còn hở từ nhiều vùng: chưa có báo cáo đối chiếu với cổng thanh toán sau khi chuyển vùng; tài khoản và voucher theo từng cụm; hàng đợi phòng chờ mất khi chuyển vùng; chỉ chạy với monolith
+   và kho trong Postgres; chuyển vùng do người ra lệnh; chưa có dashboard ở chế độ này.

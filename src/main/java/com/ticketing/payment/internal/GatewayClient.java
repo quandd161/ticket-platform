@@ -26,7 +26,7 @@ class GatewayClient {
         PENDING, SUCCEEDED, FAILED, EXPIRED, REFUNDED
     }
 
-    record CreateTxn(UUID merchantRef, long amount, String currency, Instant expiresAt) {
+    record CreateTxn(UUID merchantRef, long amount, String currency, Instant expiresAt, String notifyUrl) {
     }
 
     record Txn(String providerTxnId, UUID merchantRef, long amount, TxnStatus status, String redirectUrl) {

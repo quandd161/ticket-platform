@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.ticketing.region.RunsOnStandby;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.waitingroom.Room;
 import com.ticketing.waitingroom.RoomSource;
@@ -49,6 +50,7 @@ class Rooms {
         byPerformance = source.all().stream().collect(Collectors.toMap(Room::performanceId, Function.identity()));
     }
 
+    @RunsOnStandby
     @Scheduled(fixedDelayString = "${ticketing.waiting-room.refresh}")
     void refresh() {
         load(); // lỗi → ném ra, giữ nguyên cấu hình cũ
