@@ -302,12 +302,19 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
   Các script cũ chưa có bước đó.
 - **Máy đang chạy dashboard, sau khi pull:** cột mới nằm trong `infra/debezium/connector.json`, nên chạy `scripts/dashboard.sh down` rồi `up`.
 
+### Đã xong (phiên 2026-12-24 — Redis đầy)
+
+- `maxmemory` = nửa RAM container, tính trong `infra/redis/start.sh` (ADR-0027). Đầy thì từ chối hold mới và người mới vào hàng đợi (503); checkout, trả tiền, trả vé, ghi sổ vẫn chạy
+  nhờ cờ `allow-oom`. Tổng 395 test pass.
+- Kết quả (`docs/benchmarks/2026-12-24-redis-full.md`): trước đây Redis bị giết và có lượt 25 khách trả tiền mà kẹt vé; giờ 0. Chỉ đặt `maxmemory` mà không sửa code thì không ai trả tiền được lúc đầy.
+- Kịch bản mới `v3:redis-full` trong `scripts/chaos.sh`. **Máy khác sau khi pull:** `docker compose up -d redis` để nhận cấu hình mới (dữ liệu giữ nguyên).
+
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: Redis không đặt `maxmemory` (đầy thì bị giết thay vì từ chối ghi); chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.
+3. Còn hở, chưa làm: Prometheus chưa thu số liệu Redis nên không có cảnh báo trước khi đầy; hold đã trả còn nằm trong Redis tới 1 giờ sau hạn nên đầy vì hold thì lâu mới vơi; chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.
 4. Còn hở từ P5: chưa thử nhiều instance mỗi service, chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.

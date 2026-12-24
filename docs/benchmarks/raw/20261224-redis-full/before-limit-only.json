@@ -1,0 +1,81 @@
+{
+  "performanceId": 1,
+  "gaInventoryId": 1,
+  "requests": 6443,
+  "errors": 1559,
+  "refused": 0,
+  "gaveUp": 0,
+  "stepMs": {
+    "med": 14,
+    "p(99)": 270.3600000000006,
+    "max": 12341
+  },
+  "scenario": "v3-redis-full",
+  "settledS": 25,
+  "promises": {
+    "holdsPromised": 1320,
+    "holdsLost": 0,
+    "ordersPromised": 1188,
+    "ordersLost": 0,
+    "moneyTaken": 1188,
+    "paidGotTickets": 1188,
+    "paidRefunded": 0,
+    "paidGotNothing": 0,
+    "soldTicketsBackInStock": 0,
+    "ticketsIssued": 1188
+  },
+  "dbConnectionsStuck": 0,
+  "invariants": {
+    "performanceId": 1,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 1,
+        "total": 20000,
+        "available": 18812,
+        "held": 0,
+        "sold": 1188,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "seats": {
+      "total": 0,
+      "available": 0,
+      "held": 0,
+      "sold": 0,
+      "mismatches": 0
+    },
+    "overdueActiveHolds": 0,
+    "quotaViolations": 0,
+    "orderMismatches": 0,
+    "paymentMismatches": 0,
+    "ticketMismatches": 0,
+    "voucherMismatches": 0,
+    "resaleMismatches": 0,
+    "priceMismatches": 0,
+    "changeMismatches": 0,
+    "redis": [
+      {
+        "gaInventoryId": 1,
+        "redisAvailable": 18812,
+        "dbAvailable": 18812,
+        "unsettled": 0,
+        "ok": true
+      }
+    ]
+  },
+  "errorWindowS": [
+    18,
+    30
+  ],
+  "whileFull": {
+    "H": 0,
+    "O": 0,
+    "P": 0,
+    "E": 1433,
+    "errors": {
+      "500": 1433
+    }
+  }
+}

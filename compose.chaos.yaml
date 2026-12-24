@@ -17,13 +17,14 @@ services:
 
   redis-primary: &redis
     image: redis:8-alpine
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--repl-diskless-sync-delay", "0"]
+    command: ["sh", "/start.sh", "--appendonly", "yes", "--appendfsync", "everysec", "--repl-diskless-sync-delay", "0"]
+    volumes: ["./infra/redis/start.sh:/start.sh:ro"]
     cpus: 1
     mem_limit: 512m
 
   redis-replica: # nhận dữ liệu qua toxiproxy, để tạo được độ trễ sao chép
     <<: *redis
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--replicaof", "toxiproxy", "6380"]
+    command: ["sh", "/start.sh", "--appendonly", "yes", "--appendfsync", "everysec", "--replicaof", "toxiproxy", "6380"]
     depends_on: { toxiproxy: { condition: service_started } }
 
   redpanda:

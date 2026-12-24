@@ -14,6 +14,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.RedisCallback;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
@@ -33,6 +35,8 @@ class WaitingRoomTests extends SaleFlowTest {
     RedisQueue queue;
     @Autowired
     WaitingRoomService rooms;
+    @Autowired
+    StringRedisTemplate redis;
 
     @AfterEach
     void removeRoom() {
@@ -80,6 +84,30 @@ class WaitingRoomTests extends SaleFlowTest {
         String extended = (Long.parseLong(pass.substring(0, 13)) + 1) + pass.substring(13);
         assertProblem(holdWith(extended, 2), 403, "queue-required");
         assertProblem(call(HttpMethod.GET, "/api/performances/" + perf + "/queue", 77, "-", null), 404, "not-found");
+    }
+
+    /** Redis đầy (ADR-0027): người mới phải thử lại sau, người đã xếp hàng vẫn được cho vào. */
+    @Test
+    void fullRedisTurnsAwayNewcomersButKeepsServingTheQueue() {
+        open(-1, 100, 100, 60);
+        assertThat(join(1).getBody()).containsEntry("state", "WAITING");
+        maxMemory("1");
+        try {
+            assertProblem(join(2), 503, "overloaded");
+            assertThat(join(1).getBody()).containsEntry("state", "WAITING").containsEntry("ticket", 1);
+            rooms.admit();
+            assertThat(look(1)).containsEntry("state", "ADMITTED");
+        } finally {
+            maxMemory("0");
+        }
+        assertThat(join(2).getBody()).containsEntry("state", "WAITING").containsEntry("ticket", 2);
+    }
+
+    private void maxMemory(String bytes) {
+        redis.execute((RedisCallback<Void>) c -> {
+            c.serverCommands().setConfig("maxmemory", bytes);
+            return null;
+        });
     }
 
     @Test

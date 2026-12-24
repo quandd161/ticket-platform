@@ -25,6 +25,11 @@ class ProblemHandlerTests {
             throw new RedisSystemException("Error in execution", new RedisLoadingException("LOADING Redis is loading the dataset in memory"));
         }
 
+        @GetMapping("/full")
+        void full() {
+            throw new RedisSystemException("Error in execution", new RedisCommandExecutionException("OOM command not allowed when used memory > 'maxmemory'."));
+        }
+
         @GetMapping("/script-bug")
         void scriptBug() {
             throw new RedisSystemException("Error in execution", new RedisCommandExecutionException("ERR user_script:1: attempt to index nil"));
@@ -36,6 +41,11 @@ class ProblemHandlerTests {
     @Test
     void redisLoadingItsDatasetIsOverloaded() throws Exception {
         mvc.perform(get("/loading")).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.title").value("overloaded"));
+    }
+
+    @Test
+    void fullRedisIsOverloaded() throws Exception {
+        mvc.perform(get("/full")).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.title").value("overloaded"));
     }
 
     @Test

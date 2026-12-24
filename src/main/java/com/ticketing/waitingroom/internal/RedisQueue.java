@@ -59,9 +59,10 @@ class RedisQueue {
 
     /**
      * Cho vào theo token bucket (dồn tối đa 1 giây) và không quá maxActive người cùng lúc. Trạng thái nằm ở Redis nên bao nhiêu
-     * instance cùng gọi thì tổng tốc độ vẫn vậy. Trả về tổng số người đã cho vào.
+     * instance cùng gọi thì tổng tốc độ vẫn vậy. Trả về tổng số người đã cho vào. Redis đầy vẫn chạy (allow-oom, ADR-0027): chỉ người mới bị từ chối.
      */
     private static final RedisScript<Long> ADMIT = new DefaultRedisScript<>("""
+            #!lua flags=allow-oom
             local t = redis.call('TIME')
             local now = t[1] * 1000 + math.floor(t[2] / 1000)
             local m = redis.call('HMGET', KEYS[3], 'admitted', 'tokens', 'last')

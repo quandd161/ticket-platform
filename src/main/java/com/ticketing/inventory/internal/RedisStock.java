@@ -29,6 +29,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <li>{@code returned:<ticket>} hash: vé đã về kho, để lệnh trả đến lần nữa không cộng thêm</li>
  * <li>{@code ga:events} stream: event chờ {@link EventRelay} gửi sang Kafka, kèm key Kafka</li>
  * </ul>
+ * Redis đầy ({@code maxmemory}) thì từ chối hold mới, còn script nào đưa việc dở dang tới cùng thì vẫn chạy: xem {@link #EVEN_WHEN_FULL}.
+ * <p>
  * Script đụng nhiều key khác hash slot: chỉ dùng với Redis một node, chưa dùng được với Redis Cluster.
  */
 @Component
@@ -45,6 +47,12 @@ class RedisStock {
 
     /** Lệnh trả vé được gửi lại trong vòng vài giây tới vài phút; quá chừng này thì bảng returned_ticket chặn ở DB và đối soát sửa lại Redis. */
     private static final Duration KEEP_RETURNED = Duration.ofDays(1);
+
+    /**
+     * Đặt ở đầu script trả vé, chốt bán, ghi sổ: chạy cả khi Redis đã đầy (ADR-0027). Chúng thêm rất ít, và chính chúng giải phóng bộ nhớ và kho.
+     * Script tạo hold mới thì không có dòng này: Redis từ chối ngay từ lệnh ghi đầu, nên không trừ kho dở dang.
+     */
+    static final String EVEN_WHEN_FULL = "#!lua flags=allow-oom\n";
 
     enum Outcome {
         OK, REPLAY, NOT_LOADED, WRONG_PERFORMANCE, SOLD_OUT, LIMIT_EXCEEDED
@@ -99,7 +107,7 @@ class RedisStock {
             """;
 
     /** Gắn hold với một đơn; lần gọi sau trả về đơn của lần đầu. '' = không có hold, '-' = hold hết hiệu lực. */
-    private static final RedisScript<String> CHECKOUT = new DefaultRedisScript<>("""
+    private static final RedisScript<String> CHECKOUT = new DefaultRedisScript<>(EVEN_WHEN_FULL + """
             local h = redis.call('HMGET', KEYS[1], 'status', 'expires')
             if not h[1] then return '' end
             if h[1] ~= 'ACTIVE' or tonumber(h[2]) <= tonumber(ARGV[2]) then return '-' end
@@ -108,7 +116,7 @@ class RedisStock {
             """, String.class);
 
     /** ACTIVE → CONVERTED và ghi event. Kho không đổi, nhưng tính là event chưa ghi để đối soát chờ nó. */
-    private static final RedisScript<String> CONVERT = new DefaultRedisScript<>("""
+    private static final RedisScript<String> CONVERT = new DefaultRedisScript<>(EVEN_WHEN_FULL + """
             local h = redis.call('HMGET', KEYS[2], 'status', 'settled:RESERVED')
             if not h[1] then return 'MISSING' end
             if h[1] == 'CONVERTED' then return 'OK' end
@@ -121,7 +129,7 @@ class RedisStock {
             """, String.class);
 
     /** ACTIVE → trạng thái cuối, trả kho + quota và ghi event. Chạy lặp không trả kho hai lần. ARGV[4] = '1': do user huỷ, hold đã checkout thì từ chối. */
-    private static final RedisScript<String> END = new DefaultRedisScript<>(GIVE_BACK_QUOTA + """
+    private static final RedisScript<String> END = new DefaultRedisScript<>(EVEN_WHEN_FULL + GIVE_BACK_QUOTA + """
             local h = redis.call('HMGET', KEYS[2], 'status', 'qty', 'order')
             if not h[1] then return 'MISSING' end
             if h[1] ~= 'ACTIVE' then return 'NOT_ACTIVE' end
@@ -138,7 +146,7 @@ class RedisStock {
             """, String.class);
 
     /** Một vé đã bán về lại kho. Hold có thể đã hết TTL từ lâu, nên khử trùng bằng key riêng của vé. */
-    private static final RedisScript<Long> RETURN = new DefaultRedisScript<>(GIVE_BACK_QUOTA + """
+    private static final RedisScript<Long> RETURN = new DefaultRedisScript<>(EVEN_WHEN_FULL + GIVE_BACK_QUOTA + """
             if redis.call('HSETNX', KEYS[2], 'ga', ARGV[1]) == 0 then return 0 end
             redis.call('PEXPIRE', KEYS[2], ARGV[2])
             if redis.call('EXISTS', KEYS[1]) == 1 then
@@ -152,7 +160,7 @@ class RedisStock {
             """, Long.class);
 
     /** Đánh dấu các event đã ghi xong vào DB. Cờ theo (hold, loại event) nên nhận trùng không trừ hai lần. */
-    private static final RedisScript<Long> SETTLE = new DefaultRedisScript<>("""
+    private static final RedisScript<Long> SETTLE = new DefaultRedisScript<>(EVEN_WHEN_FULL + """
             local n = 0
             for i = 2, #KEYS do
                 if redis.call('EXISTS', KEYS[i]) == 1 and redis.call('HSETNX', KEYS[i], 'settled:' .. ARGV[i - 1], '1') == 1 then
@@ -165,7 +173,7 @@ class RedisStock {
             """, Long.class);
 
     /** DB từ chối một hold mà Redis đã nhận. ARGV[1] = '1': trả vé về Redis; ARGV[2] = '1': trả quota. */
-    private static final RedisScript<Long> REJECT = new DefaultRedisScript<>(GIVE_BACK_QUOTA + """
+    private static final RedisScript<Long> REJECT = new DefaultRedisScript<>(EVEN_WHEN_FULL + GIVE_BACK_QUOTA + """
             local h = redis.call('HMGET', KEYS[2], 'status', 'qty')
             if h[1] ~= 'ACTIVE' then return 0 end
             redis.call('HSET', KEYS[2], 'status', 'RELEASED')
@@ -192,7 +200,7 @@ class RedisStock {
             """, String.class);
 
     /** ARGV[2]: id hold của chính lần chiếm này, để không xoá key của request khác. '' = chỉ trả quota. */
-    private static final RedisScript<Long> UNCLAIM = new DefaultRedisScript<>(GIVE_BACK_QUOTA + """
+    private static final RedisScript<Long> UNCLAIM = new DefaultRedisScript<>(EVEN_WHEN_FULL + GIVE_BACK_QUOTA + """
             giveBackQuota(KEYS[1], ARGV[1])
             if KEYS[2] and redis.call('GET', KEYS[2]) == ARGV[2] then redis.call('DEL', KEYS[2]) end
             return 1
@@ -206,7 +214,7 @@ class RedisStock {
             """, Long.class);
 
     /** Chỉ sửa khi kho không đổi từ lúc đọc (cùng version) và không còn event đang bay. */
-    private static final RedisScript<Long> REPAIR = new DefaultRedisScript<>("""
+    private static final RedisScript<Long> REPAIR = new DefaultRedisScript<>(EVEN_WHEN_FULL + """
             local s = redis.call('HMGET', KEYS[1], 'version', 'unsettled')
             if s[1] ~= ARGV[1] or s[2] ~= '0' then return 0 end
             redis.call('HSET', KEYS[1], 'available', ARGV[2])
@@ -215,7 +223,7 @@ class RedisStock {
             """, Long.class);
 
     /** Mốc đã đi hết đường mà kho không đổi từ lúc gửi: không còn event nào đang bay, bộ đếm có khác 0 cũng là đếm sai. */
-    private static final RedisScript<Long> NOTHING_IN_FLIGHT = new DefaultRedisScript<>("""
+    private static final RedisScript<Long> NOTHING_IN_FLIGHT = new DefaultRedisScript<>(EVEN_WHEN_FULL + """
             if redis.call('HGET', KEYS[1], 'version') ~= ARGV[1] then return 0 end
             redis.call('HSET', KEYS[1], 'unsettled', 0)
             return 1

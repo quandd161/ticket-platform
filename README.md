@@ -86,6 +86,8 @@ scripts/chaos.sh                                  # tất cả
 SCENARIOS="v3:redis-failover" scripts/chaos.sh    # một kịch bản; danh sách ở đầu file
 ```
 
+Redis chỉ dùng nửa RAM của container, đầy thì từ chối hold mới (ADR-0027). Đổi mức RAM bằng `REDIS_MEMORY`; đo lại mức một nửa: `scripts/bench-redis-headroom.sh`.
+
 Chiến lược app dùng: `ticketing.inventory.ga-strategy` (`GA_STRATEGY=... docker compose --profile app up -d app`). Kiểm tra invariant bằng SQL:
 
 ```bash

@@ -39,6 +39,7 @@ scripts/region.sh up|status|cut|kill|failover|rejoin|down   # hai vùng trên m�
 scripts/bench-regions.sh          # nhiều vùng: PART=latency|hot|outage (outage ~2 phút mỗi kịch bản, SCENARIOS="kill split")
 scripts/bench-statement.sh        # đối chiếu sao kê cổng thanh toán (PART=scale ~2 phút, PART=sale ~3 phút)
 scripts/bench-cancel.sh           # huỷ suất diễn 50.000 đơn lúc suất khác đang bán, giết app giữa chừng, 10.000 người trả vé (~15 phút; PART=sale|rush|crash)
+scripts/bench-redis-headroom.sh   # Redis dùng bao nhiêu phần RAM thì ghi lại AOF không bị giết (~1 phút)
 scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 giây mỗi kịch bản, SCENARIOS="v3:redis-failover")
 ```
 
@@ -91,6 +92,8 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   ngoài transaction, hoặc `commitWhenCopied()` trong transaction **không giữ dòng nóng**. Job mới tự động chỉ chạy ở vùng chủ; job làm mới bộ nhớ cho người xem thì gắn `@RunsOnStandby`.
   ID mới lấy từ `Ids` hoặc sequence, đừng tự sinh: cửa vào đọc số cụm trong ID. API đọc công khai mới muốn đọc tại chỗ thì thêm vào `edge.conf.template` (`$anywhere`).
 - Chạy thật phải đặt `JWT_SECRET`, `QUEUE_PASS_SECRET`, `REGION_TOKEN`, `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY`: mặc định trong repo chỉ dùng cho dev.
+- Redis đầy (ADR-0027) thì chỉ việc **mới** bị từ chối. Script Lua hay lệnh ghi nào đưa việc dở dang tới cùng, trả vé hay chuyển event đi thì phải có `RedisStock.EVEN_WHEN_FULL`
+  (kể cả lấy khoá: `SET` cũng bị từ chối); script tạo thứ mới thì không, và lệnh ghi đầu tiên của nó phải là lệnh thêm dữ liệu.
 - v3 (`V3_REDIS_KAFKA`, ADR-0008): mọi thay đổi kho đi Redis trước rồi thành event; không sửa kho thẳng ở DB khi hold còn
   trong Redis. Ngoại lệ: bán vé ghi `CONVERTED` thẳng vào Postgres trong transaction của đơn, vì Redis failover làm mất event (ADR-0021). Bean chỉ của v3 gắn `@V3Only`; test v3 import `RedisKafkaContainers`.
 
@@ -113,8 +116,9 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Request lặp theo Idempotency-Key: đọc trạng thái tài nguyên **trước**, rồi mới tìm đơn theo key. Đảo lại thì bản gửi trùng nhận nhầm "người khác đã lấy".
 - Test chọn sẵn id suất diễn dùng chung DB khi rơi vào cùng fork: kiểm tra dải id chưa ai dùng trước khi thêm test.
 - Máy có thể khởi động lại giữa phiên: kiểm tra `docker compose ps` trước khi đo (`bench-ga.sh` tự `up -d`).
-- Benchmark v3 để lại ~0,5–0,7 KB Redis mỗi hold tới khi key hết hạn. Chạy nhiều batch liên tiếp thì xem `redis-cli info memory` trước; đầy
-  `REDIS_MEMORY` là Redis bị giết giữa lúc đo.
+- Benchmark v3 để lại ~0,5–0,7 KB Redis mỗi hold tới khi key hết hạn. Chạy nhiều batch liên tiếp thì xem `redis-cli info memory` trước: dữ liệu chỉ được
+  nửa `REDIS_MEMORY` (~1,5 triệu hold ở mức mặc định), đầy thì giữ vé trả 503.
+- Bash có `pipefail`: `lệnh_có_thể_lỗi | grep -q` luôn sai khi lệnh trước trả mã lỗi, vòng `until` thành vô tận. Lấy output vào biến rồi so.
 - Hold quá hạn còn tồn thì sweeper và autovacuum tranh đĩa với phép đo: script đo phải chờ dọn xong (xem `bench-ga.sh`, `bench-waiting-room.sh`).
   Hold của lượt trước hết hạn **giữa** lượt sau (TTL 10 phút) cũng vậy; dùng DB riêng cho mỗi lượt thì tránh được (xem `bench-split.sh`).
 - Tắt Debezium mà không xoá slot thì Postgres giữ WAL chờ nó: luôn dùng `scripts/dashboard.sh down`. Offset của connector vẫn còn sau khi xoá connector;

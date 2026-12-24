@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
@@ -361,6 +362,99 @@ class RedisHoldServiceTests {
         assertThat(again.hold().id()).isEqualTo(h.id());
         assertThatThrownBy(() -> holds.holdGa(1, perf, "late-new", ga, 1))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.type()).isEqualTo("sale-not-open"));
+    }
+
+    /**
+     * Redis đầy (ADR-0027): không nhận hold mới, nhưng mọi việc dở dang phải đi tới cùng. Nếu trả vé hay chuyển event cũng bị từ chối thì
+     * chẳng còn gì giải phóng bộ nhớ, và khách đã trả tiền không nhận được vé.
+     */
+    @Test
+    void fullRedisRefusesNewHoldsButFinishesTheOldOnes() {
+        long perf = 6_021;
+        SaleFixtures.openSale(jdbc, perf, 10);
+        long ga = repo.insertGa(perf, 1, 1, 10);
+        Hold released = holds.holdGa(1, perf, "full-1", ga, 1).hold();
+        Hold sold = holds.holdGa(2, perf, "full-2", ga, 1).hold();
+        Hold returned = holds.holdGa(3, perf, "full-3", ga, 1).hold();
+        Hold overdue = holds.holdGa(4, perf, "full-4", ga, 1).hold();
+        awaitSettled(ga);
+        fill(true);
+        try {
+            redis.delete("ga:relay-lock"); // relay phải lấy lại được khoá khi Redis đã đầy
+            assertThatThrownBy(() -> holds.holdGa(5, perf, "full-5", ga, 1)).rootCause().hasMessageStartingWith("OOM");
+            assertThat(stock.level(ga).orElseThrow().available()).as("từ chối thì không được trừ kho").isEqualTo(6);
+            assertThat(holds.holdGa(1, perf, "full-1", ga, 1).replayed()).isTrue();
+
+            holds.release(released.id(), 1);
+            for (Hold h : List.of(sold, returned)) {
+                holds.beginCheckout(h.id(), h.userId(), UUID.randomUUID());
+                assertThat(holds.convert(h.id())).isTrue();
+            }
+            awaitSettled(ga);
+            holds.returnTicket(UUID.randomUUID(), returned.id(), null);
+            jdbc.sql("UPDATE hold SET expires_at = now() - interval '1 second' WHERE id = ?").param(overdue.id()).update();
+            holds.expireOverdue(Instant.now(), List.of());
+            awaitSettled(ga);
+            assertConsistent(perf, ga, 9);
+        } finally {
+            fill(false);
+        }
+        holds.holdGa(5, perf, "full-5", ga, 1); // khách gửi lại đúng request đó
+        awaitSettled(ga);
+        assertConsistent(perf, ga, 8);
+    }
+
+    /** DB vẫn phải từ chối được hold thừa, và đối soát vẫn sửa được kho, khi Redis đầy. */
+    @Test
+    void ledgerAndReconcilerStillWorkWhenRedisIsFull() {
+        long perf = 6_022;
+        long phase = SaleFixtures.openSale(jdbc, perf, 2);
+        long stuck = repo.insertGa(perf, 2, 1, 10);
+        long ga = repo.insertGa(perf, 1, 1, 10);
+        holds.holdGa(2, perf, "fix-0", stuck, 1);
+        awaitSettled(stuck);
+        holds.holdGa(1, perf, "fix-1", ga, 2);
+        awaitSettled(ga);
+        redis.delete(RedisStock.quotaKey(phase, 1));
+        var listener = listeners.getListenerContainer("inventory-ledger");
+        listener.pause();
+        Hold extra;
+        try {
+            extra = holds.holdGa(1, perf, "fix-2", ga, 2).hold();
+            fill(true);
+        } finally {
+            listener.resume();
+        }
+        try {
+            awaitSettled(ga);
+            assertThat(holds.get(extra.id(), 1).status()).isEqualTo(Hold.Status.RELEASED);
+            assertConsistent(perf, ga, 8);
+            stock.giveBackQuota(Quota.toGiveBack(1, phase, 1)); // như lúc trả ghế
+        } finally {
+            fill(false);
+        }
+        redis.opsForHash().put("ga:" + ga, "available", "3");
+        redis.opsForHash().put("ga:" + stuck, "unsettled", "1"); // được duyệt trước; mốc của nó bị từ chối thì kho sau vẫn phải được sửa
+        fill(true);
+        try {
+            reconciler.reconcile();
+            reconciler.reconcile();
+            assertThat(stock.level(ga).orElseThrow().available()).isEqualTo(8);
+            // Mốc đã nằm trong Kafka từ trước khi đầy: xử lý không được thì cả lô bị gửi lại mãi
+            ledger.apply(List.of(HoldEvent.checkpoint(stuck, perf, stock.level(stuck).orElseThrow().version())));
+            assertThat(stock.level(stuck).orElseThrow().unsettled()).isZero();
+        } finally {
+            fill(false);
+        }
+        assertConsistent(perf, ga, 8);
+    }
+
+    /** maxmemory nhỏ hơn mọi thứ đang có: từ đây Redis coi như đầy. */
+    private void fill(boolean full) {
+        redis.execute((RedisCallback<Void>) c -> {
+            c.serverCommands().setConfig("maxmemory", full ? "1" : "0");
+            return null;
+        });
     }
 
     private void awaitSettled(long ga) {

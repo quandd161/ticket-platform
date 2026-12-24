@@ -13,6 +13,8 @@ import org.springframework.data.redis.connection.Limit;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.connection.stream.RecordId;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
@@ -29,6 +31,13 @@ class EventRelay implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(EventRelay.class);
     private static final String LOCK = "ga:relay-lock";
+    /** Giành hoặc giữ tiếp khoá. Phải được cả khi Redis đầy: relay đứng thì stream không vơi, và hold không bao giờ tới Postgres (ADR-0027). */
+    private static final RedisScript<Long> TAKE_LOCK = new DefaultRedisScript<>(RedisStock.EVEN_WHEN_FULL + """
+            local owner = redis.call('GET', KEYS[1])
+            if owner and owner ~= ARGV[1] then return 0 end
+            redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+            return 1
+            """, Long.class);
     private static final Duration LOCK_TTL = Duration.ofSeconds(10);
     private static final int BATCH = 1000;
 
@@ -105,14 +114,7 @@ class EventRelay implements SmartLifecycle {
     }
 
     private boolean holdLock() {
-        if (Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(LOCK, me, LOCK_TTL))) {
-            return true;
-        }
-        if (me.equals(redis.opsForValue().get(LOCK))) {
-            redis.expire(LOCK, LOCK_TTL);
-            return true;
-        }
-        return false;
+        return redis.execute(TAKE_LOCK, List.of(LOCK), me, Long.toString(LOCK_TTL.toMillis())) == 1;
     }
 
     private static void pause() {

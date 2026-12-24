@@ -11,6 +11,7 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import io.lettuce.core.RedisCommandExecutionException;
 import io.lettuce.core.RedisLoadingException;
 
 @RestControllerAdvice
@@ -39,6 +40,15 @@ class ProblemHandler {
         pd.setType(URI.create(TYPE_PREFIX + "overloaded"));
         pd.setTitle("overloaded");
         return pd;
+    }
+
+    /** Redis đầy ({@code maxmemory}, ADR-0027): chưa ghi gì, client gửi lại được. Lỗi lệnh khác là lỗi của ta: ném lại để thành 500. */
+    @ExceptionHandler(RedisCommandExecutionException.class)
+    ProblemDetail redisRefused(RedisCommandExecutionException e) {
+        if (e.getMessage() == null || !e.getMessage().startsWith("OOM ")) {
+            throw e;
+        }
+        return overloaded(e);
     }
 
     @ExceptionHandler(MissingRequestHeaderException.class)

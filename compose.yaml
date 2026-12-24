@@ -33,12 +33,14 @@ services:
   redis:
     restart: unless-stopped
     image: redis:8-alpine
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    command: ["sh", "/start.sh", "--appendonly", "yes", "--appendfsync", "everysec"]
     volumes:
+      - ./infra/redis/start.sh:/start.sh:ro
       - redisdata:/data   # v3 giữ kho trong Redis: không có volume thì tạo lại container là mất kho
     ports: ["127.0.0.1:${REDIS_PORT:-56379}:6379"]
     cpus: 1
-    mem_limit: ${REDIS_MEMORY:-1536m}   # v3 tốn ~0,5-0,7 KB/hold; 1 triệu hold từng làm Redis chết ở mức 512m
+    # Dữ liệu dùng được một nửa, đầy thì từ chối ghi (start.sh, ADR-0027). v3 tốn ~0,5 KB/hold, nên mức này chứa khoảng 1,5 triệu hold
+    mem_limit: ${REDIS_MEMORY:-1536m}
 
   redpanda:
     restart: unless-stopped

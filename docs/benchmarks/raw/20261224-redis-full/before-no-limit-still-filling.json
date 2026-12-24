@@ -1,0 +1,47 @@
+{
+  "performanceId": 1,
+  "gaInventoryId": 1,
+  "requests": 7479,
+  "errors": 1202,
+  "refused": 12,
+  "gaveUp": 0,
+  "stepMs": {
+    "med": 9,
+    "p(99)": 535,
+    "max": 27346
+  },
+  "scenario": "v3-redis-full",
+  "settledS": null,
+  "promises": {
+    "holdsPromised": 1702,
+    "holdsLost": 0,
+    "ordersPromised": 1523,
+    "ordersLost": 0,
+    "moneyTaken": 1518,
+    "paidGotTickets": 1493,
+    "paidRefunded": 0,
+    "paidGotNothing": 25,
+    "soldTicketsBackInStock": 0,
+    "ticketsIssued": 1493
+  },
+  "dbConnectionsStuck": 2,
+  "invariants": {
+    "detail": "Data store unavailable or connection pool exhausted",
+    "status": 503,
+    "title": "overloaded",
+    "type": "https://ticketing.local/problems/overloaded"
+  },
+  "errorWindowS": [
+    25,
+    51
+  ],
+  "whileFull": {
+    "H": 6,
+    "O": 25,
+    "P": 25,
+    "E": 586,
+    "errors": {
+      "503": 586
+    }
+  }
+}

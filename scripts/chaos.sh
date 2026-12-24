@@ -12,11 +12,12 @@
 #   postgres-silent  mạng tới Postgres đứng 10 giây: kết nối không đứt nhưng không có gì đi qua
 #   postgres-host-gone   máy database biến mất (không ai trả lời, kể cả báo đóng kết nối), máy khác lên thay dưới cùng tên, IP khác
 #   redis-host-gone  như trên, với Redis; máy mới có đủ dữ liệu
+#   redis-full       bộ nhớ Redis bị thứ khác chiếm hết trong 12 giây rồi được dọn (ADR-0027)
 #   none             không phá gì, để so
 # Stack riêng (compose.chaos.yaml), xoá sạch khi xong. KEEP=1 để giữ lại mà xem.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ALL="v3:none v3:kill-app v3:redis-restart v3:redis-failover v3:redis-failover-kafka-down v3:kafka-down v3:postgres-crash v3:postgres-silent v3:postgres-host-gone v3:redis-host-gone v2b:kill-app v2b:postgres-crash v2b:postgres-silent v2b:postgres-host-gone"
+ALL="v3:none v3:kill-app v3:redis-restart v3:redis-failover v3:redis-failover-kafka-down v3:redis-full v3:kafka-down v3:postgres-crash v3:postgres-silent v3:postgres-host-gone v3:redis-host-gone v2b:kill-app v2b:postgres-crash v2b:postgres-silent v2b:postgres-host-gone"
 SCENARIOS=${SCENARIOS:-$ALL}
 BATCH=${BATCH:-$(date +%Y%m%d-%H%M%S)-chaos}
 OUT_DIR="docs/benchmarks/raw/$BATCH"; mkdir -p "$OUT_DIR"
@@ -54,6 +55,17 @@ break_it() {
       done
       echo "không chuyển được proxy sang replica" >&2; return 1 ;;
     redis-failover-kafka-down) dc kill -s KILL redpanda; sleep 3; break_it redis-failover || return 1; dc start redpanda ;;
+    redis-full)
+      docker update --restart unless-stopped "$NET_PREFIX-redis-primary-1"   # như compose.yaml: chết vì hết RAM thì tự bật lại
+      local limit used; limit=$(dc exec -T redis-primary redis-cli config get maxmemory | tail -1 | tr -d '\r')
+      # Ghi rác vào DB 5 tới khi Redis từ chối (hoặc chết). Client ghi rác vừa ngắt là trống ra một ít, nên hạ trần xuống để nó đầy hẳn trong 12 giây
+      dc exec -T redis-primary timeout 30 sh -c 'until redis-benchmark -q -n 25000 -c 10 -P 50 -t set -d 1000 -r 1000000000 --dbnum 5 2>&1 | grep -q OOM; do :; done' || true
+      if [ "$limit" -gt 0 ]; then
+        used=$(dc exec -T redis-primary redis-cli info memory | tr -d '\r' | awk -F: '$1 == "used_memory" {print $2}')
+        dc exec -T redis-primary redis-cli config set maxmemory $((used * 9 / 10))
+      fi
+      echo "FULL $(date +%s)"; sleep 12; echo "FREE $(date +%s)"
+      dc exec -T redis-primary redis-cli config set maxmemory "$limit" || true; dc exec -T redis-primary redis-cli -n 5 flushdb async || true ;;
     kafka-down) dc kill -s KILL redpanda; sleep 12; dc start redpanda ;;
     postgres-crash) dc kill -s KILL postgres; sleep 5; dc start postgres ;;
     postgres-host-gone) host_gone db
@@ -120,6 +132,16 @@ r = json.load(open(f"{out}/{name}.json")); r["scenario"] = name; r["settledS"] =
 r["invariants"] = json.loads(inv) if inv.startswith("{") else None
 at = [int(m[1]) for l in open(f"{out}/.{name}.promises") if (m := re.search(r'\bE (\d+) \d+', l))]
 r["errorWindowS"] = [min(at), max(at)] if at else None
+full = {k: int(t) for k, t in re.findall(r"^(FULL|FREE) (\d+)", open(f"{out}/.break.log").read(), re.M)}
+if full: # Trong lúc Redis đầy: khách mới bị từ chối, khách đang mua dở vẫn đi tiếp được không?
+    from datetime import datetime
+    from collections import Counter
+    seen = [(datetime.fromisoformat(m[1]).timestamp(), m[2], m[3]) for l in open(f"{out}/.{name}.promises") if (m := re.search(r'time="([^"]+)".*?\b([HOPE]) \S+?(?: (\d+))?(?=[" ]|$)', l))]
+    seen = [(kind, status) for t, kind, status in seen if full["FULL"] + 1 <= t < full["FREE"]]
+    r["whileFull"] = {k: sum(kind == k for kind, _ in seen) for k in "HOPE"}
+    r["whileFull"]["errors"] = Counter(s or "?" for kind, s in seen if kind == "E")
+    w = r["whileFull"]
+    print(f"{'':20} lúc Redis đầy: {w['H']} hold mới, {w['O']} đơn, {w['P']} lần trả tiền, lỗi theo mã {dict(w['errors'])}")
 json.dump(r, open(f"{out}/{name}.json", "w"), indent=2, ensure_ascii=False)
 p = r["promises"]; ok = (r["invariants"] or {}).get("ok")
 print(f"{name:20} hold {p['holdsPromised']} (mất {p['holdsLost']}) | trả tiền {p['moneyTaken']}: có vé {p['paidGotTickets']}, hoàn {p['paidRefunded']}, MẤT TRẮNG {p['paidGotNothing']}"

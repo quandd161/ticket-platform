@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.RedisSystemException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -43,7 +44,7 @@ class StockReconciler {
         for (long ga : stock.knownInventories()) {
             var level = stock.level(ga);
             var db = repo.stockOf(ga);
-            level.filter(l -> l.unsettled() != 0).ifPresent(l -> stock.checkpoint(ga, l));
+            level.filter(l -> l.unsettled() != 0).ifPresent(l -> sendCheckpoint(ga, l));
             if (level.isEmpty() || db.isEmpty() || level.get().unsettled() != 0
                     || level.get().available() == db.get().available()) {
                 suspects.remove(ga);
@@ -58,6 +59,15 @@ class StockReconciler {
                 log.warn("Repaired Redis stock of ga_inventory {}: {} -> {}", ga, drift.redis(), drift.db());
                 meters.counter("ticketing.reconcile.repairs").increment();
             }
+        }
+    }
+
+    /** Redis đầy thì từ chối mốc (nó làm stream dài thêm). Lần sau gửi lại; không được bỏ dở các kho còn lại. */
+    private void sendCheckpoint(long ga, RedisStock.Level level) {
+        try {
+            stock.checkpoint(ga, level);
+        } catch (RedisSystemException e) {
+            log.warn("Cannot send a checkpoint for ga_inventory {}: {}", ga, e.getMostSpecificCause().getMessage());
         }
     }
 }
