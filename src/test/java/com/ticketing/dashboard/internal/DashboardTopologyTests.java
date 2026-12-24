@@ -106,6 +106,20 @@ class DashboardTopologyTests {
         assertThat(minute("2026-12-23T10:05:00Z")).isEqualTo(Sales.NONE);
     }
 
+    /** Vé trả lại thì trừ khỏi doanh thu; đơn vẫn tính là một đơn, và phút bán cũng được sửa. */
+    @Test
+    void returnedTicketsAreTakenOutOfTheRevenue() {
+        String at = "2026-12-23T10:05:00Z";
+        order("a", "TICKET_ISSUED", 900, 100, at); // dòng ghi trước khi có cột refunded_amount
+        for (int refunded : new int[] { 300, 600, 600 }) {
+            send(ORDERS, "{\"id\":\"a\"}", orderRow("a", "TICKET_ISSUED", 900, 100, at).replace("\"paid_at\"", "\"refunded_amount\":" + refunded + ",\"paid_at\""));
+        }
+        assertThat(totals().sales()).isEqualTo(new Sales(1, 300, 100));
+        assertThat(minute(at)).isEqualTo(new Sales(1, 300, 100));
+        send(ORDERS, "{\"id\":\"a\"}", orderRow("a", "REFUNDED", 900, 100, at).replace("\"paid_at\"", "\"refunded_amount\":600,\"paid_at\""));
+        assertThat(totals().sales()).isEqualTo(Sales.NONE);
+    }
+
     @Test
     void ticketsMoveBetweenStatesWithinTheirZone() {
         ticket("t1", 1, "ISSUED");

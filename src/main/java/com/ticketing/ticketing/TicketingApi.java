@@ -1,5 +1,7 @@
 package com.ticketing.ticketing;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -7,7 +9,7 @@ import java.util.UUID;
 public interface TicketingApi {
 
     /** @param usable còn vào cửa được: chưa dùng, chưa thu hồi, chưa đổi chủ */
-    record OwnedTicket(UUID id, long orderItemId, long performanceId, long priceZoneId, Long seatId, boolean usable) {
+    record OwnedTicket(UUID id, UUID orderId, long orderItemId, long performanceId, long priceZoneId, Long seatId, boolean usable) {
     }
 
     /** Rỗng nếu vé không phải của user này. */
@@ -19,6 +21,19 @@ public interface TicketingApi {
      * @return id vé mới; rỗng nếu {@code from} không còn vé dùng được (đã vào cửa, bị thu hồi, đã đổi chủ)
      */
     Optional<UUID> reissue(UUID ticketId, long from, long to);
+
+    // ---------- huỷ suất diễn, trả vé (ADR-0026). Trong transaction của bên gọi; vé đã vào cửa thì giữ nguyên ----------
+
+    /** Chủ vé trả lại vé: mã chết. @return false nếu người này không còn vé dùng được */
+    boolean giveUp(UUID ticketId, long userId);
+
+    void revokeOrders(Collection<UUID> orderIds);
+
+    /** Quét cả bảng vé. @return số vé vừa thu hồi */
+    int revokeAll(long performanceId);
+
+    /** Những người đang có vé dùng được. Quét cả bảng vé. */
+    List<Long> holders(long performanceId);
 
     /** Có ai đã vào cửa bằng mã đã chết của vé này không (máy quét offline chưa kịp biết). */
     boolean enteredWithDeadCode(UUID ticketId);

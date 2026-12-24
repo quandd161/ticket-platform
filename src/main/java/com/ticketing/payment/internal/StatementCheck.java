@@ -113,7 +113,7 @@ class StatementCheck {
         try {
             repo.clearLines();
             readStatement(StatementType.PAYMENT, from, to, id, tally, repo::addLines);
-            Set<UUID> suspects = new LinkedHashSet<>(repo.suspects(from, to));
+            Set<UUID> suspects = new LinkedHashSet<>(repo.suspects(from, to, clock.instant().minus(Verdict.REFUND_OVERDUE)));
             suspects.addAll(repo.openReferences(Direction.IN)); // khoản đã báo lệch từ trước: giờ có thể đã khớp
             inChunks(suspects, id, chunk -> checkMoneyIn(chunk, tally));
 
@@ -212,7 +212,8 @@ class StatementCheck {
                 verdict = Verdict.OK;
             }
             conclude(verdict, new Issue(Direction.IN, ref, verdict, mine == null ? null : mine.orderId(), mine == null ? null : mine.money().status().name(),
-                    mine == null ? null : mine.money().amount(), txn == null ? null : txn.status().name(), txn == null ? null : txn.amount(),
+                    mine == null ? null : mine.money().amount(), mine == null ? null : mine.money().refunded(), txn == null ? null : txn.status().name(),
+                    txn == null ? null : txn.amount(), txn == null ? null : txn.refundedAmount(),
                     mine == null ? txn == null ? null : txn.currency() : mine.money().currency(), null, null, null, null, null), tally);
         });
     }
@@ -238,7 +239,7 @@ class StatementCheck {
     }
 
     private Verdict verdict(Ours mine, Txn txn) {
-        return Verdict.moneyIn(mine == null ? null : mine.money(), txn == null ? null : new Verdict.Theirs(txn.status(), txn.amount(), txn.currency()),
+        return Verdict.moneyIn(mine == null ? null : mine.money(), txn == null ? null : new Verdict.Theirs(txn.status(), txn.amount(), txn.refundedAmount(), txn.currency()),
                 clock.instant());
     }
 
@@ -250,7 +251,7 @@ class StatementCheck {
             Payout sent = seen.theirs();
             Verdict verdict = seen.verdict();
             conclude(verdict, new Issue(Direction.OUT, ref, verdict, mine == null ? null : ref, mine == null ? null : mine.state().name(),
-                    mine == null ? null : mine.amount(), sent == null ? null : "SENT", sent == null ? null : sent.amount(),
+                    mine == null ? null : mine.amount(), null, sent == null ? null : "SENT", sent == null ? null : sent.amount(), null,
                     mine == null ? sent == null ? null : sent.currency() : mine.currency(), null, null, null, null, null), tally);
         });
     }
@@ -262,8 +263,8 @@ class StatementCheck {
         }
         tally.issues.incrementAndGet();
         if (repo.open(issue)) {
-            log.warn("Payment issue {} {} {}: ours {} {}, gateway {} {}", verdict, issue.direction(), issue.reference(), issue.ourStatus(), issue.ourAmount(),
-                    issue.gatewayStatus(), issue.gatewayAmount());
+            log.warn("Payment issue {} {} {}: ours {} {} (refunded {}), gateway {} {} (refunded {})", verdict, issue.direction(), issue.reference(),
+                    issue.ourStatus(), issue.ourAmount(), issue.ourRefunded(), issue.gatewayStatus(), issue.gatewayAmount(), issue.gatewayRefunded());
         }
     }
 
@@ -338,7 +339,9 @@ class StatementCheck {
         if (!verdict(mine, gateway.find(ref).orElse(null)).refundable()) {
             return "issue-changed"; // chạy đối chiếu lại rồi quyết định lại
         }
-        gateway.refund(ref);
+        if (!payments.resendRefunds(ref)) { // khoản hoàn từng phần: chỉ trả đúng những phần đã ghi
+            gateway.refundRest(ref);
+        }
         repo.resolve(Direction.IN, ref, "REFUNDED", admin);
         log.warn("Admin {} refunded {} ({})", admin, ref, issue.get().kind());
         return null;

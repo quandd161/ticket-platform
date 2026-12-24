@@ -20,12 +20,12 @@ class ResaleRepository {
             Instant closesAt) {
     }
 
-    /** RESERVED → PAYING → PAID. Trả tiền hỏng thì PAYING → RESERVED, để trả lại được. Kết thúc khác: EXPIRED, CANCELLED. */
+    /** RESERVED → PAYING → PAID. Trả tiền hỏng thì PAYING → RESERVED, để trả lại được. Kết thúc khác: EXPIRED, CANCELLED; PAID → REFUNDED khi suất diễn bị huỷ. */
     enum Status {
-        RESERVED, PAYING, PAID, EXPIRED, CANCELLED
+        RESERVED, PAYING, PAID, EXPIRED, CANCELLED, REFUNDED
     }
 
-    /** @param newTicketId vé của người mua, khi {@code PAID} */
+    /** @param newTicketId vé của người mua, khi {@code PAID} hoặc {@code REFUNDED} */
     record ResaleOrder(UUID id, UUID listingId, long buyerId, long performanceId, long price, String currency, Status status, Instant expiresAt,
             UUID newTicketId) {
     }
@@ -194,13 +194,58 @@ class ResaleRepository {
     }
 
     private List<Payout> payouts(String where, Object... params) {
-        return jdbc.sql("SELECT " + PAYOUT + " FROM resale_payout WHERE " + where).params(params)
-                .query((rs, i) -> new Payout(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5),
-                        rs.getTimestamp(6).toInstant())).list();
+        return jdbc.sql("SELECT " + PAYOUT + " FROM resale_payout WHERE " + where).params(params).query(ResaleRepository::payout).list();
+    }
+
+    private static Payout payout(ResultSet rs, int row) throws SQLException {
+        return new Payout(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5), rs.getTimestamp(6).toInstant());
     }
 
     boolean movePayout(UUID orderId, String from, String to) {
         return jdbc.sql("UPDATE resale_payout SET status = ?, updated_at = now() WHERE order_id = ? AND status = ?").params(to, orderId, from).update() == 1;
+    }
+
+    // ---------- huỷ, dời suất diễn (ADR-0026) ----------
+
+    void moveClosing(long performanceId, Instant closesAt) {
+        jdbc.sql("UPDATE resale_listing SET closes_at = ?, updated_at = now() WHERE performance_id = ? AND status IN ('ACTIVE', 'RESERVED') AND closes_at <> ?")
+                .params(Timestamp.from(closesAt), performanceId, Timestamp.from(closesAt)).update();
+    }
+
+    void movePayoutsDue(long performanceId, Instant dueAt) {
+        jdbc.sql("""
+                UPDATE resale_payout y SET due_at = ?, updated_at = now() FROM resale_order o
+                WHERE o.id = y.order_id AND o.performance_id = ? AND y.status IN ('PENDING', 'WITHHELD', 'APPROVED') AND y.due_at <> ?""")
+                .params(Timestamp.from(dueAt), performanceId, Timestamp.from(dueAt)).update();
+    }
+
+    List<UUID> ordersOf(long performanceId, Status status, int limit) {
+        return jdbc.sql("SELECT id FROM resale_order WHERE performance_id = ? AND status = ? ORDER BY id LIMIT ?")
+                .params(performanceId, status.name(), limit).query(UUID.class).list();
+    }
+
+    void cancelListings(long performanceId) {
+        jdbc.sql("UPDATE resale_listing SET status = 'CANCELLED', updated_at = now() WHERE performance_id = ? AND status = 'ACTIVE'").param(performanceId).update();
+    }
+
+    boolean hasOpenTrade(long performanceId) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM resale_order WHERE performance_id = ? AND status IN ('RESERVED', 'PAYING', 'PAID'))
+                    OR EXISTS (SELECT 1 FROM resale_listing WHERE performance_id = ? AND status IN ('ACTIVE', 'RESERVED'))""")
+                .params(performanceId, performanceId).query(Boolean.class).single();
+    }
+
+    /** PAID → REFUNDED. @return các đơn vừa đổi */
+    List<UUID> refunded(Collection<UUID> ids) {
+        return jdbc.sql("UPDATE resale_order SET status = 'REFUNDED', updated_at = now() WHERE id = ANY(?) AND status = 'PAID' RETURNING id")
+                .param(new SqlArrayValue("uuid", ids.toArray())).query(UUID.class).list();
+    }
+
+    List<Payout> cancelPayouts(Collection<UUID> orderIds) {
+        return jdbc.sql("""
+                UPDATE resale_payout SET status = 'CANCELLED', updated_at = now()
+                WHERE order_id = ANY(?) AND status IN ('PENDING', 'WITHHELD', 'APPROVED') RETURNING\s""" + PAYOUT)
+                .param(new SqlArrayValue("uuid", orderIds.toArray())).query(ResaleRepository::payout).list();
     }
 
     // ---------- cho ban tổ chức ----------

@@ -1,0 +1,27 @@
+{
+  "performanceId": 9,
+  "rate": 60,
+  "seconds": 40,
+  "paid": 2278,
+  "failed": 86,
+  "dropped": 36,
+  "journeyMs": {
+    "med": 38,
+    "p(99)": 11934.890000000001,
+    "max": 12727
+  },
+  "mode": "cancel",
+  "cpuMs": {
+    "app": 45340,
+    "postgres": 45795
+  },
+  "cancelRequestSeconds": 0.144306,
+  "timeline": {
+    "orders": 50000,
+    "refunds": 50000,
+    "ticketsDeadSeconds": 6.94,
+    "firstMoneySeconds": 14.58,
+    "halfMoneySeconds": 194.85,
+    "allMoneySeconds": 254.74
+  }
+}

@@ -71,6 +71,11 @@ public final class OpenPhases {
         cache.remove(performanceId);
     }
 
+    /** Lần hỏi sau phải đọc lại. */
+    public void expire(long performanceId) {
+        cache.computeIfPresent(performanceId, (id, old) -> new Cached(old.phases(), System.nanoTime() - CACHE_NANOS));
+    }
+
     private boolean hasAccess(long phaseId, long userId) {
         Grant grant = new Grant(phaseId, userId);
         if (grants.contains(grant)) {
@@ -104,8 +109,9 @@ public final class OpenPhases {
                     log.warn("Cannot refresh sale phases of performance {}, using the previous copy: {}", id, e.toString());
                     return new Cached(old.phases(), System.nanoTime()); // nguồn chết: vẫn bán tiếp theo lịch đã biết
                 }
-                // Không nhớ kết quả rỗng: id lấy từ URL, nhớ cả id bịa ra thì cache phình vô hạn.
-                return loaded.isEmpty() ? null : new Cached(loaded, System.nanoTime());
+                // Không nhớ kết quả rỗng: id lấy từ URL, nhớ cả id bịa ra thì cache phình vô hạn. Suất diễn vừa bị đóng bán thì nhớ: nó có thật, và
+                // đám đông đang chờ mua vẫn còn gọi vào.
+                return loaded.isEmpty() && old == null ? null : new Cached(loaded, System.nanoTime());
             });
         }
         return hit == null ? List.of() : hit.phases();

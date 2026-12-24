@@ -79,7 +79,7 @@ class StockAuditor {
                 WITH expected AS (
                     SELECT hi.seat_id, h.id AS hold_id, h.order_id, h.status
                     FROM hold h JOIN hold_item hi ON hi.hold_id = h.id
-                    WHERE h.performance_id = :perf AND h.status IN ('ACTIVE', 'CONVERTED') AND hi.seat_id IS NOT NULL),
+                    WHERE h.performance_id = :perf AND h.status IN ('ACTIVE', 'CONVERTED') AND hi.seat_id IS NOT NULL AND hi.quantity > 0),
                 actual AS (SELECT * FROM seat_inventory WHERE performance_id = :perf),
                 mismatches AS (
                     SELECT 1 FROM (SELECT * FROM actual WHERE status IN ('HELD', 'SOLD')) a

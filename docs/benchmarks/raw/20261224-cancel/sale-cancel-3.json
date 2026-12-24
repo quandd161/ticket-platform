@@ -1,0 +1,38 @@
+{
+  "performanceId": 13,
+  "rate": 60,
+  "seconds": 30,
+  "paid": 1800,
+  "failed": 0,
+  "dropped": 0,
+  "journeyMs": {
+    "med": 126,
+    "p(99)": 602.04,
+    "max": 884
+  },
+  "others": {
+    "fsyncMs": {
+      "samples": 603,
+      "p50": 0.65,
+      "p99": 8.9,
+      "max": 285.4
+    },
+    "otherCpuMs": 16364,
+    "otherDiskMB": 73,
+    "ourDiskMB": 705
+  },
+  "mode": "cancel",
+  "cpuMs": {
+    "app": 38581,
+    "postgres": 50929
+  },
+  "cancelRequestSeconds": 0.070935,
+  "timeline": {
+    "orders": 50000,
+    "refunds": 50000,
+    "ticketsDeadSeconds": 22.13,
+    "firstMoneySeconds": 2.85,
+    "halfMoneySeconds": 49.98,
+    "allMoneySeconds": 92.44
+  }
+}

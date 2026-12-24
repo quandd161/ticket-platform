@@ -128,6 +128,7 @@ ticketing:
       - { endpoint: "POST /api/resale/listings/{listingId}/orders", by: USER, burst: 10, per-second: 2 }
       - { endpoint: "POST /api/performances/{performanceId}/resale/orders", by: USER, burst: 10, per-second: 2 }
       - { endpoint: "POST /api/tickets/{ticketId}/resale", by: USER, burst: 10, per-second: 0.5 }
+      - { endpoint: "POST /api/tickets/{ticketId}/refund", by: USER, burst: 10, per-second: 0.5 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/access", by: USER, burst: 5, per-second: 0.1 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/access", by: IP, burst: 100, per-second: 5 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/registration", by: IP, burst: 100, per-second: 5 }
@@ -185,6 +186,17 @@ ticketing:
     payout-interval: 60s
     sweeper-interval: 5s
     job-batch-size: 500
+  changes:
+    # Huỷ, dời suất diễn và trả vé (ADR-0026)
+    cancel-until: 12h   # sau giờ diễn; phải nhỏ hơn resale.payout-delay
+    min-notice: 24h
+    refund-window: 14d
+    returns-close-before: 2h
+    # Chỉ coi là xong khi không còn transaction nào có thể đã đọc trạng thái cũ (socketTimeout của DB là 30 giây)
+    settle-after: 2m
+    interval: 2s
+    recheck: 15s
+    batch-size: 500
   pricing:
     # Giá động (ADR-0023): bao lâu tìm luật tới lượt một lần. Chu kỳ đổi giá là của từng luật.
     tick: 1s

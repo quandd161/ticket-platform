@@ -12,7 +12,7 @@ public interface PayoutLedger {
     enum State {
         /** Chưa chuyển, hoặc đã gọi cổng mà chưa biết kết quả. Sẽ được gọi lại với cùng reference. */
         WAITING,
-        /** Đang giữ lại, không được chuyển. */
+        /** Đang giữ lại, hoặc đã bỏ hẳn: không được chuyển. */
         WITHHELD, SENT
     }
 

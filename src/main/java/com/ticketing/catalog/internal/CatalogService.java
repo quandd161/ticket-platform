@@ -176,6 +176,18 @@ class CatalogService implements CatalogApi {
         return repo.performanceInfo(performanceId);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean cancelPerformance(long performanceId, Instant startsAt) {
+        return repo.cancelPerformance(performanceId, startsAt);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean movePerformance(long performanceId, Instant from, Instant to) {
+        return repo.movePerformance(performanceId, from, to);
+    }
+
     PerformanceView performance(long id) {
         var p = repo.performance(id).orElseThrow(() -> BusinessException.notFound("performance", id));
         return new PerformanceView(p.id(), repo.eventOfPerformance(id), p.venueId(), p.startsAt(), p.status(),

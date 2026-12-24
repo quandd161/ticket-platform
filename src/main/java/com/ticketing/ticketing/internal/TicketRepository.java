@@ -73,7 +73,7 @@ class TicketRepository {
     // ---------- đổi chủ ----------
 
     Optional<OwnedTicket> owned(UUID id, long userId) {
-        return jdbc.sql("SELECT id, order_item_id, performance_id, price_zone_id, seat_id, status = 'ISSUED' FROM ticket WHERE id = ? AND user_id = ?")
+        return jdbc.sql("SELECT id, order_id, order_item_id, performance_id, price_zone_id, seat_id, status = 'ISSUED' FROM ticket WHERE id = ? AND user_id = ?")
                 .params(id, userId).query(TicketRepository::ownedTicket).optional();
     }
 
@@ -81,12 +81,13 @@ class TicketRepository {
     Optional<OwnedTicket> retire(UUID id, long userId) {
         return jdbc.sql("""
                 UPDATE ticket SET status = 'REISSUED' WHERE id = ? AND user_id = ? AND status = 'ISSUED'
-                RETURNING id, order_item_id, performance_id, price_zone_id, seat_id, false""")
+                RETURNING id, order_id, order_item_id, performance_id, price_zone_id, seat_id, false""")
                 .params(id, userId).query(TicketRepository::ownedTicket).optional();
     }
 
     private static OwnedTicket ownedTicket(ResultSet rs, int row) throws SQLException {
-        return new OwnedTicket(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getObject(5, Long.class), rs.getBoolean(6));
+        return new OwnedTicket(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getLong(3), rs.getLong(4), rs.getLong(5),
+                rs.getObject(6, Long.class), rs.getBoolean(7));
     }
 
     /** Vé mới giữ nguyên đơn gốc, để vẫn truy được chỗ này bán ra lần đầu ở đơn nào. */
@@ -140,6 +141,23 @@ class TicketRepository {
     /** ISSUED → VOID. */
     boolean revoke(UUID id) {
         return jdbc.sql("UPDATE ticket SET status = 'VOID' WHERE id = ? AND status = 'ISSUED'").param(id).update() == 1;
+    }
+
+    boolean giveUp(UUID id, long userId) {
+        return jdbc.sql("UPDATE ticket SET status = 'VOID' WHERE id = ? AND user_id = ? AND status = 'ISSUED'").params(id, userId).update() == 1;
+    }
+
+    void revokeOrders(Collection<UUID> orderIds) {
+        jdbc.sql("UPDATE ticket SET status = 'VOID' WHERE order_id = ANY(?) AND status = 'ISSUED'").param(array("uuid", orderIds.stream())).update();
+    }
+
+    int revokeAll(long performanceId) {
+        return jdbc.sql("UPDATE ticket SET status = 'VOID' WHERE performance_id = ? AND status = 'ISSUED'").param(performanceId).update();
+    }
+
+    List<Long> holders(long performanceId) {
+        return jdbc.sql("SELECT DISTINCT user_id FROM ticket WHERE performance_id = ? AND status = 'ISSUED' ORDER BY user_id").param(performanceId)
+                .query(Long.class).list();
     }
 
     Optional<String> status(UUID id) {

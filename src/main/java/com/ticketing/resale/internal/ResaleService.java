@@ -92,7 +92,9 @@ class ResaleService implements PaymentTarget, TicketSource {
         if (!ticket.usable()) {
             throw conflict("ticket-not-usable", "This ticket was used, revoked or already sold");
         }
-        Instant closesAt = show(ticket.performanceId()).startsAt().minus(props.closesBefore());
+        PerformanceInfo show = show(ticket.performanceId());
+        requireNotCancelled(show);
+        Instant closesAt = show.startsAt().minus(props.closesBefore());
         if (!clock.instant().isBefore(closesAt)) {
             throw conflict("resale-closed", "Resale for this performance closed at " + closesAt);
         }
@@ -225,14 +227,14 @@ class ResaleService implements PaymentTarget, TicketSource {
         if (order.status() == Status.PAYING) {
             throw conflict("payment-in-progress", "A payment is open for this order, wait for its result");
         }
-        if (order.status() == Status.PAID) {
+        if (order.status() == Status.PAID || order.status() == Status.REFUNDED) {
             throw conflict("order-not-cancellable", "The order is " + order.status());
         }
         return order;
     }
 
     /** Trả tin về chợ. */
-    private boolean close(UUID orderId, Set<Status> from, Status to) {
+    boolean close(UUID orderId, Set<Status> from, Status to) {
         if (!repo.moveOrder(orderId, from, to)) {
             return false;
         }
@@ -267,7 +269,7 @@ class ResaleService implements PaymentTarget, TicketSource {
 
     @Override
     public PayableOrder startPayment(UUID orderId, long userId) {
-        get(orderId, userId);
+        requireNotCancelled(show(get(orderId, userId).performanceId()));
         boolean started = repo.startPaying(orderId, clock.instant());
         ResaleOrder order = get(orderId, userId);
         if (!started && order.status() != Status.PAYING) {
@@ -334,6 +336,12 @@ class ResaleService implements PaymentTarget, TicketSource {
 
     private PerformanceInfo show(long performanceId) {
         return catalog.performanceInfo(performanceId).orElseThrow();
+    }
+
+    private static void requireNotCancelled(PerformanceInfo show) {
+        if (show.cancelled()) {
+            throw conflict("performance-cancelled", "This performance was cancelled");
+        }
     }
 
     private void count(String outcome) {

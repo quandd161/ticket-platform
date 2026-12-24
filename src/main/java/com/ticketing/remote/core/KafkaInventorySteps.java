@@ -24,18 +24,23 @@ class KafkaInventorySteps implements InventorySteps {
 
     @Override
     public Answer confirmSale(UUID orderId, UUID holdId) {
-        send(new Command(Command.Type.CONFIRM_SALE, orderId, holdId));
+        send(new Command(Command.Type.CONFIRM_SALE, orderId, holdId, null, null));
         return Answer.LATER;
     }
 
     @Override
     public void releaseWithOrder(UUID holdId) {
-        send(new Command(Command.Type.RELEASE_HOLD, null, holdId));
+        send(new Command(Command.Type.RELEASE_HOLD, null, holdId, null, null));
     }
 
     @Override
     public void releaseAfterOrder(UUID holdId) {
         // đã nằm trong outbox
+    }
+
+    @Override
+    public void returnTicket(UUID ticketId, UUID holdId, Long seatId) {
+        send(new Command(Command.Type.RETURN_TICKET, null, holdId, ticketId, seatId));
     }
 
     /** Lệnh bán chỉ được gửi khi đơn đã CONFIRMING, nên vé không thể được bán mà đơn không biết. */

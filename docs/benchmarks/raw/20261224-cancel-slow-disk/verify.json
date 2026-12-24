@@ -1,0 +1,4 @@
+{"performances": [{"performance": 1, "invariants": true, "paymentSqlViolations": 0},{"performance": 3, "invariants": true, "paymentSqlViolations": 0},{"performance": 6, "invariants": true, "paymentSqlViolations": 0},{"performance": 8, "invariants": true, "paymentSqlViolations": 0},{"performance": 12, "invariants": true, "paymentSqlViolations": 0},{"performance": 14, "invariants": true, "paymentSqlViolations": 0},{"performance": 15, "invariants": true, "paymentSqlViolations": 0}], "statementCheck": {"id":2,"from":"2026-12-24T04:49:08Z","to":"2026-12-24T07:50:08Z","status":"DONE","startedAt":"2026-12-24T07:49:08.641577Z","finishedAt":"2026-12-24T07:49:18.275996Z","transactions":204164,"otherCells":0,"collected":592746000000,"refunded":556773000000,"paidOut":0,"applied":0,"issues":0,"unverified":0}, "refundsTwice": 0,
+    "refundsMissing": 0,
+    "mailsStillQueued": 268269,
+    "scanMs": 6929.168}

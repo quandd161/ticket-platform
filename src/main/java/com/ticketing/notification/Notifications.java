@@ -9,7 +9,7 @@ public interface Notifications {
     enum Priority {
         /** Người nhận đang chờ: vé, hoàn tiền. Luôn gửi trước. */
         HIGH,
-        /** Gửi hàng loạt: nhắc giờ mở bán. */
+        /** Gửi hàng loạt: nhắc giờ mở bán, báo suất diễn đổi. */
         BULK
     }
 
@@ -23,4 +23,7 @@ public interface Notifications {
 
     /** Ghi vào hàng đợi trong transaction của bên gọi: việc chính rollback thì thông báo cũng không còn. Gửi đi sau đó. */
     void enqueue(Collection<Message> messages);
+
+    /** Bỏ mọi lời nhắc mở bán chưa gửi của các đợt này. Trong transaction của bên gọi. */
+    void dropSaleReminders(Collection<Long> salePhaseIds);
 }

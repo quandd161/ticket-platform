@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.ticketing.catalog.CatalogApi;
 import com.ticketing.notification.Notifications;
 import com.ticketing.notification.Notifications.Message;
 import com.ticketing.notification.Notifications.Priority;
@@ -31,6 +32,7 @@ class PayoutService {
 
     private final ResaleRepository repo;
     private final TicketingApi tickets;
+    private final CatalogApi catalog;
     private final PaymentApi payments;
     private final Notifications notifications;
     private final ResaleProperties props;
@@ -39,10 +41,11 @@ class PayoutService {
     private final Clock clock;
     private final MeterRegistry meters;
 
-    PayoutService(ResaleRepository repo, TicketingApi tickets, PaymentApi payments, Notifications notifications, ResaleProperties props,
-            TransactionTemplate tx, Standby standby, Clock clock, MeterRegistry meters) {
+    PayoutService(ResaleRepository repo, TicketingApi tickets, CatalogApi catalog, PaymentApi payments, Notifications notifications,
+            ResaleProperties props, TransactionTemplate tx, Standby standby, Clock clock, MeterRegistry meters) {
         this.repo = repo;
         this.tickets = tickets;
+        this.catalog = catalog;
         this.payments = payments;
         this.notifications = notifications;
         this.props = props;
@@ -76,7 +79,13 @@ class PayoutService {
     }
 
     private boolean settle(Payout p) {
-        if (p.status().equals("PENDING") && tickets.enteredWithDeadCode(soldBy(p).ticketId())) {
+        Listing sold = soldBy(p);
+        // due_at được sửa theo ngay sau khi suất diễn dời, nhưng tiền đi rồi là không lấy lại được: hỏi lại giờ diễn
+        var show = catalog.performanceInfo(sold.performanceId()).orElseThrow();
+        if (show.cancelled() || clock.instant().isBefore(show.startsAt().plus(props.payoutDelay()))) {
+            return false;
+        }
+        if (p.status().equals("PENDING") && tickets.enteredWithDeadCode(sold.ticketId())) {
             if (repo.movePayout(p.orderId(), "PENDING", "WITHHELD")) {
                 log.warn("Payout {} withheld: seller {} sold a ticket whose old code was used at the gate", p.orderId(), p.sellerId());
                 meters.counter("ticketing.resale", "outcome", "payout-withheld").increment();

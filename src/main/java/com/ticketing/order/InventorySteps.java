@@ -25,6 +25,13 @@ public interface InventorySteps {
     /** Trả vé, phần làm sau khi đơn đã huỷ xong: monolith gọi thẳng inventory. Có thể được gọi nhiều lần. */
     void releaseAfterOrder(UUID holdId);
 
+    /**
+     * Trả một vé đã bán về kho (ADR-0026). Gọi trong transaction ghi nhận việc đó, và gọi lại cho tới khi transaction ấy commit: inventory bỏ qua lần trùng.
+     *
+     * @param seatId null = vé đứng
+     */
+    void returnTicket(UUID ticketId, UUID holdId, Long seatId);
+
     /** Vé đã bán mà đơn chưa ghi nhận. Chỉ xảy ra khi bán vé và ghi đơn làm liền nhau (monolith + v3). */
     boolean soldWithoutOrder(UUID holdId);
 }

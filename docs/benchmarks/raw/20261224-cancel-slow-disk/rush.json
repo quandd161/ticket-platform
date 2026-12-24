@@ -1,0 +1,31 @@
+{
+  "tickets": 10000,
+  "seconds": 161.29082545900002,
+  "perSecond": 62,
+  "failed": 897,
+  "returnMs": {
+    "max": 28582.005313,
+    "med": 1836.444108,
+    "p(99)": 13783.519153439993
+  },
+  "others": {
+    "fsyncMs": {
+      "samples": 1646,
+      "p50": 29.14,
+      "p99": 428.3,
+      "max": 896.7
+    },
+    "otherCpuMs": 92375,
+    "otherDiskMB": 193,
+    "ourDiskMB": 368
+  },
+  "cpuMs": {
+    "app": 48755,
+    "postgres": 82084
+  },
+  "stock": {
+    "returned": 9182,
+    "restocked": 9182,
+    "available": 9282
+  }
+}

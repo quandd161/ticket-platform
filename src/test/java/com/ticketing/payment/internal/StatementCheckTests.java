@@ -25,6 +25,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.SaleFlowTest;
 import com.ticketing.payment.internal.GatewayClient.StatementType;
@@ -40,6 +41,8 @@ class StatementCheckTests extends SaleFlowTest {
     StatementCheck statement;
     @Autowired
     PaymentService payments;
+    @Autowired
+    TransactionTemplate tx;
     @MockitoSpyBean
     GatewayClient gatewayClient;
 
@@ -175,7 +178,7 @@ class StatementCheckTests extends SaleFlowTest {
         UUID wrongAmount = paid();
         UUID notRefunded = paid();
         set("mock_gateway_payment", "merchant_ref", missing, "status = 'FAILED'");
-        set("mock_gateway_payment", "merchant_ref", returned, "status = 'REFUNDED'");
+        set("mock_gateway_payment", "merchant_ref", returned, "status = 'REFUNDED', refunded_amount = amount");
         set("mock_gateway_payment", "merchant_ref", wrongAmount, "amount = amount - 1");
         set("payment", "id", notRefunded, "status = 'REFUNDED'");
         check();
@@ -191,7 +194,7 @@ class StatementCheckTests extends SaleFlowTest {
         assertThat(gatewayStatus(wrongAmount)).isEqualTo("SUCCEEDED");
 
         for (UUID id : List.of(missing, returned)) {
-            set("mock_gateway_payment", "merchant_ref", id, "status = 'SUCCEEDED'");
+            set("mock_gateway_payment", "merchant_ref", id, "status = 'SUCCEEDED', refunded_amount = 0");
         }
         set("mock_gateway_payment", "merchant_ref", wrongAmount, "amount = amount + 1");
         check(Instant.now().plusSeconds(60), Instant.now().plusSeconds(61)); // khoản đang mở được hỏi lại dù nằm ngoài khoảng thời gian
@@ -199,11 +202,46 @@ class StatementCheckTests extends SaleFlowTest {
             assertThat(issue(id)).isNull();
             assertThat(issues(false, id)).containsEntry("resolution", "GONE");
         }
-        set("mock_gateway_payment", "merchant_ref", missing, "status = 'REFUNDED'");
+        set("mock_gateway_payment", "merchant_ref", missing, "status = 'REFUNDED', refunded_amount = amount");
         check();
         assertThat(issue(missing)).as("lệch lại thì mở lại").containsEntry("kind", "REFUNDED_BUT_KEPT").containsEntry("resolution", null);
-        set("mock_gateway_payment", "merchant_ref", missing, "status = 'SUCCEEDED'");
+        set("mock_gateway_payment", "merchant_ref", missing, "status = 'SUCCEEDED', refunded_amount = 0");
         check();
+    }
+
+    /** Hoàn từng phần (ADR-0026): lệnh chưa gửi là bình thường, kẹt quá lâu hay cổng làm mất là lệch, và duyệt thì gửi lại đúng các lệnh đã ghi. */
+    @Test
+    void partialRefundsAreComparedByAmount() {
+        UUID payment = paid();
+        UUID orderId = jdbc.sql("SELECT order_id FROM payment WHERE id = ?").param(payment).query(UUID.class).single();
+        UUID first = UUID.randomUUID();
+        tx.executeWithoutResult(s -> payments.refundPart(first, orderId, USER, 500_000, "ticket-returned"));
+        check();
+        assertThat(issue(payment)).as("vừa ghi, job chưa gửi").isNull();
+        set("payment", "id", payment, "updated_at = now() - interval '2 hours'");
+        check();
+        assertThat(issue(payment)).containsEntry("kind", "REFUND_NOT_DONE").containsEntry("ourRefunded", 0).containsEntry("gatewayRefunded", 0);
+        assertThat(refund(payment)).containsEntry("refunded", List.of(payment.toString()));
+        assertThat(refunded(payment)).isEqualTo(500_000);
+        payments.sendRefunds(); // job sống lại, gửi cùng lệnh đó
+        assertThat(refunded(payment)).isEqualTo(500_000);
+        assertThat(payments.refundSent(first)).isTrue();
+        check();
+        assertThat(issue(payment)).isNull();
+
+        set("mock_gateway_payment", "merchant_ref", payment, "refunded_amount = 499999");
+        check();
+        assertThat(issue(payment)).containsEntry("kind", "REFUND_NOT_DONE").containsEntry("ourRefunded", 500_000).containsEntry("gatewayRefunded", 499_999);
+        set("mock_gateway_payment", "merchant_ref", payment, "refunded_amount = 500001");
+        check();
+        assertThat(issue(payment)).containsEntry("kind", "REFUNDED_BUT_KEPT");
+        set("mock_gateway_payment", "merchant_ref", payment, "refunded_amount = 500000");
+        check();
+        assertThat(issue(payment)).isNull();
+    }
+
+    private long refunded(UUID payment) {
+        return jdbc.sql("SELECT refunded_amount FROM mock_gateway_payment WHERE merchant_ref = ?").param(payment).query(Long.class).single();
     }
 
     /** Người trực duyệt theo một bản báo cáo cũ; từ lúc đó tới giờ sổ đã đổi. */
@@ -228,7 +266,7 @@ class StatementCheckTests extends SaleFlowTest {
             var once = new AtomicBoolean();
             Runnable refund = () -> {
                 if (once.compareAndSet(false, true)) {
-                    set("mock_gateway_payment", "merchant_ref", payment, "status = 'REFUNDED'");
+                    set("mock_gateway_payment", "merchant_ref", payment, "status = 'REFUNDED', refunded_amount = amount");
                     set("payment", "id", payment, "status = 'REFUNDED', updated_at = now()");
                 }
             };

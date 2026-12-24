@@ -144,10 +144,20 @@ class CatalogRepository {
 
     Optional<PerformanceInfo> performanceInfo(long id) {
         return jdbc.sql("""
-                SELECT p.id, e.name, v.name, p.starts_at FROM performance p JOIN event e ON e.id = p.event_id JOIN venue v ON v.id = p.venue_id
+                SELECT p.id, e.name, v.name, p.starts_at, p.status = 'CANCELLED' FROM performance p JOIN event e ON e.id = p.event_id JOIN venue v ON v.id = p.venue_id
                 WHERE p.id = ?""").param(id)
-                .query((rs, i) -> new PerformanceInfo(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant()))
+                .query((rs, i) -> new PerformanceInfo(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant(), rs.getBoolean(5)))
                 .optional();
+    }
+
+    boolean cancelPerformance(long id, Instant startsAt) {
+        return jdbc.sql("UPDATE performance SET status = 'CANCELLED' WHERE id = ? AND starts_at = ? AND status <> 'CANCELLED'")
+                .params(id, Timestamp.from(startsAt)).update() == 1;
+    }
+
+    boolean movePerformance(long id, Instant from, Instant to) {
+        return jdbc.sql("UPDATE performance SET starts_at = ? WHERE id = ? AND starts_at = ? AND status <> 'CANCELLED'")
+                .params(Timestamp.from(to), id, Timestamp.from(from)).update() == 1;
     }
 
     long eventOfPerformance(long performanceId) {

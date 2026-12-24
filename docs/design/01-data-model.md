@@ -90,6 +90,7 @@ sale_phase   (id BIGSERIAL PK, performance_id FK, kind TEXT CHECK (kind IN ('PRE
               CHECK (ends_at > starts_at))
               registration_ends_at, winner_count, lottery_seed, drawn_at   -- V8: VERIFIED_FAN
               -- V8: EXCLUDE chặn hai đợt bất kỳ của cùng suất chồng thời gian
+sale_closed  (performance_id PK, closed_at)               -- V19: suất diễn đã huỷ thì không còn đợt bán nào, kể cả đợt tạo sau
 sale_phase_access(sale_phase_id, user_id, granted_at, PRIMARY KEY (sale_phase_id, user_id))   -- V8: ai được mua đợt không mở rộng
 sale_phase_registration(sale_phase_id, user_id, device_id, registered_at, PRIMARY KEY (sale_phase_id, user_id))
 user_purchase(user_id BIGINT, sale_phase_id BIGINT, quantity INT CHECK (quantity >= 0), per_user_limit INT,   -- V11: thuộc inventory, bỏ FK
@@ -133,9 +134,11 @@ hold           (id UUID PK, performance_id BIGINT, user_id BIGINT, sale_phase_id
 hold_item      (id BIGSERIAL PK, hold_id UUID FK,
                 seat_id BIGINT NULL,             -- vé có ghế
                 ga_inventory_id BIGINT NULL,     -- vé đứng
-                quantity INT CHECK (quantity > 0),
+                quantity INT CHECK (quantity >= 0), -- bớt dần khi vé được trả lại (V20); dòng 0 vẫn ở lại
                 bucket_no SMALLINT NULL,         -- v2c: trừ ở bucket nào, để trả kho về đúng chỗ
                 CHECK ((seat_id IS NULL) <> (ga_inventory_id IS NULL)))
+
+returned_ticket (ticket_id UUID PK, hold_id UUID, returned_at)    -- V20: mỗi vé đã bán chỉ về kho một lần (ADR-0026)
 ```
 
 Lựa chọn thiết kế:
@@ -163,12 +166,14 @@ orders     (id UUID PK, user_id BIGINT, performance_id BIGINT, sale_phase_id BIG
                                           'TICKET_ISSUED','EXPIRED','CANCELLED','PAYMENT_FAILED','REFUNDED')),
             total_amount BIGINT, discount_amount BIGINT, currency CHAR(3),   -- total đã trừ discount (V13)
             paid_at TIMESTAMPTZ NULL,            -- lúc thành PAID, cho dashboard (V14)
+            refunded_amount BIGINT DEFAULT 0,    -- tiền các vé đã trả lại (V19); doanh thu = total_amount - refunded_amount
             held_at TIMESTAMPTZ NULL,            -- lúc giữ vé, quyết định giá (V16); NULL = đơn cũ
             idempotency_key TEXT, expires_at TIMESTAMPTZ,
             version INT NOT NULL DEFAULT 0, created_at, updated_at,
             UNIQUE (user_id, idempotency_key))
 order_item (id BIGSERIAL PK, order_id UUID FK, seat_id BIGINT NULL, ga_inventory_id BIGINT NULL,
-            price_zone_id BIGINT, unit_price BIGINT, quantity INT)
+            price_zone_id BIGINT, unit_price BIGINT, quantity INT,
+            returned INT CHECK (returned BETWEEN 0 AND quantity))   -- V19
 ```
 
 Chuyển trạng thái luôn bằng **compare-and-set**:
@@ -182,6 +187,7 @@ payment               (id UUID PK, kind TEXT CHECK (kind IN ('ORDER','RESALE')),
                        provider TEXT, provider_txn_id TEXT NULL,   -- ghi trước khi gọi cổng
                        amount BIGINT, currency CHAR(3), redirect_url TEXT NULL, refund_reason TEXT NULL,
                        status TEXT CHECK (status IN ('INITIATED','RECEIVED','SUCCEEDED','FAILED','REFUND_PENDING','REFUNDED')),
+                       refund_requested BIGINT, refunded BIGINT,   -- V19: CHECK (refunded <= refund_requested AND refund_requested <= amount)
                        created_at, updated_at,
                        UNIQUE (provider, provider_txn_id))
                        -- partial unique: một đơn chỉ có một payment SUCCEEDED (invariant #4)
@@ -189,6 +195,9 @@ payment               (id UUID PK, kind TEXT CHECK (kind IN ('ORDER','RESALE')),
 payment_webhook_event (provider TEXT, provider_event_id TEXT, payload JSONB,
                        received_at TIMESTAMPTZ, processed_at TIMESTAMPTZ NULL,
                        PRIMARY KEY (provider, provider_event_id))   -- khử trùng webhook
+refund                (id UUID PK, payment_id FK, user_id, amount BIGINT CHECK (amount > 0), reason,   -- V19 (ADR-0026)
+                       status TEXT CHECK (status IN ('PENDING','DONE')), created_at, done_at NULL)
+                       -- hoàn khoản đã nhận. Trả một vé thì id = id vé, nên mỗi vé hoàn tối đa một lần
 ```
 
 Đối chiếu với sao kê của cổng (V18, [ADR-0025](../adr/0025-gateway-statement.md)):
@@ -197,10 +206,11 @@ payment_webhook_event (provider TEXT, provider_event_id TEXT, payload JSONB,
 statement_run  (id, from_at, to_at, status TEXT CHECK (status IN ('RUNNING','DONE','FAILED')), started_at, heartbeat_at, finished_at NULL,
                 transactions, other_cells, collected, refunded, paid_out, applied, issues, unverified)
                 -- partial unique: mỗi lúc một lần chạy RUNNING; im lặng quá 2 phút thì coi là chết
-statement_line (reference UUID PK, amount, currency, status)
+statement_line (reference UUID PK, amount, refunded, currency, status)
                 -- UNLOGGED: bản sao kê của lần đang chạy, nạp lại từ đầu mỗi lần
 payment_issue  (direction TEXT CHECK (direction IN ('IN','OUT')), reference UUID,   -- payment.id | resale_order.id, có thể không tồn tại ở đây
-                kind TEXT, order_id NULL, our_status NULL, our_amount NULL, gateway_status NULL, gateway_amount NULL, currency,
+                kind TEXT, order_id NULL, our_status NULL, our_amount NULL, our_refunded NULL,
+                gateway_status NULL, gateway_amount NULL, gateway_refunded NULL, currency,
                 found_at, checked_at, resolved_at NULL, resolution NULL CHECK (resolution IN ('REFUNDED','GONE')), resolved_by NULL,
                 PRIMARY KEY (direction, reference))
 ```
@@ -237,13 +247,26 @@ resale_listing (id UUID PK, ticket_id, seller_id, performance_id, price_zone_id,
                 -- UNIQUE (ticket_id) WHERE status <> 'CANCELLED'
                 -- INDEX (performance_id, price_zone_id, price, id) WHERE status = 'ACTIVE'  → xem chợ, lấy vé rẻ nhất
 resale_order   (id UUID PK, listing_id FK, buyer_id, performance_id, price, currency,
-                status TEXT CHECK (status IN ('RESERVED','PAYING','PAID','EXPIRED','CANCELLED')),
+                status TEXT CHECK (status IN ('RESERVED','PAYING','PAID','EXPIRED','CANCELLED','REFUNDED')),   -- V19: REFUNDED
                 idempotency_key, expires_at, new_ticket_id UUID NULL UNIQUE, created_at, updated_at,
                 UNIQUE (buyer_id, idempotency_key))
                 -- UNIQUE (listing_id) WHERE status IN ('RESERVED','PAYING','PAID')
 resale_quota   (user_id, performance_id, quantity INT CHECK (quantity >= 0), PRIMARY KEY (user_id, performance_id))
-resale_payout  (order_id UUID PK FK, seller_id, amount, currency, status TEXT CHECK (status IN ('PENDING','WITHHELD','APPROVED','PAID')), due_at, updated_at)
+resale_payout  (order_id UUID PK FK, seller_id, amount, currency, status TEXT CHECK (status IN ('PENDING','WITHHELD','APPROVED','PAID','CANCELLED')), due_at, updated_at)
 ```
+
+## 7c. Huỷ, dời suất diễn và trả vé (V19, ADR-0026)
+
+```sql
+performance_change (id BIGINT PK, performance_id, kind TEXT CHECK (kind IN ('CANCELLED','RESCHEDULED')), reason, old_starts_at, new_starts_at NULL,
+                    made_by, created_at, done_at NULL)     -- NULL: còn vé, tiền hoặc thư chưa xử lý
+                    -- UNIQUE (performance_id) WHERE kind = 'CANCELLED'
+refund_window      (performance_id PK, closes_at, fee_percent INT CHECK (fee_percent BETWEEN 0 AND 100))
+ticket_return      (ticket_id UUID PK, user_id, performance_id, hold_id, seat_id NULL, ga_inventory_id NULL, amount, fee, currency, created_at,
+                    restocked_at NULL)                     -- NULL: tiền đã ghi lệnh hoàn, vé chưa về kho
+```
+
+Không có index `orders(performance_id)`: job huỷ quét cả bảng, để mỗi đơn mới không phải trả thêm một lần ghi index.
 
 ## 8. Invariant → ràng buộc / câu kiểm tra
 
@@ -252,11 +275,12 @@ resale_payout  (order_id UUID PK FK, seller_id, amount, currency, status TEXT CH
 | 1a | GA không oversell | `CHECK (available >= 0)` (từ v2) | `total = available + Σ hold_item.quantity (hold ACTIVE/CONVERTED)` và `available >= 0` |
 | 1b | Ghế không thuộc 2 đơn | PK `seat_inventory` + partial unique `ticket` | Ghế SOLD có đúng 1 `order_item` trong đơn PAID |
 | 2 | Giới hạn/user, không trùng đơn | `user_purchase` + `UNIQUE(user_id, idempotency_key)` | `user_purchase.quantity = Σ hold_item.quantity (hold ACTIVE/CONVERTED)` và `<= per_user_limit` |
-| 2b | Vé đã bán ↔ đơn đã trả tiền | CAS hold `ACTIVE → CONVERTED` cùng lúc đơn → `PAID` (ADR-0010) | hold `CONVERTED` khi và chỉ khi có đơn `PAID`/`TICKET_ISSUED` |
+| 2b | Vé đã bán ↔ đơn đã trả tiền | CAS hold `ACTIVE → CONVERTED` cùng lúc đơn → `PAID` (ADR-0010) | hold `CONVERTED` khi và chỉ khi có đơn `PAID`/`TICKET_ISSUED`/`REFUNDED` |
 | 3 | Hết hạn trả kho | sweeper + Redis TTL | Không còn hold ACTIVE có `expires_at < now() - grace` |
 | 4 | Không thanh toán 2 lần | partial unique `payment(order_id) WHERE SUCCEEDED` | Đếm payment SUCCEEDED theo order > 1 |
 | 6 | Mỗi vé đã mua có đúng một mã QR còn hiệu lực | `UNIQUE(order_item_id, serial)` trừ vé `REISSUED` | `/api/admin/invariants`: `ticketMismatches` |
 | 7 | Voucher không dùng quá số lượt | `CHECK (remaining >= 0)`, partial unique theo user | `voucherMismatches`: `total - remaining` = số đơn còn sống dùng mã |
 | 8 | Vé bán lại: một tin một người mua, một lần đổi chủ, một khoản thu, một khoản trả | partial unique `resale_order(listing_id)`, `ticket.replaces UNIQUE` | `resaleMismatches` |
 | 9 | Mỗi vé bán đúng giá thấp nhất trong 60 giây trước lúc giữ | PK `price_change`, giá mới chỉ có hiệu lực ở tương lai | `priceMismatches` |
+| 10 | Hoàn đúng một lần; suất diễn huỷ xong thì không giữ đồng nào | `refund.id`, `returned_ticket.ticket_id` là PK; `CHECK (refund_requested <= amount)` | `changeMismatches` |
 | 5 | Redis = DB | — | Job đối soát (P2 v3) |

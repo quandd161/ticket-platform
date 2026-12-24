@@ -7,13 +7,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.notification.Notifications;
@@ -27,6 +31,7 @@ import com.ticketing.payment.internal.GatewayClient.CreateTxn;
 import com.ticketing.payment.internal.GatewayClient.Txn;
 import com.ticketing.payment.internal.GatewayClient.TxnStatus;
 import com.ticketing.payment.internal.Payment.Status;
+import com.ticketing.payment.internal.PaymentRepository.Refund;
 import com.ticketing.region.Standby;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.shared.Ids;
@@ -180,6 +185,52 @@ class PaymentService implements PaymentApi {
         count("paid-out");
     }
 
+    // ---------- hoàn tiền của đơn đã nhận (ADR-0026) ----------
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void refundPart(UUID reference, UUID orderId, long userId, long amount, String reason) {
+        var held = repo.lockAccepted(List.of(orderId)).stream().filter(a -> a.refundable() >= amount).findFirst()
+                .orElseThrow(() -> new BusinessException(HttpStatus.CONFLICT, "not-refundable", "This order has no such amount left to refund"));
+        repo.requestRefunds(List.of(new Refund(reference, held.paymentId(), userId, amount, reason, clock.instant())));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void refundRest(Map<UUID, Long> payers, String reason) {
+        var held = repo.lockAccepted(payers.keySet());
+        Instant now = clock.instant();
+        repo.requestRefunds(held.stream().filter(a -> a.refundable() > 0)
+                .map(a -> new Refund(Ids.uuidV7(), a.paymentId(), payers.get(a.orderId()), a.refundable(), reason, now)).toList());
+        repo.markFreeAsRefunded(held.stream().map(PaymentRepository.Accepted::paymentId).toList());
+    }
+
+    @Override
+    public boolean refundSent(UUID reference) {
+        return repo.isRefundSent(reference);
+    }
+
+    /** Gửi các lệnh hoàn sang cổng. Lỗi thì lần sau thử lại với cùng mã. @return số lệnh đã thử */
+    int sendRefunds() {
+        return forEach("REFUND", true, repo::pendingRefunds, r -> {
+            gateway.refund(r.id(), r.paymentId(), r.amount());
+            tx.executeWithoutResult(s -> {
+                if (repo.refundSent(r)) {
+                    Payment p = repo.find(r.paymentId()).orElseThrow();
+                    notifications.enqueue(List.of(refundNotice(r.id(), r.userId(), Priority.BULK, r.amount(), p)));
+                    count("refunded-part");
+                }
+            });
+        });
+    }
+
+    /** Gửi lại mọi lệnh hoàn đã ghi của khoản này; cổng bỏ qua lệnh nó đã làm. @return false nếu khoản này không có lệnh nào */
+    boolean resendRefunds(UUID paymentId) {
+        var refunds = repo.refundsOf(paymentId);
+        refunds.forEach(r -> gateway.refund(r.id(), paymentId, r.amount()));
+        return !refunds.isEmpty();
+    }
+
     private void refund(Payment payment, String reason) {
         if (repo.transition(payment.id(), CAN_BE_REFUNDED, Status.REFUND_PENDING, reason)) {
             count("refund-" + reason);
@@ -188,7 +239,8 @@ class PaymentService implements PaymentApi {
 
     /** Hỏi cổng về các payment chưa có kết quả (webhook mất, hoặc app chết giữa chừng). @return số payment đã hỏi */
     int reconcile() {
-        return forEach(Status.INITIATED, clock.instant().minus(props.reconcileAfter()), p -> {
+        Instant before = clock.instant().minus(props.reconcileAfter());
+        return forEach("INITIATED", false, (Payment after, Integer limit) -> repo.unfinished(Status.INITIATED, before, after, limit), p -> {
             var txn = gateway.find(p.id());
             // Cổng không biết giao dịch: lời gọi tạo chưa từng tới nơi, nên user chưa thể trả tiền.
             TxnStatus result = txn.map(Txn::status).orElse(TxnStatus.FAILED);
@@ -200,49 +252,52 @@ class PaymentService implements PaymentApi {
         });
     }
 
-    /** Hoàn mọi khoản đang chờ. Lỗi thì lần sau thử lại; cổng bỏ qua yêu cầu trùng. @return số payment đã thử */
+    /** Hoàn mọi khoản đơn không nhận. Lỗi thì lần sau thử lại; cổng bỏ qua yêu cầu trùng. @return số payment đã thử */
     int refundPending() {
-        return forEach(Status.REFUND_PENDING, clock.instant(), p -> {
-            gateway.refund(p.id());
+        Instant before = clock.instant();
+        return forEach("REFUND_PENDING", true, (Payment after, Integer limit) -> repo.unfinished(Status.REFUND_PENDING, before, after, limit), p -> {
+            gateway.refundRest(p.id());
             tx.executeWithoutResult(s -> {
                 if (repo.transition(p.id(), Set.of(Status.REFUND_PENDING), Status.REFUNDED, null)) {
-                    notifications.enqueue(List.of(refundNotice(p)));
+                    notifications.enqueue(List.of(refundNotice(p.id(), targets.get(p.kind()).buyerOf(p.orderId()), Priority.HIGH, p.amount(), p)));
                     count("refunded");
                 }
             });
         });
     }
 
-    private Message refundNotice(Payment p) {
-        return new Message(targets.get(p.kind()).buyerOf(p.orderId()), Priority.HIGH, "refund:" + p.id(), "Đã hoàn tiền cho đơn " + p.orderId(),
-                "Khoản %,d %s của đơn %s đã được hoàn lại. Tiền về tài khoản theo thời gian xử lý của ngân hàng.".formatted(p.amount(), p.currency(), p.orderId()),
+    private Message refundNotice(UUID reference, long userId, Priority priority, long amount, Payment p) {
+        return new Message(userId, priority, "refund:" + reference, "Đã hoàn tiền cho đơn " + p.orderId(),
+                "Khoản %,d %s của đơn %s đã được hoàn lại. Tiền về tài khoản theo thời gian xử lý của ngân hàng.".formatted(amount, p.currency(), p.orderId()),
                 clock.instant(), null);
     }
 
     /**
-     * Duyệt theo con trỏ, nên payment lỗi hoặc còn chờ ở đầu hàng không chặn các payment sau. Mỗi trang xử lý song song có
+     * Duyệt theo con trỏ, nên khoản lỗi hoặc còn chờ ở đầu hàng không chặn các khoản sau. Mỗi trang xử lý song song có
      * giới hạn; xong cả trang mới sang trang sau.
+     *
+     * @param next (khoản cuối trang trước, cỡ trang) → trang kế
      */
-    private int forEach(Status status, Instant before, Consumer<Payment> action) {
+    private <T> int forEach(String work, boolean moneyOut, BiFunction<T, Integer, List<T>> next, Consumer<T> action) {
         var timer = Timer.start(meters);
         int n = 0;
-        Payment after = null;
-        List<Payment> page;
+        T after = null;
+        List<T> page;
         do {
-            page = repo.unfinished(status, before, after, props.jobBatchSize());
+            page = next.apply(after, props.jobBatchSize());
             if (page.isEmpty()) {
                 break;
             }
-            if (status == Status.REFUND_PENDING) {
+            if (moneyOut) {
                 standby.awaitCopied(); // vùng khác đã lên thay thì có thể đã bán vé cho khoản này: không có xác nhận của nó thì không hoàn
             }
             try (var workers = Executors.newFixedThreadPool(props.jobConcurrency(), Thread.ofVirtual().factory())) {
-                for (Payment p : page) {
+                for (T item : page) {
                     workers.execute(() -> {
                         try {
-                            action.accept(p);
+                            action.accept(item);
                         } catch (RuntimeException e) {
-                            log.warn("Payment {} ({}) will be retried: {}", p.id(), status, e.toString());
+                            log.warn("{} will be retried: {}: {}", work, item, e.toString());
                         }
                     });
                 }
@@ -251,7 +306,7 @@ class PaymentService implements PaymentApi {
             n += page.size();
         } while (page.size() == props.jobBatchSize());
         if (n > 0) {
-            timer.stop(meters.timer("ticketing.payment.job", "status", status.name()));
+            timer.stop(meters.timer("ticketing.payment.job", "status", work));
         }
         return n;
     }

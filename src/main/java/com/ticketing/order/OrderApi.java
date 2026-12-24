@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.ticketing.catalog.Price;
@@ -55,8 +56,38 @@ public interface OrderApi {
     /** Số tiền thật đã trả cho một vé của dòng đơn này: giá vé trừ phần giảm giá của cả đơn, chia theo giá. */
     Price paidPerTicket(long orderItemId);
 
-    /** Số vé trong các đơn còn sống, kể cả chưa trả tiền, theo khu giá. Khu chưa có đơn nào thì không có trong kết quả. */
+    /** Số vé trong các đơn còn sống, trừ vé đã trả lại, kể cả chưa trả tiền, theo khu giá. Khu chưa có đơn nào thì không có trong kết quả. */
     Map<Long, Long> demand(long performanceId);
+
+    // ---------- huỷ suất diễn, trả vé (ADR-0026) ----------
+
+    /** @param amount tiền ta còn giữ của đơn này, chưa trừ đi khoản nào sắp hoàn */
+    record SoldOrder(UUID orderId, long userId, long amount, String currency) {
+    }
+
+    /** Đơn đã trả tiền và chưa hoàn. Quét cả bảng đơn, nên chỉ dùng cho việc hiếm. */
+    List<SoldOrder> sold(long performanceId, int limit);
+
+    /** Đơn chưa trả tiền → CANCELLED, trừ đơn đang có tiền trên đường. @return số đơn vừa huỷ */
+    int cancelUnpaid(long performanceId);
+
+    /** Còn đơn nào chưa ngã ngũ (chưa trả tiền, hoặc đang chờ tiền) không. */
+    boolean hasOpenOrders(long performanceId);
+
+    /** PAID | TICKET_ISSUED → REFUNDED và trả lượt voucher. Khoá tiền của đơn trước ({@code PaymentApi.refundRest}). */
+    void refunded(Collection<UUID> orderIds);
+
+    /** Kho cần gì để nhận lại một vé. {@code seatId} null = vé đứng. */
+    record ReturnedPlace(UUID holdId, Long seatId, Long gaInventoryId) {
+    }
+
+    /**
+     * Một vé của dòng đơn này đã được trả lại; đơn vẫn là TICKET_ISSUED. Khoá đơn tới hết transaction.
+     *
+     * @param refunded phần tiền của đơn này phải hoàn; 0 nếu tiền hoàn lấy từ đơn khác (vé mua lại)
+     * @return rỗng nếu đơn không còn ở trạng thái đã phát vé
+     */
+    Optional<ReturnedPlace> ticketReturned(UUID orderId, long orderItemId, long refunded);
 
     // ---------- phát vé: chính bảng đơn là hàng đợi, đơn PAID là đơn chưa có vé ----------
 

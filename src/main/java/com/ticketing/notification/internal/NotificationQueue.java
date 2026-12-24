@@ -46,6 +46,14 @@ class NotificationQueue implements Notifications {
                 .update();
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void dropSaleReminders(Collection<Long> salePhaseIds) {
+        for (long phase : salePhaseIds) {
+            jdbc.sql("DELETE FROM notification WHERE status = 'PENDING' AND starts_with(dedup_key, ?)").param(ReminderService.remindersOf(phase)).update();
+        }
+    }
+
     private static SqlArrayValue array(String type, java.util.stream.Stream<?> values) {
         return new SqlArrayValue(type, values.toArray());
     }

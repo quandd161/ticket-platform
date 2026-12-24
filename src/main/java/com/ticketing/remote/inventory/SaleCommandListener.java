@@ -43,6 +43,7 @@ class SaleCommandListener {
             case CONFIRM_SALE -> kafka.send(topics.name(SagaMessages.DECISIONS), command.holdId().toString(),
                     json.writeValueAsString(new Decision(command.orderId(), sell(command.holdId())))).join();
             case RELEASE_HOLD -> holds.releaseHold(command.holdId());
+            case RETURN_TICKET -> holds.returnTicket(command.ticketId(), command.holdId(), command.seatId());
         }
     }
 

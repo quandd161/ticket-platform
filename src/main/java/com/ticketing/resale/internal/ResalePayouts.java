@@ -35,7 +35,7 @@ class ResalePayouts implements PayoutLedger {
     private static State state(String status) {
         return switch (status) {
             case "PAID" -> State.SENT;
-            case "WITHHELD" -> State.WITHHELD;
+            case "WITHHELD", "CANCELLED" -> State.WITHHELD;
             default -> State.WAITING;
         };
     }

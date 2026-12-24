@@ -68,6 +68,8 @@ Chợ bán lại vé (ADR-0022): nhiều người tranh vé rẻ nhất, tranh m
 
 Đối chiếu với sao kê của cổng thanh toán (ADR-0025): `scripts/bench-statement.sh` (`PART=scale` ~2 phút; `PART=sale` ~3 phút).
 
+Huỷ, dời suất diễn và trả vé (ADR-0026): 50.000 đơn trong lúc suất khác đang bán, giết app giữa lúc hoàn tiền, 10.000 người trả vé cùng lúc: `scripts/bench-cancel.sh`.
+
 Giá động (ADR-0023): `scripts/bench-pricing.sh` (`PART=cost` ~5 phút; `PART=market` ~33 phút, bán đúng nhịp thật với người mua giả định).
 
 Tách service (ADR-0016): so với monolith và thử giết service, `scripts/bench-split.sh` (~30 phút; `PART=load` hoặc `PART=chaos` để chạy một phần).
@@ -107,6 +109,7 @@ src/main/java/com/ticketing/
   promotion/   voucher số lượng có hạn
   ticketing/   vé QR có chữ ký, soát vé (kể cả máy quét mất mạng)
   resale/      chợ bán lại vé có trần giá: tin đăng, đổi chủ vé, trả tiền người bán
+  changes/     huỷ và dời suất diễn, trả vé, hoàn tiền
   notification/ hàng đợi email, nhắc giờ mở bán, báo có vé trả lại, hộp thư giả lập
   audit/       kiểm tra invariant
   dashboard/   số liệu bán vé cho ban tổ chức: đọc thay đổi từ Kafka, cộng dồn bằng Kafka Streams

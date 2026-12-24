@@ -27,7 +27,7 @@ SELECT coalesce(a.seat_id, e.seat_id) AS seat_id, a.status AS seat_status, a.hol
 FROM (SELECT * FROM seat_inventory WHERE performance_id = :perf AND status IN ('HELD', 'SOLD')) a
 FULL JOIN (SELECT hi.seat_id, h.id AS hold_id, h.order_id, h.status
            FROM hold h JOIN hold_item hi ON hi.hold_id = h.id
-           WHERE h.performance_id = :perf AND h.status IN ('ACTIVE', 'CONVERTED') AND hi.seat_id IS NOT NULL) e
+           WHERE h.performance_id = :perf AND h.status IN ('ACTIVE', 'CONVERTED') AND hi.seat_id IS NOT NULL AND hi.quantity > 0) e
      ON e.seat_id = a.seat_id
     AND ((a.status = 'HELD' AND e.status = 'ACTIVE' AND a.hold_id = e.hold_id)
          OR (a.status = 'SOLD' AND e.status = 'CONVERTED' AND a.order_id = e.order_id))
@@ -51,12 +51,12 @@ WHERE coalesce(c.quantity, 0) <> coalesce(held.quantity, 0) OR c.quantity > c.pe
 SELECT id, user_id, expires_at FROM hold
 WHERE performance_id = :perf AND status = 'ACTIVE' AND expires_at < now() - interval '30 seconds';
 
-\echo '--- Đơn ↔ vé: hold CONVERTED khi và chỉ khi có đơn đã trả tiền'
+\echo '--- Đơn ↔ vé: hold CONVERTED khi và chỉ khi có đơn đã trả tiền (kể cả đã hoàn vì suất diễn huỷ)'
 SELECT h.id AS hold_id, h.status AS hold_status, o.id AS order_id, o.status AS order_status
 FROM hold h LEFT JOIN orders o ON o.hold_id = h.id
 WHERE h.performance_id = :perf
-  AND (h.status = 'CONVERTED') <> (coalesce(o.status, '') IN ('PAID', 'TICKET_ISSUED'))
+  AND (h.status = 'CONVERTED') <> (coalesce(o.status, '') IN ('PAID', 'TICKET_ISSUED', 'REFUNDED'))
 UNION ALL
 SELECT o.hold_id, NULL, o.id, o.status FROM orders o
-WHERE o.performance_id = :perf AND o.status IN ('PAID', 'TICKET_ISSUED')
+WHERE o.performance_id = :perf AND o.status IN ('PAID', 'TICKET_ISSUED', 'REFUNDED')
   AND NOT EXISTS (SELECT 1 FROM hold h WHERE h.id = o.hold_id);

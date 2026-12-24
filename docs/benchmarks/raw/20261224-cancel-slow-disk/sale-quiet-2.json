@@ -1,0 +1,31 @@
+{
+  "performanceId": 10,
+  "rate": 60,
+  "seconds": 30,
+  "paid": 1800,
+  "failed": 0,
+  "dropped": 0,
+  "journeyMs": {
+    "med": 13,
+    "p(99)": 24.00999999999999,
+    "max": 34
+  },
+  "others": {
+    "fsyncMs": {
+      "samples": 610,
+      "p50": 0.6,
+      "p99": 1.0,
+      "max": 1.8
+    },
+    "otherCpuMs": 13378,
+    "otherDiskMB": 75,
+    "ourDiskMB": 242
+  },
+  "mode": "quiet",
+  "cpuMs": {
+    "app": 27129,
+    "postgres": 19321
+  },
+  "cancelRequestSeconds": null,
+  "timeline": null
+}

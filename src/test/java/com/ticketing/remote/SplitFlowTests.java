@@ -314,6 +314,41 @@ abstract class SplitFlowTests {
         awaitConsistent(CAPACITY);
     }
 
+    /** Trả vé và huỷ suất diễn quyết định ở core; kho ở inventory nhận lệnh qua Kafka, kể cả khi lúc đó nó đang chết. */
+    @Test
+    void ticketsAreReturnedAndTheShowIsCancelledAcrossServices() {
+        String admin = "/api/admin/performances/" + perf;
+        assertThat(call(HttpMethod.PUT, admin + "/refund-window", USER, Map.of("closesAt", Instant.now().plusSeconds(600).toString(), "feePercent", 0))
+                .getStatusCode().value()).isEqualTo(200);
+        UUID standing = order(created(tryHold(2), "holdId"));
+        UUID seated = order(created(call(HttpMethod.POST, "/api/performances/" + perf + "/holds", USER,
+                Map.of("bestAvailable", Map.of("priceZoneId", seatZone(), "quantity", 2))), "holdId"));
+        for (UUID orderId : List.of(standing, seated)) {
+            pay(orderId);
+            await("tickets issued", () -> orderStatus(orderId).equals("TICKET_ISSUED"));
+        }
+        assertThat(tryHold(1).getBody()).containsEntry("title", "limit-exceeded");
+        withInventoryNotListening(() -> {
+            for (UUID orderId : List.of(standing, seated)) {
+                Map ticket = ((List<Map>) call(HttpMethod.GET, "/api/orders/" + orderId + "/tickets", USER, null).getBody().get("tickets")).getFirst();
+                var returned = post("/api/tickets/" + ticket.get("id") + "/refund", null);
+                assertThat(returned.getStatusCode().value()).as("%s", returned.getBody()).isEqualTo(200);
+            }
+        });
+        awaitConsistent(CAPACITY - 1);
+        await("seat is free again", () -> inventoryDb.sql("SELECT count(*) FROM seat_inventory WHERE performance_id = ? AND status = 'SOLD'").param(perf)
+                .query(Integer.class).single() == 1);
+        assertThat(inventoryDb.sql("SELECT count(*) FROM returned_ticket r JOIN hold h ON h.id = r.hold_id WHERE h.performance_id = ?").param(perf)
+                .query(Integer.class).single()).isEqualTo(2);
+        UUID basket = created(tryHold(2), "holdId"); // hạn mức cũng được trả lại
+
+        assertThat(post(admin + "/cancel", Map.of("reason", "Bão")).getStatusCode().value()).isEqualTo(202);
+        assertThat(post("/api/holds/" + basket + "/checkout", null).getBody()).containsEntry("title", "performance-cancelled");
+        await("everything refunded", () -> orderStatus(standing).equals("REFUNDED") && orderStatus(seated).equals("REFUNDED")
+                && paymentStatus(standing).equals("REFUNDED") && paymentStatus(seated).equals("REFUNDED"));
+        await("inventory stops selling", () -> "sale-not-open".equals(tryHold(1).getBody().get("title")));
+    }
+
     // ---------- saga khi có sự cố ----------
 
     /** Tiền đã về mà inventory chưa trả lời: đơn chờ, không huỷ được, vé quá hạn cũng không bị thu hồi. Inventory sống lại thì bán. */
@@ -399,8 +434,8 @@ abstract class SplitFlowTests {
         var json = core.getBean(JsonMapper.class);
         KafkaTemplate<String, String> producer = core.getBean(KafkaTemplate.class);
         var topics = core.getBean(Topics.class);
-        String again = json.writeValueAsString(new SagaMessages.Command(SagaMessages.Command.Type.CONFIRM_SALE, orderId, holdId));
-        String release = json.writeValueAsString(new SagaMessages.Command(SagaMessages.Command.Type.RELEASE_HOLD, null, holdId));
+        String again = json.writeValueAsString(new SagaMessages.Command(SagaMessages.Command.Type.CONFIRM_SALE, orderId, holdId, null, null));
+        String release = json.writeValueAsString(new SagaMessages.Command(SagaMessages.Command.Type.RELEASE_HOLD, null, holdId, null, null));
         String no = json.writeValueAsString(new SagaMessages.Decision(orderId, false));
         for (int i = 0; i < 3; i++) {
             producer.send(topics.name(SagaMessages.COMMANDS), holdId.toString(), again).join();

@@ -13,7 +13,12 @@ final class Rows {
     }
 
     @JsonNaming(SnakeCaseStrategy.class)
-    record Order(long performanceId, String status, long totalAmount, long discountAmount, Instant paidAt) {
+    record Order(long performanceId, String status, long totalAmount, long discountAmount, Long refundedAmount, Instant paidAt) {
+
+        /** Tiền còn giữ, sau khi trừ các vé đã trả lại. {@code refundedAmount} null: dòng ghi vào Kafka trước khi có cột này. */
+        long revenue() {
+            return totalAmount - (refundedAmount == null ? 0 : refundedAmount);
+        }
 
         boolean counted() {
             return paidAt != null && (status.equals("PAID") || status.equals("TICKET_ISSUED"));

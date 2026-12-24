@@ -1,0 +1,20 @@
+{
+  "tickets": 10000,
+  "seconds": 173.71867853199998,
+  "perSecond": 58,
+  "failed": 1026,
+  "returnMs": {
+    "max": 19316.534745,
+    "med": 2310.8374009999998,
+    "p(99)": 11772.04615921001
+  },
+  "cpuMs": {
+    "app": 49227,
+    "postgres": 81119
+  },
+  "stock": {
+    "returned": 9072,
+    "restocked": 9072,
+    "available": 9172
+  }
+}

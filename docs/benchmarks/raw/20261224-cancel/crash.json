@@ -1,0 +1,1 @@
+{"kills": 2, "atEachKill": [{"issued" : 17000, "refunded" : 8000, "sent" : 0, "sentButNotRecorded" : 0},{"issued" : 0, "refunded" : 25000, "sent" : 12876, "sentButNotRecorded" : 8}], "timeline": {"orders" : 25000, "refunds" : 25000, "ticketsDeadSeconds" : 13.14, "firstMoneySeconds" : 37.73, "halfMoneySeconds" : 63.17, "allMoneySeconds" : 124.05}}

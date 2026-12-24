@@ -392,6 +392,8 @@ class RegionFlowTests {
         await("ticket changes hands", () -> "REISSUED".equals(ticketStatus(ticket)));
 
         withOtherRegionSilent(() -> {
+            homeDb.sql("UPDATE performance SET starts_at = now() - interval '25 hours' WHERE id = (SELECT performance_id FROM resale_order WHERE id = ?)")
+                    .param(resale).update();
             homeDb.sql("UPDATE resale_payout SET due_at = now() WHERE order_id = ?").param(resale).update();
             sleep(Duration.ofSeconds(1));
             assertThat(sentToSeller(resale)).isZero();

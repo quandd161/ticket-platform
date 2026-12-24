@@ -33,6 +33,11 @@ class DirectInventorySteps implements InventorySteps {
     }
 
     @Override
+    public void returnTicket(UUID ticketId, UUID holdId, Long seatId) {
+        holds.returnTicket(ticketId, holdId, seatId);
+    }
+
+    @Override
     public boolean soldWithoutOrder(UUID holdId) {
         return holds.isSold(holdId);
     }

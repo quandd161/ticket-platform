@@ -12,7 +12,7 @@
   "publication.autocreate.mode": "filtered",
   "snapshot.mode": "initial",
   "table.include.list": "public.orders,public.ticket,public.performance,public.event,public.venue,public.price_zone,public.cdc_heartbeat",
-  "column.include.list": "public.orders.(id|performance_id|status|total_amount|discount_amount|paid_at),public.ticket.(id|performance_id|price_zone_id|status),public.performance.(id|event_id|venue_id|starts_at),public.event.(id|name),public.venue.(id|name),public.price_zone.(id|name|price),public.cdc_heartbeat.(id|at)",
+  "column.include.list": "public.orders.(id|performance_id|status|total_amount|discount_amount|refunded_amount|paid_at),public.ticket.(id|performance_id|price_zone_id|status),public.performance.(id|event_id|venue_id|starts_at),public.event.(id|name),public.venue.(id|name),public.price_zone.(id|name|price),public.cdc_heartbeat.(id|at)",
   "heartbeat.interval.ms": "5000",
   "heartbeat.action.query": "UPDATE cdc_heartbeat SET at = now()",
   "transforms": "unwrap",

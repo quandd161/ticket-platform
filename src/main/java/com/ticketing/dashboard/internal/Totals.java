@@ -11,17 +11,17 @@ record Totals(Sales sales, Tickets tickets) {
         tickets = tickets == null ? Tickets.NONE : tickets;
     }
 
-    /** @param revenue tiền thực thu, đã trừ {@code discount} */
+    /** @param revenue tiền thực thu, đã trừ {@code discount} và tiền các vé trả lại */
     record Sales(long orders, long revenue, long discount) {
 
         static final Sales NONE = new Sales(0, 0, 0);
 
         Sales add(Rows.Order o) {
-            return new Sales(orders + 1, revenue + o.totalAmount(), discount + o.discountAmount());
+            return new Sales(orders + 1, revenue + o.revenue(), discount + o.discountAmount());
         }
 
         Sales subtract(Rows.Order o) {
-            return new Sales(orders - 1, revenue - o.totalAmount(), discount - o.discountAmount());
+            return new Sales(orders - 1, revenue - o.revenue(), discount - o.discountAmount());
         }
     }
 

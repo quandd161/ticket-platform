@@ -12,7 +12,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ticketing.inventory.InventoryApi;
 import com.ticketing.inventory.StockAudit;
 
-/** Invariant của kho do inventory tự kiểm tra; ở đây đối chiếu thêm vé đã bán ↔ đơn ↔ tiền ↔ vé QR ↔ voucher ↔ bán lại ↔ giá. Khi tách service, hai phía ở hai DB. */
+/** Invariant của kho do inventory tự kiểm tra; ở đây đối chiếu thêm vé đã bán ↔ đơn ↔ tiền ↔ vé QR ↔ voucher ↔ bán lại ↔ giá ↔
+ * huỷ suất diễn và trả vé. Khi tách service, hai phía ở hai DB. */
 @RestController
 class InvariantController {
 
@@ -26,40 +27,46 @@ class InvariantController {
 
     record Report(long performanceId, boolean ok, List<StockAudit.Ga> ga, StockAudit.Seats seats, long overdueActiveHolds,
             long quotaViolations, long orderMismatches, long paymentMismatches, long ticketMismatches, long voucherMismatches, long resaleMismatches, long priceMismatches,
+            long changeMismatches,
             List<StockAudit.Redis> redis) {
     }
 
     @GetMapping("/api/admin/invariants/{performanceId}")
     Report check(@PathVariable long performanceId) {
         StockAudit stock = inventory.audit(performanceId);
-        // Vé đã bán (hold CONVERTED) khi và chỉ khi có đơn đã trả tiền. Hai lần đọc ở hai thời điểm: đang có đơn chạy thì có thể
+        // Vé đã bán (hold CONVERTED) khi và chỉ khi có đơn đã trả tiền; suất diễn huỷ thì đơn được hoàn mà vé không quay lại kho. Hai lần đọc ở hai thời điểm: đang có đơn chạy thì có thể
         // lệch tạm thời, nên chỉ kết luận khi hệ thống đã yên.
         List<UUID> sold = inventory.soldHolds(performanceId);
         long orders = jdbc.sql("""
-                WITH paid AS (SELECT hold_id FROM orders WHERE performance_id = ? AND status IN ('PAID', 'TICKET_ISSUED'))
+                WITH paid AS (SELECT hold_id FROM orders WHERE performance_id = ? AND status IN ('PAID', 'TICKET_ISSUED', 'REFUNDED'))
                 SELECT count(*) FROM paid FULL JOIN unnest(?) AS sold(hold_id) USING (hold_id)
                 WHERE paid.hold_id IS NULL OR sold.hold_id IS NULL""")
                 .params(performanceId, new SqlArrayValue("uuid", sold.toArray())).query(Long.class).single();
         // Tiền được giữ thì đơn phải là đã trả tiền; tiền đang chờ kho trả lời thì đơn cũng phải đang chờ. Khoản khác phải nằm ở
-        // REFUND_PENDING/REFUNDED.
+        // REFUND_PENDING/REFUNDED. Đơn đã hoàn vì suất diễn huỷ thì phải có lệnh hoàn cho toàn bộ số tiền.
         long payments = jdbc.sql("""
                 SELECT count(*) FROM payment p JOIN orders o ON o.id = p.order_id
                 WHERE o.performance_id = ? AND (p.status = 'SUCCEEDED' AND o.status NOT IN ('PAID', 'TICKET_ISSUED')
+                                                    AND NOT (o.status = 'REFUNDED' AND p.refund_requested = p.amount)
                                                 OR p.status = 'RECEIVED' AND o.status <> 'CONFIRMING')""")
                 .param(performanceId).query(Long.class).single();
-        // Đơn đã phát vé có đúng một mã QR còn hiệu lực cho mỗi vé đã mua (mã đã đổi chủ không tính); đơn khác không có mã nào.
+        // Đơn đã phát vé có đúng một mã QR cho mỗi vé đã mua (mã đã đổi chủ không tính), kể cả mã đã thu hồi; đơn khác không có mã nào. Đơn được hoàn thì
+        // hoặc đủ, hoặc không có, tuỳ lúc huỷ đã phát vé chưa.
         long tickets = jdbc.sql("""
                 SELECT count(*) FROM orders o
                 CROSS JOIN LATERAL (SELECT coalesce(sum(quantity), 0) AS n FROM order_item WHERE order_id = o.id) bought
                 CROSS JOIN LATERAL (SELECT count(*) AS n FROM ticket WHERE order_id = o.id AND status <> 'REISSUED') issued
-                WHERE o.performance_id = ? AND issued.n <> CASE WHEN o.status = 'TICKET_ISSUED' THEN bought.n ELSE 0 END""")
+                WHERE o.performance_id = ? AND issued.n <> CASE WHEN o.status = 'TICKET_ISSUED' OR o.status = 'REFUNDED' AND issued.n > 0 THEN bought.n
+                                                               ELSE 0 END""")
                 .param(performanceId).query(Long.class).single();
         long vouchers = voucherMismatches(performanceId);
         long resale = resaleMismatches(performanceId);
         long prices = priceMismatches(performanceId);
-        return new Report(performanceId, stock.ok() && orders == 0 && payments == 0 && tickets == 0 && vouchers == 0 && resale == 0 && prices == 0,
+        long changes = changeMismatches(performanceId);
+        return new Report(performanceId, stock.ok() && orders == 0 && payments == 0 && tickets == 0 && vouchers == 0 && resale == 0 && prices == 0
+                && changes == 0,
                 stock.ga(), stock.seats(), stock.overdueActiveHolds(), stock.quotaViolations(), orders, payments, tickets,
-                vouchers, resale, prices, stock.redis());
+                vouchers, resale, prices, changes, stock.redis());
     }
 
     /** Đơn còn sống giữ đúng một lượt voucher với đúng số tiền giảm, đơn đã đóng thì đã trả lượt; và mỗi voucher đếm đúng số lượt. */
@@ -108,21 +115,54 @@ class InvariantController {
                 WITH o AS (SELECT * FROM resale_order WHERE performance_id = ?),
                      l AS (SELECT * FROM resale_listing WHERE performance_id = ?),
                      t AS (SELECT * FROM ticket WHERE performance_id = ?)
-                SELECT (SELECT count(*) FROM l LEFT JOIN o ON o.listing_id = l.id AND o.status IN ('RESERVED', 'PAYING', 'PAID')
+                SELECT (SELECT count(*) FROM l LEFT JOIN o ON o.listing_id = l.id AND o.status IN ('RESERVED', 'PAYING', 'PAID', 'REFUNDED')
                         WHERE l.status IS DISTINCT FROM CASE WHEN o.id IS NULL THEN CASE l.status WHEN 'CANCELLED' THEN 'CANCELLED' ELSE 'ACTIVE' END
-                                                             WHEN o.status = 'PAID' THEN 'SOLD' ELSE 'RESERVED' END)
+                                                             WHEN o.status IN ('PAID', 'REFUNDED') THEN 'SOLD' ELSE 'RESERVED' END)
                      + (SELECT count(*) FROM o JOIN l ON l.id = o.listing_id LEFT JOIN t old ON old.id = l.ticket_id LEFT JOIN t new ON new.id = o.new_ticket_id
-                        WHERE o.status = 'PAID' AND (old.status = 'REISSUED' AND old.user_id = l.seller_id AND new.replaces = old.id
+                        WHERE o.status IN ('PAID', 'REFUNDED') AND (old.status = 'REISSUED' AND old.user_id = l.seller_id AND new.replaces = old.id
                                                      AND new.user_id = o.buyer_id AND new.seat_id IS NOT DISTINCT FROM old.seat_id) IS NOT TRUE)
                      + (SELECT count(*) FROM t WHERE (status = 'REISSUED') <> EXISTS (SELECT 1 FROM ticket n WHERE n.replaces = t.id))
-                     + (SELECT count(*) FROM o LEFT JOIN payment p ON p.order_id = o.id AND p.status = 'SUCCEEDED'
-                        WHERE (o.status = 'PAID') <> (p.id IS NOT NULL) OR p.amount <> o.price)
+                     + (SELECT count(*) FROM o LEFT JOIN payment p ON p.order_id = o.id AND (p.status = 'SUCCEEDED' OR p.status = 'REFUNDED' AND p.refund_requested > 0)
+                        WHERE (o.status IN ('PAID', 'REFUNDED')) <> (p.id IS NOT NULL) OR p.amount <> o.price)
                      + (SELECT count(*) FROM o LEFT JOIN resale_payout y ON y.order_id = o.id
-                        WHERE (o.status = 'PAID') <> (y.order_id IS NOT NULL) OR y.amount > o.price)
+                        WHERE (o.status IN ('PAID', 'REFUNDED')) <> (y.order_id IS NOT NULL) OR y.amount > o.price
+                              OR (o.status = 'REFUNDED') <> (y.status = 'CANCELLED'))
                      + (SELECT count(*) FROM (SELECT user_id, quantity FROM resale_quota WHERE performance_id = ?) q
-                        FULL JOIN (SELECT buyer_id, count(*) AS n FROM o WHERE status IN ('RESERVED', 'PAYING', 'PAID') GROUP BY buyer_id) b
+                        FULL JOIN (SELECT buyer_id, count(*) AS n FROM o WHERE status IN ('RESERVED', 'PAYING', 'PAID', 'REFUNDED') GROUP BY buyer_id) b
                              ON b.buyer_id = q.user_id
                         WHERE coalesce(q.quantity, 0) <> coalesce(b.n, 0))""")
                 .params(performanceId, performanceId, performanceId, performanceId).query(Long.class).single();
+    }
+
+    /**
+     * Mỗi lệnh hoàn được cộng đúng một lần vào khoản tiền của nó; mỗi vé trả lại có đúng một mã đã chết, một lệnh hoàn đúng số tiền, được đếm vào đơn và đã về kho.
+     * Suất diễn đã huỷ xong thì không còn đơn, vé hay tin đăng nào sống, và không giữ lại đồng nào của ai.
+     */
+    private long changeMismatches(long performanceId) {
+        return jdbc.sql("""
+                WITH money AS (SELECT p.* FROM payment p WHERE p.order_id IN (SELECT id FROM orders WHERE performance_id = :perf
+                                                                              UNION ALL SELECT id FROM resale_order WHERE performance_id = :perf)),
+                     asked AS (SELECT payment_id, sum(amount) AS requested, coalesce(sum(amount) FILTER (WHERE status = 'DONE'), 0) AS done
+                               FROM refund WHERE payment_id IN (SELECT id FROM money) GROUP BY payment_id),
+                     r AS (SELECT * FROM ticket_return WHERE performance_id = :perf),
+                     cancelled AS (SELECT 1 FROM performance_change WHERE performance_id = :perf AND kind = 'CANCELLED' AND done_at IS NOT NULL)
+                SELECT (SELECT count(*) FROM money m LEFT JOIN asked a ON a.payment_id = m.id
+                        WHERE m.refund_requested <> coalesce(a.requested, 0) OR m.refunded <> coalesce(a.done, 0)
+                              OR m.refund_requested > 0 AND (m.status = 'REFUNDED') <> (m.refunded = m.amount))
+                     + (SELECT count(*) FROM r LEFT JOIN ticket t ON t.id = r.ticket_id LEFT JOIN refund f ON f.id = r.ticket_id
+                        WHERE t.status IS DISTINCT FROM 'VOID' OR t.user_id <> r.user_id OR coalesce(f.amount, 0) <> r.amount OR r.restocked_at IS NULL)
+                     + (SELECT count(*) FROM (SELECT i.id, i.returned FROM order_item i JOIN orders o ON o.id = i.order_id WHERE o.performance_id = :perf) i
+                        LEFT JOIN (SELECT t.order_item_id, count(*) AS n FROM r JOIN ticket t ON t.id = r.ticket_id GROUP BY 1) t ON t.order_item_id = i.id
+                        WHERE i.returned <> coalesce(t.n, 0))
+                     + (SELECT count(*) FROM (SELECT o.id, o.refunded_amount FROM orders o WHERE o.performance_id = :perf) o
+                        LEFT JOIN (SELECT m.order_id, sum(f.amount) AS n FROM money m JOIN refund f ON f.payment_id = m.id JOIN r ON r.ticket_id = f.id GROUP BY 1) f
+                             ON f.order_id = o.id
+                        WHERE o.refunded_amount <> coalesce(f.n, 0))
+                     + (SELECT count(*) FROM money m, cancelled WHERE m.status = 'RECEIVED' OR m.status = 'SUCCEEDED' AND m.refund_requested < m.amount)
+                     + (SELECT count(*) FROM orders o, cancelled WHERE o.performance_id = :perf AND o.status NOT IN ('EXPIRED', 'CANCELLED', 'REFUNDED'))
+                     + (SELECT count(*) FROM ticket t, cancelled WHERE t.performance_id = :perf AND t.status = 'ISSUED')
+                     + (SELECT count(*) FROM resale_listing l, cancelled WHERE l.performance_id = :perf AND l.status IN ('ACTIVE', 'RESERVED'))
+                     + (SELECT count(*) FROM resale_order o, cancelled WHERE o.performance_id = :perf AND o.status IN ('RESERVED', 'PAYING', 'PAID'))""")
+                .param("perf", performanceId).query(Long.class).single();
     }
 }

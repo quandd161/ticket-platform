@@ -256,7 +256,7 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
   máy Redis hoặc Postgres biến mất thì app hay job nền đứng mãi.
 - **Chi phí** (`scripts/bench-cost.sh`): khoảng 18 giây CPU cho 1.000 đơn; gỡ phần chạy của Spring Modulith, bớt ~120 MB RAM mỗi JVM.
 - Kết quả: `docs/benchmarks/2026-12-23-p7-dashboard.md`, `-chaos.md`, `-cost.md`. 10 người xem dashboard bằng SQL làm số đơn/giây giảm ~80%; qua CDC gần như không đổi, trễ ~1,5 giây.
-- **DB dev ở máy chính vẫn ở V12**: chạy app một lần (V13–V18) rồi mới bật dashboard; lần đó job sẽ phát vé và gửi thư giả lập cho đơn cũ (xem P6).
+- **DB dev ở máy chính vẫn ở V12**: chạy app một lần (V13–V20) rồi mới bật dashboard; lần đó job sẽ phát vé và gửi thư giả lập cho đơn cũ (xem P6).
 - **Máy khác, sau khi pull:** `docker compose up -d` để Postgres nhận `max_slot_wal_keep_size` (thêm `docker compose restart postgres` nếu container không được tạo lại).
 
 ### Đã xong (phiên 2026-12-23 — mở rộng: bán lại vé)
@@ -291,6 +291,17 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
   1 triệu giao dịch: ~15 giây lúc máy rảnh; chạy giữa lúc bán thì p99 giữ vé tăng ~60 ms và đối chiếu chậm ~6 lần.
 - Sau khi chuyển vùng thật: chạy `POST /api/admin/statement-checks` rồi mới xem danh sách và duyệt hoàn.
 
+### Đã xong (phiên 2026-12-24 — huỷ, dời suất diễn và trả vé)
+
+- Module `changes` (ADR-0026), migration `V19` (core), `V20` (inventory). Huỷ: một transaction nhỏ ngừng bán ngay, job hoàn tiền từng lô 500 đơn, giết app lúc nào cũng làm tiếp được, cả chợ bán lại.
+  Dời: vé giữ nguyên, tự mở cửa sổ trả vé không mất phí. Trả vé: từng vé một, hoàn một phần, vé về kho bán lại được. Tổng 391 test pass.
+- **Đơn đã phát vé giờ có thể thành `REFUNDED`**, và `payment` có thể hoàn một phần (`refund`, `refund_requested`, `refunded`). Invariant mới `changeMismatches`. Doanh thu là `total_amount - refunded_amount`.
+- Kết quả (`docs/benchmarks/2026-12-24-cancel-and-returns.md`): huỷ 50.000 đơn, cổng nhận đủ lệnh hoàn sau ~93 giây; giết app hai lần giữa chừng, 0 khoản hoàn hai lần. Suất khác đang bán không mất đơn nào
+  nhưng p99 từ ~27 lên 280–602 ms. Trả vé dồn dập: ~230 vé/giây, trần là CPU Postgres.
+- **SSD của máy chính tự chậm từng đợt** (fsync 0,6 → 10–29 ms, cả khi không tải) làm mọi số đo ghi xấu đi nhiều lần. `scripts/bench_fsync.py` đo được chuyện này; `bench-cancel.sh` đợi ổ tốt rồi mới đo.
+  Các script cũ chưa có bước đó.
+- **Máy đang chạy dashboard, sau khi pull:** cột mới nằm trong `infra/debezium/connector.json`, nên chạy `scripts/dashboard.sh down` rồi `up`.
+
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
@@ -301,13 +312,16 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.
 5. Còn hở từ P6: máy quét offline không biết vé đã dùng ở cổng khác; thư đã gửi chưa được dọn; tốc độ gửi thư tính theo từng instance; đơn 0 đồng vẫn đi qua
-   cổng thanh toán; chưa có hoàn vé sau khi đã phát; dashboard Grafana chưa có panel cho P6; chưa đo voucher khi Postgres có hơn 2 CPU.
+   cổng thanh toán; dashboard Grafana chưa có panel cho P6; chưa đo voucher khi Postgres có hơn 2 CPU.
 6. Còn hở từ P7: v3 vẫn mất hold khi Redis failover (sao chép bất đồng bộ); chuyển sang replica là do script, chưa có Sentinel/Patroni; chưa có tracing (OpenTelemetry);
    dashboard chưa phân quyền theo ban tổ chức và chưa có panel Grafana; bản tách tốn CPU Postgres nhiều hơn mà chưa rõ vì sao; job gửi thư hỏi DB 20 lần/giây lúc không có thư.
-7. Còn hở từ resale: chưa có chuyển nhượng miễn phí; chưa có luồng huỷ hay dời suất diễn nên tiền đang giữ phải xử lý tay; giới hạn vé mua lại tính riêng với đợt bán chính;
+7. Còn hở từ resale: chưa có chuyển nhượng miễn phí; giới hạn vé mua lại tính riêng với đợt bán chính;
    chưa đo chợ trăm nghìn tin.
 8. Còn hở từ giá động: chu kỳ đầu sau khi mở bán giá bị hạ oan vì đếm vé từ lúc checkout chứ không từ lúc giữ; chưa đo khi tách service hay nhiều instance.
 9. Còn hở từ nhiều vùng: tài khoản và voucher theo từng cụm; hàng đợi phòng chờ mất khi chuyển vùng; chỉ chạy với monolith
    và kho trong Postgres; chuyển vùng do người ra lệnh; chưa có dashboard ở chế độ này.
 10. Còn hở từ đối chiếu sao kê: khách được hoàn mà ta không biết là ai thì không nhận được thư; khoản cũ hơn 24 giờ mới đổi thì phải chạy tay với khoảng dài hơn; chưa có panel Grafana hay
    cảnh báo cho `ticketing.payment.issues`.
+11. Còn hở từ huỷ/dời/trả vé: phòng chờ của suất đã huỷ không tự đóng; dời giờ không dời đợt bán; thư báo hoàn tiền có thể đến sau tiền nhiều phút (200 thư/giây); vé trả lại làm giá động thấy bán chậm đi;
+   chưa đo huỷ ở bản tách, v3 hay nhiều suất cùng lúc.
+12. Chưa biết vì sao SSD máy chính chậm từng đợt, và nó đã làm lệch các benchmark cũ bao nhiêu.

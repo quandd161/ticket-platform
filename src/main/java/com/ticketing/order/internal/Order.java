@@ -14,7 +14,8 @@ record Order(UUID id, long userId, long performanceId, Long salePhaseId, UUID ho
     /**
      * RESERVED → PAYMENT_PROCESSING → CONFIRMING → PAID → TICKET_ISSUED. CONFIRMING: tiền đã về, chờ inventory bán vé
      * (ADR-0016); monolith đi qua nó ngay trong một transaction. Nhánh phụ: PAYMENT_PROCESSING ⇄ PAYMENT_FAILED;
-     * RESERVED | PAYMENT_FAILED → CANCELLED; mọi trạng thái chưa trả tiền → EXPIRED. PENDING không dùng.
+     * RESERVED | PAYMENT_FAILED → CANCELLED; mọi trạng thái chưa trả tiền → EXPIRED; PAID | TICKET_ISSUED → REFUNDED khi suất diễn bị
+     * huỷ (ADR-0026). PENDING không dùng.
      */
     enum Status {
         PENDING, RESERVED, PAYMENT_PROCESSING, CONFIRMING, PAID, TICKET_ISSUED, EXPIRED, CANCELLED, PAYMENT_FAILED, REFUNDED

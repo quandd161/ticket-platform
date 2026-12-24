@@ -25,6 +25,11 @@ class PaymentJobs {
         payments.refundPending();
     }
 
+    @Scheduled(initialDelayString = "${ticketing.payment.job-interval}", fixedDelayString = "${ticketing.payment.job-interval}")
+    void sendRefunds() {
+        payments.sendRefunds();
+    }
+
     @Scheduled(initialDelayString = "5m", fixedDelayString = "${ticketing.payment.statement-interval}")
     void checkStatement() {
         statement.scheduled();

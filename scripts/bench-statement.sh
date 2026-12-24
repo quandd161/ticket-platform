@@ -24,12 +24,12 @@ clean() {
 }
 check() { post /api/admin/statement-checks "{\"from\":\"$(date -u -d '-24 hour' +%FT%TZ)\",\"to\":\"$(date -u +%FT%TZ)\"}"; }
 seed() { # $1 giao dịch rải đều trong 23 giờ, khớp hết
-  sql -c "truncate payment, mock_gateway_payment, payment_issue, statement_run, statement_line" \
+  sql -c "truncate refund, payment, mock_gateway_payment, payment_issue, statement_run, statement_line" \
       -c "insert into payment (id, order_id, provider, provider_txn_id, amount, status, created_at, updated_at)
           select id, gen_random_uuid(), 'MOCK', 'seed-' || n, 1500000, case when n % 50 = 0 then 'REFUNDED' else 'SUCCEEDED' end, uuid_extract_timestamp(id), uuid_extract_timestamp(id)
           from (select n, uuidv7((n::float / $1 - 1) * interval '23 hours') as id from generate_series(1, $1) n) x" \
-      -c "insert into mock_gateway_payment (txn_id, merchant_ref, amount, currency, status, expires_at, created_at)
-          select provider_txn_id, id, amount, 'VND', status, now(), created_at from payment" \
+      -c "insert into mock_gateway_payment (txn_id, merchant_ref, amount, refunded_amount, currency, status, expires_at, created_at)
+          select provider_txn_id, id, amount, case when status = 'REFUNDED' then amount else 0 end, 'VND', status, now(), created_at from payment" \
       -c "vacuum analyze payment" -c "vacuum analyze mock_gateway_payment"
 }
 spoil() { # $1 khoản cho mỗi loại lệch

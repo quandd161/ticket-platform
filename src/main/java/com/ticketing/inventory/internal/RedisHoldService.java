@@ -169,6 +169,18 @@ class RedisHoldService implements Holds {
         };
     }
 
+    /** Vé đã bán luôn đã nằm trong Postgres (xem {@link #convert}), nên đọc hold ở đó. */
+    @Override
+    public void returnTicket(UUID ticketId, UUID holdId, Long seatId) {
+        var standing = repo.findHold(holdId).filter(h -> !h.seated() && !h.items().isEmpty());
+        if (standing.isPresent()) {
+            stock.returnTicket(standing.get(), ticketId);
+        } else {
+            tx.execute(s -> returns.giveBackSold(ticketId, holdId, seatId)).ifPresent(stock::giveBackQuota);
+        }
+        countEnded("returned", 1);
+    }
+
     /** Postgres còn ACTIVE thì hỏi Redis: transaction ghi lần bán có thể đã rollback, và event sẽ tới sau. */
     @Override
     public boolean isSold(UUID holdId) {

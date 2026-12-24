@@ -26,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <li>{@code hold:<id>} hash và {@code idem:<user>:<key>}: có TTL dài hơn thời hạn hold</li>
  * <li>{@code quota:<phase>:<user>}: số vé user đang chiếm trong đợt bán, sống tới khi mọi hold của đợt đã xong. Thiếu key
  * = 0; nếu thiếu vì Redis mất dữ liệu thì {@link LedgerWriter} chặn hold vượt giới hạn ở DB</li>
+ * <li>{@code returned:<ticket>} hash: vé đã về kho, để lệnh trả đến lần nữa không cộng thêm</li>
  * <li>{@code ga:events} stream: event chờ {@link EventRelay} gửi sang Kafka, kèm key Kafka</li>
  * </ul>
  * Script đụng nhiều key khác hash slot: chỉ dùng với Redis một node, chưa dùng được với Redis Cluster.
@@ -41,6 +42,9 @@ class RedisStock {
 
     /** Dài hơn nhiều so với một lần ghi DB (chờ connection 5 giây). Hết hạn khi app chết giữa chừng. */
     private static final Duration CLAIM_TTL = Duration.ofSeconds(30);
+
+    /** Lệnh trả vé được gửi lại trong vòng vài giây tới vài phút; quá chừng này thì bảng returned_ticket chặn ở DB và đối soát sửa lại Redis. */
+    private static final Duration KEEP_RETURNED = Duration.ofDays(1);
 
     enum Outcome {
         OK, REPLAY, NOT_LOADED, WRONG_PERFORMANCE, SOLD_OUT, LIMIT_EXCEEDED
@@ -132,6 +136,20 @@ class RedisStock {
             redis.call('XADD', KEYS[3], '*', 'key', ARGV[2], 'event', ARGV[3])
             return 'OK'
             """, String.class);
+
+    /** Một vé đã bán về lại kho. Hold có thể đã hết TTL từ lâu, nên khử trùng bằng key riêng của vé. */
+    private static final RedisScript<Long> RETURN = new DefaultRedisScript<>(GIVE_BACK_QUOTA + """
+            if redis.call('HSETNX', KEYS[2], 'ga', ARGV[1]) == 0 then return 0 end
+            redis.call('PEXPIRE', KEYS[2], ARGV[2])
+            if redis.call('EXISTS', KEYS[1]) == 1 then
+                redis.call('HINCRBY', KEYS[1], 'available', 1)
+                redis.call('HINCRBY', KEYS[1], 'unsettled', 1)
+                redis.call('HINCRBY', KEYS[1], 'version', 1)
+            end
+            giveBackQuota(KEYS[4], 1)
+            redis.call('XADD', KEYS[3], '*', 'key', ARGV[3], 'event', ARGV[4])
+            return 1
+            """, Long.class);
 
     /** Đánh dấu các event đã ghi xong vào DB. Cờ theo (hold, loại event) nên nhận trùng không trừ hai lần. */
     private static final RedisScript<Long> SETTLE = new DefaultRedisScript<>("""
@@ -235,6 +253,13 @@ class RedisStock {
                 byUser ? "1" : "0"));
     }
 
+    /** @return false nếu vé này đã về kho rồi */
+    boolean returnTicket(Hold h, UUID ticketId) {
+        long ga = h.items().getFirst().gaInventoryId();
+        return redis.execute(RETURN, List.of(stockKey(ga), returnedKey(ticketId), EVENTS, quotaKey(h.salePhaseId(), h.userId())), Long.toString(ga),
+                Long.toString(KEEP_RETURNED.toMillis()), Long.toString(h.performanceId()), json.writeValueAsString(HoldEvent.returned(h, ticketId))) == 1;
+    }
+
     /** @param orderId null trừ khi {@code outcome} là OK */
     record CheckoutMark(EndOutcome outcome, UUID orderId) {
     }
@@ -286,7 +311,7 @@ class RedisStock {
 
     void settle(long gaInventoryId, List<HoldEvent> events) {
         List<String> keys = new ArrayList<>(List.of(stockKey(gaInventoryId)));
-        events.forEach(e -> keys.add(holdKey(e.holdId())));
+        events.forEach(e -> keys.add(e.ticketId() == null ? holdKey(e.holdId()) : returnedKey(e.ticketId())));
         redis.execute(SETTLE, keys, events.stream().map(e -> e.type().name()).toArray());
     }
 
@@ -351,6 +376,10 @@ class RedisStock {
     /** @param salePhaseId null (hold cũ) → key không bao giờ tồn tại */
     static String quotaKey(Long salePhaseId, long userId) {
         return "quota:" + salePhaseId + ":" + userId;
+    }
+
+    private static String returnedKey(UUID ticketId) {
+        return "returned:" + ticketId;
     }
 
     private static String holdKey(UUID id) {

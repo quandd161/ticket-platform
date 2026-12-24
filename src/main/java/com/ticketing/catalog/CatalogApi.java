@@ -32,4 +32,12 @@ public interface CatalogApi {
     List<PriceChange> priceChanges(long performanceId);
 
     Optional<PerformanceInfo> performanceInfo(long performanceId);
+
+    // ---------- chỉ dành cho module changes, vì còn nhiều việc khác phải làm theo (ADR-0026) ----------
+
+    /** @param startsAt giờ diễn mà bên gọi đã xem. @return false nếu suất diễn đã huỷ, hoặc giờ diễn không còn là {@code startsAt} */
+    boolean cancelPerformance(long performanceId, Instant startsAt);
+
+    /** @return false như {@link #cancelPerformance} */
+    boolean movePerformance(long performanceId, Instant from, Instant to);
 }

@@ -227,6 +227,39 @@ class InventoryRepository {
                 .param(ids).update();
     }
 
+    // ---------- vé đã bán được trả lại từng cái (ADR-0026) ----------
+
+    /** @return false nếu vé này đã về kho rồi */
+    boolean recordReturned(UUID ticketId, UUID holdId) {
+        return jdbc.sql("INSERT INTO returned_ticket (ticket_id, hold_id) VALUES (?, ?) ON CONFLICT DO NOTHING").params(ticketId, holdId).update() == 1;
+    }
+
+    /**
+     * Bớt một vé khỏi hold đã bán. Hai vé của cùng một hold trả cùng lúc thì chờ nhau ở đây.
+     *
+     * @return dòng đã bớt, để biết trả về đâu; rỗng nếu hold không còn vé nào như vậy
+     */
+    Optional<Hold.Item> takeFromSold(UUID holdId, Long seatId) {
+        return jdbc.sql("""
+                UPDATE hold_item i SET quantity = i.quantity - 1 FROM hold h
+                WHERE i.hold_id = ? AND h.id = i.hold_id AND h.status = 'CONVERTED' AND i.seat_id IS NOT DISTINCT FROM ?::bigint AND i.quantity > 0
+                RETURNING i.seat_id, i.ga_inventory_id, i.bucket_no""").params(holdId, seatId)
+                .query((rs, n) -> new Hold.Item(rs.getObject(1, Long.class), rs.getObject(2, Long.class), 1, rs.getObject(3, Integer.class))).optional();
+    }
+
+    /** Dòng kho là dòng nóng: gọi sau cùng trong transaction. @return false nếu không có chỗ nào để trả về */
+    boolean putBack(Hold.Item item, long performanceId) {
+        if (item.seatId() == null && item.bucketNo() == null) {
+            return adjustStock(item.gaInventoryId(), 1);
+        }
+        return (item.seatId() != null
+                ? jdbc.sql("""
+                        UPDATE seat_inventory SET status = 'AVAILABLE', order_id = NULL, version = version + 1, updated_at = now()
+                        WHERE performance_id = ? AND seat_id = ? AND status = 'SOLD'""").params(performanceId, item.seatId())
+                : jdbc.sql("UPDATE ga_inventory_bucket SET available = available + 1 WHERE ga_inventory_id = ? AND bucket_no = ?")
+                        .params(item.gaInventoryId(), item.bucketNo())).update() == 1;
+    }
+
     // ---------- v3: sổ cái ghi theo lô ----------
 
     record DbStock(long performanceId, int available) {

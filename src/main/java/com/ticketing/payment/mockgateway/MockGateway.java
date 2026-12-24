@@ -60,7 +60,12 @@ class MockGateway {
     record CreateTxn(UUID merchantRef, long amount, String currency, Instant expiresAt, String notifyUrl) {
     }
 
-    record Txn(String providerTxnId, UUID merchantRef, long amount, String currency, String status, String redirectUrl) {
+    /** @param status {@code REFUNDED} khi đã hoàn hết; mới hoàn một phần thì vẫn là {@code SUCCEEDED} */
+    record Txn(String providerTxnId, UUID merchantRef, long amount, long refundedAmount, String currency, String status, String redirectUrl) {
+    }
+
+    /** @param amount null = toàn bộ phần chưa hoàn */
+    record Refund(UUID refundRef, UUID merchantRef, Long amount) {
     }
 
     private final JdbcClient jdbc;
@@ -119,13 +124,22 @@ class MockGateway {
     }
 
     @PostMapping("/mock-gateway/refunds")
-    Txn refund(@RequestParam UUID merchantRef) {
+    Txn refund(@RequestBody Refund r) {
         return unreliable(() -> {
-            jdbc.sql("UPDATE mock_gateway_payment SET status = 'REFUNDED' WHERE merchant_ref = ? AND status = 'SUCCEEDED'")
-                    .param(merchantRef).update();
-            Txn txn = find("merchant_ref = ?", merchantRef);
-            if (!txn.status().equals("REFUNDED")) {
-                throw new BusinessException(HttpStatus.CONFLICT, "not-refundable", "Transaction is " + txn.status());
+            jdbc.sql("""
+                    WITH r AS (INSERT INTO mock_gateway_refund (refund_ref, merchant_ref, amount)
+                               SELECT ?, merchant_ref, coalesce(?::bigint, amount - refunded_amount) FROM mock_gateway_payment
+                               WHERE merchant_ref = ? AND status = 'SUCCEEDED' AND refunded_amount + coalesce(?::bigint, 0) <= amount
+                               ON CONFLICT DO NOTHING RETURNING amount)
+                    UPDATE mock_gateway_payment p SET refunded_amount = p.refunded_amount + r.amount,
+                           status = CASE WHEN p.refunded_amount + r.amount = p.amount THEN 'REFUNDED' ELSE p.status END
+                    FROM r WHERE p.merchant_ref = ?""")
+                    .params(r.refundRef(), r.amount(), r.merchantRef(), r.amount(), r.merchantRef()).update();
+            Txn txn = find("merchant_ref = ?", r.merchantRef());
+            if (jdbc.sql("SELECT count(*) FROM mock_gateway_refund WHERE refund_ref = ? AND merchant_ref = ?").params(r.refundRef(), r.merchantRef())
+                    .query(Long.class).single() == 0) {
+                throw new BusinessException(HttpStatus.CONFLICT, "not-refundable",
+                        "Transaction is %s, %d of %d refunded".formatted(txn.status(), txn.refundedAmount(), txn.amount()));
             }
             return txn;
         });
@@ -151,7 +165,7 @@ class MockGateway {
         PAYMENT, PAYOUT
     }
 
-    record Line(UUID reference, long amount, String currency, String status) {
+    record Line(UUID reference, long amount, long refunded, String currency, String status) {
     }
 
     record Statement(List<Line> lines) {
@@ -163,10 +177,10 @@ class MockGateway {
             @RequestParam(defaultValue = "1000") int limit) {
         String table = type == StatementType.PAYMENT ? "mock_gateway_payment" : "mock_gateway_payout";
         return unreliable(() -> new Statement(jdbc.sql("""
-                SELECT merchant_ref AS reference, amount, currency, %s AS status FROM %s
+                SELECT merchant_ref AS reference, amount, %s AS refunded, currency, %s AS status FROM %s
                 WHERE created_at >= ? AND created_at < ? %s
                   AND (created_at, merchant_ref) > (coalesce((SELECT created_at FROM %s WHERE merchant_ref = ?), '-infinity'), coalesce(?, ?::uuid))
-                ORDER BY created_at, merchant_ref LIMIT ?""".formatted(type == StatementType.PAYMENT ? "status" : "'SENT'", table,
+                ORDER BY created_at, merchant_ref LIMIT ?""".formatted(type == StatementType.PAYMENT ? "refunded_amount" : "0", type == StatementType.PAYMENT ? "status" : "'SENT'", table,
                         type == StatementType.PAYMENT ? "AND status IN ('SUCCEEDED', 'REFUNDED')" : "", table))
                 .params(Timestamp.from(from), Timestamp.from(to), after, after, new UUID(0, 0), Math.min(limit, 1000)).query(Line.class).list()));
     }
@@ -233,11 +247,11 @@ class MockGateway {
 
     private Txn find(String where, Object param) {
         return jdbc.sql("""
-                SELECT txn_id, merchant_ref, amount, currency,
+                SELECT txn_id, merchant_ref, amount, currency, refunded_amount,
                        CASE WHEN status = 'PENDING' AND expires_at <= ? THEN 'EXPIRED' ELSE status END
                 FROM mock_gateway_payment WHERE %s""".formatted(where))
                 .params(Timestamp.from(clock.instant()), param)
-                .query((rs, i) -> new Txn(rs.getString(1), rs.getObject(2, UUID.class), rs.getLong(3), rs.getString(4), rs.getString(5),
+                .query((rs, i) -> new Txn(rs.getString(1), rs.getObject(2, UUID.class), rs.getLong(3), rs.getLong(5), rs.getString(4), rs.getString(6),
                         "/mock-gateway/pay/" + rs.getString(1)))
                 .optional().orElseThrow(() -> BusinessException.notFound("transaction", param));
     }

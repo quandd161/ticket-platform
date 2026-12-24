@@ -158,7 +158,9 @@ class ResaleFlowTests extends SaleFlowTest {
                 .query(String.class).single();
     }
 
+    /** Quá hạn trả tiền: suất diễn đã diễn xong hơn một ngày. */
     private void due(UUID order) {
+        jdbc.sql("UPDATE performance SET starts_at = now() - interval '25 hours' WHERE id = ?").param(perf).update();
         jdbc.sql("UPDATE resale_payout SET due_at = now() WHERE order_id = ?").param(order).update();
     }
 

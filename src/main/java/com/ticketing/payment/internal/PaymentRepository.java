@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -76,6 +77,74 @@ class PaymentRepository {
                 WHERE id = ? AND status = ANY(?)""")
                 .params(to.name(), refundReason, id, new SqlArrayValue("text", from.stream().map(Status::name).toArray()))
                 .update() == 1;
+    }
+
+    // ---------- hoàn tiền của khoản đã nhận ----------
+
+    /** Một lệnh hoàn. {@code id} là mã tham chiếu gửi sang cổng. */
+    record Refund(UUID id, UUID paymentId, long userId, long amount, String reason, Instant createdAt) {
+    }
+
+    /** @param refundable phần chưa có lệnh hoàn */
+    record Accepted(UUID paymentId, UUID orderId, long refundable) {
+    }
+
+    /** Khoá khoản tiền đã nhận của các đơn. Theo thứ tự id, để hai lô chồng nhau không chờ vòng. */
+    List<Accepted> lockAccepted(Collection<UUID> orderIds) {
+        return jdbc.sql("SELECT id, order_id, amount - refund_requested FROM payment WHERE order_id = ANY(?) AND status = 'SUCCEEDED' ORDER BY id FOR UPDATE")
+                .param(new SqlArrayValue("uuid", orderIds.toArray()))
+                .query((rs, i) -> new Accepted(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getLong(3))).list();
+    }
+
+    /** Dòng payment phải đang bị khoá, và mỗi payment có tối đa một lệnh trong {@code r}. */
+    void requestRefunds(List<Refund> r) {
+        jdbc.sql("""
+                WITH r AS (INSERT INTO refund (id, payment_id, user_id, amount, reason, created_at)
+                           SELECT * FROM unnest(?, ?, ?, ?, ?, ?) RETURNING payment_id, amount)
+                UPDATE payment p SET refund_requested = p.refund_requested + r.amount, updated_at = now() FROM r WHERE p.id = r.payment_id""")
+                .params(array("uuid", r, Refund::id), array("uuid", r, Refund::paymentId), array("bigint", r, Refund::userId),
+                        array("bigint", r, Refund::amount), array("text", r, Refund::reason), array("timestamptz", r, x -> Timestamp.from(x.createdAt())))
+                .update();
+    }
+
+    /** Khoản 0 đồng (voucher giảm hết) thì không có gì để gửi sang cổng. */
+    void markFreeAsRefunded(Collection<UUID> paymentIds) {
+        jdbc.sql("UPDATE payment SET status = 'REFUNDED', updated_at = now() WHERE id = ANY(?) AND status = 'SUCCEEDED' AND amount = 0")
+                .param(new SqlArrayValue("uuid", paymentIds.toArray())).update();
+    }
+
+    List<Refund> pendingRefunds(Refund after, int limit) {
+        return refunds("status = 'PENDING' AND (created_at, id) > (?, ?) ORDER BY created_at, id LIMIT ?",
+                Timestamp.from(after == null ? Instant.EPOCH : after.createdAt()), after == null ? new UUID(0, 0) : after.id(), limit);
+    }
+
+    List<Refund> refundsOf(UUID paymentId) {
+        return refunds("payment_id = ? ORDER BY created_at, id", paymentId);
+    }
+
+    private List<Refund> refunds(String where, Object... params) {
+        return jdbc.sql("SELECT id, payment_id, user_id, amount, reason, created_at FROM refund WHERE " + where).params(params)
+                .query((rs, i) -> new Refund(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getLong(3), rs.getLong(4), rs.getString(5),
+                        rs.getTimestamp(6).toInstant())).list();
+    }
+
+    /** PENDING → DONE; hoàn đủ thì payment thành REFUNDED. @return false nếu lệnh này đã được ghi nhận trước đó */
+    boolean refundSent(Refund r) {
+        if (jdbc.sql("UPDATE refund SET status = 'DONE', done_at = now() WHERE id = ? AND status = 'PENDING'").param(r.id()).update() == 0) {
+            return false;
+        }
+        jdbc.sql("""
+                UPDATE payment SET refunded = refunded + ?, status = CASE WHEN refunded + ? = amount THEN 'REFUNDED' ELSE status END, updated_at = now()
+                WHERE id = ?""").params(r.amount(), r.amount(), r.paymentId()).update();
+        return true;
+    }
+
+    boolean isRefundSent(UUID id) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM refund WHERE id = ? AND status = 'DONE')").param(id).query(Boolean.class).single();
+    }
+
+    private static <T> SqlArrayValue array(String type, List<T> rows, Function<T, ?> column) {
+        return new SqlArrayValue(type, rows.stream().map(column).toArray());
     }
 
     /**

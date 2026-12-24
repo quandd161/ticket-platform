@@ -38,6 +38,7 @@ scripts/bench-cost.sh             # CPU/RAM/commit mỗi đơn và lúc yên (~2
 scripts/region.sh up|status|cut|kill|failover|rejoin|down   # hai vùng trên một máy, stack riêng (chạy bootJar trước)
 scripts/bench-regions.sh          # nhiều vùng: PART=latency|hot|outage (outage ~2 phút mỗi kịch bản, SCENARIOS="kill split")
 scripts/bench-statement.sh        # đối chiếu sao kê cổng thanh toán (PART=scale ~2 phút, PART=sale ~3 phút)
+scripts/bench-cancel.sh           # huỷ suất diễn 50.000 đơn lúc suất khác đang bán, giết app giữa chừng, 10.000 người trả vé (~15 phút; PART=sale|rush|crash)
 scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 giây mỗi kịch bản, SCENARIOS="v3:redis-failover")
 ```
 
@@ -54,7 +55,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`, `dashboard`; mặc định `monolith`). Module mới phải khai báo trong
   `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
-- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V19.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V21.
 - Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
 - Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
@@ -77,6 +78,9 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   `resale_order`, xem `payment.kind`.
 - Đối chiếu sao kê (ADR-0025): so hai nơi thì đọc sổ ta, hỏi cổng, đọc lại sổ (`StatementCheck.look`), đừng kết luận từ một lần đọc. Hoàn khoản lệch phải do người trực duyệt.
   Thêm một thứ chuyển tiền ra thì phải thấy được qua `PayoutLedger`.
+- Huỷ, dời, trả vé (ADR-0026, module `changes`): đường nào nhận tiền hoặc giữ chỗ mới thì phải hỏi `PerformanceInfo.cancelled()` trước khi **mở** giao dịch; tiền đã về thì cứ nhận, job sẽ hoàn.
+  Hoàn khoản đã nhận chỉ qua `PaymentApi.refundPart`/`refundRest` (ghi lệnh trong transaction, job gửi sau), khoá tiền trước, đơn sau. Suất diễn huỷ thì đơn `REFUNDED` mà hold vẫn `CONVERTED`.
+  Doanh thu là `total_amount - refunded_amount`. Trả vé về kho không được ném lỗi khi sổ lệch (chặn hàng lệnh của inventory).
 - Giá (ADR-0023): giá của đơn tính theo **lúc giữ vé** (`HeldTickets.heldAt`), hỏi qua `CatalogApi.prices(zones, heldAt)`. Đổi giá chỉ qua `CatalogApi.changePrice`; không sửa
   `price_zone.price` khi đã mở bán và không ghi `price_change` có giờ ở quá khứ. Giá không được nằm trong thứ gì cache lâu hơn 1 giây.
 - Gửi thư (ADR-0019): gọi `Notifications` trong cùng transaction với việc chính, không gọi thẳng nhà cung cấp.
@@ -94,6 +98,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 
 - **Benchmark chỉ so trong cùng một batch, trên cùng một máy.** Số đo dao động ±20–30% giữa các phiên; mỗi batch có
   `machine.json`. Lần chạy < 15s thì số Prometheus (scrape 5s) không tin được.
+- **SSD máy chính tự chậm từng đợt**: fsync 0,6 → 10–29 ms, cả khi không tải; máy còn hay chạy dự án khác. Số ghi xấu bất thường thì chạy `scripts/bench_fsync.py` trước khi đi tìm lỗi trong code.
 - **Idempotency-Key phải khác nhau giữa các lần chạy / lượt test**, nếu không server trả lại hold cũ (replay) và kết quả sai.
 - Heap của JVM trong container: chừa ~280 MB ngoài heap. Container bị giết vì hết RAM thì `docker inspect` có `OOMKilled=true`, log app không ghi gì.
 - Mỗi Redpanda giành ~11.000 AIO của máy (trần 65.536): nhiều container test chạy cùng lúc thì chết với mã 139. `RedisKafkaContainers.newRedpanda()` đã hạ mức này.
@@ -116,6 +121,8 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   không có slot mà còn offset thì Debezium bỏ qua bước chụp và dashboard trống trơn (`dashboard.sh` tự xoá).
 - k6 `--console-output` ghi nối tiếp vào file cũ. toxiproxy: toxic `latency` vẫn giao nốt dữ liệu sau khi server chết; đổi upstream lúc đang tải thì trả 503.
 - Docker cấp lại IP vừa trả: container thay thế nhận đúng IP cũ thì kết nối cũ bị từ chối ngay, không mô phỏng được "máy biến mất".
+- Đừng stub `@MockitoSpyBean` khi job nền có thể gọi cùng bean lúc đang stub: stub rơi nhầm vào lời gọi của job. Gây lỗi bằng trigger trong DB (xem `PostgresShowChangeTests.broken`).
+- Cột mới gửi qua Debezium: message cũ trong Kafka không có nó, nên field ở `dashboard/internal/Rows` phải nhận null (kiểu `Long`, không phải `long`).
 - Test Kafka Streams phải có `state-dir` riêng: mặc định là `/tmp/kafka-streams`, giữ bảng của lần chạy trước.
 - Vòng lặp nền viết `while (thread != null)` với `thread = ...start()`: luồng có thể chạy trước phép gán và thoát ngay. Dùng cờ riêng, đặt trước khi chạy.
 - Image nginx chỉ điền file template khi lệnh chạy là `nginx`; `localhost` trong container là IPv6 còn nginx chỉ nghe IPv4: healthcheck dùng `127.0.0.1`.

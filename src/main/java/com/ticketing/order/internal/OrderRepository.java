@@ -17,6 +17,8 @@ import org.springframework.stereotype.Repository;
 
 import com.ticketing.catalog.Price;
 import com.ticketing.order.OrderApi.PaidOrder;
+import com.ticketing.order.OrderApi.ReturnedPlace;
+import com.ticketing.order.OrderApi.SoldOrder;
 import com.ticketing.order.internal.Order.Status;
 
 @Repository
@@ -124,9 +126,50 @@ class OrderRepository {
 
     Map<Long, Long> demand(long performanceId) {
         return jdbc.sql("""
-                SELECT i.price_zone_id, sum(i.quantity) FROM orders o JOIN order_item i ON i.order_id = o.id
+                SELECT i.price_zone_id, sum(i.quantity - i.returned) FROM orders o JOIN order_item i ON i.order_id = o.id
                 WHERE o.performance_id = ? AND o.status NOT IN ('EXPIRED', 'CANCELLED', 'REFUNDED') GROUP BY 1""").param(performanceId)
                 .query((rs, i) -> Map.entry(rs.getLong(1), rs.getLong(2))).list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    // ---------- huỷ suất diễn, trả vé (ADR-0026). orders không có index theo performance_id: mỗi câu dưới đây quét cả bảng ----------
+
+    List<SoldOrder> sold(long performanceId, int limit) {
+        return jdbc.sql("""
+                SELECT id, user_id, total_amount - refunded_amount, currency FROM orders
+                WHERE performance_id = ? AND status IN ('PAID', 'TICKET_ISSUED') ORDER BY id LIMIT ?""").params(performanceId, limit)
+                .query((rs, i) -> new SoldOrder(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3), rs.getString(4))).list();
+    }
+
+    List<UUID> cancelUnpaid(long performanceId, int limit) {
+        return jdbc.sql("""
+                UPDATE orders SET status = 'CANCELLED', version = version + 1, updated_at = now()
+                WHERE id IN (SELECT id FROM orders WHERE performance_id = ? AND status IN ('RESERVED', 'PAYMENT_FAILED') LIMIT ? FOR UPDATE SKIP LOCKED)
+                RETURNING id""").params(performanceId, limit).query(UUID.class).list();
+    }
+
+    boolean hasOpenOrders(long performanceId) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM orders WHERE performance_id = ?
+                                                      AND status IN ('RESERVED', 'PAYMENT_PROCESSING', 'PAYMENT_FAILED', 'CONFIRMING'))""")
+                .param(performanceId).query(Boolean.class).single();
+    }
+
+    void refunded(Collection<UUID> ids) {
+        jdbc.sql("""
+                UPDATE orders SET status = 'REFUNDED', version = version + 1, updated_at = now()
+                WHERE id = ANY(?) AND status IN ('PAID', 'TICKET_ISSUED')""").param(new SqlArrayValue("uuid", ids.toArray())).update();
+    }
+
+    Optional<ReturnedPlace> ticketReturned(UUID orderId, long orderItemId, long refunded) {
+        if (jdbc.sql("""
+                UPDATE orders SET refunded_amount = refunded_amount + ?, version = version + 1, updated_at = now()
+                WHERE id = ? AND status = 'TICKET_ISSUED'""").params(refunded, orderId).update() == 0) {
+            return Optional.empty();
+        }
+        return jdbc.sql("""
+                UPDATE order_item i SET returned = i.returned + 1 FROM orders o WHERE i.id = ? AND i.order_id = ? AND o.id = i.order_id
+                RETURNING o.hold_id, i.seat_id, i.ga_inventory_id""").params(orderItemId, orderId)
+                .query((rs, i) -> new ReturnedPlace(rs.getObject(1, UUID.class), rs.getObject(2, Long.class), rs.getObject(3, Long.class))).optional();
     }
 
     // ---------- phát vé ----------

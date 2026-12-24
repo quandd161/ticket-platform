@@ -75,12 +75,16 @@ class ReminderService {
     }
 
     private static String reminderKey(long salePhaseId, long userId) {
-        return "sale-opening:" + salePhaseId + ":" + userId;
+        return remindersOf(salePhaseId) + userId;
+    }
+
+    static String remindersOf(long salePhaseId) {
+        return "sale-opening:" + salePhaseId + ":";
     }
 
     void watchRestock(long performanceId, long userId) {
-        if (catalog.performanceInfo(performanceId).isEmpty()) {
-            throw BusinessException.notFound("performance", performanceId);
+        if (catalog.performanceInfo(performanceId).orElseThrow(() -> BusinessException.notFound("performance", performanceId)).cancelled()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "performance-cancelled", "This performance was cancelled");
         }
         jdbc.sql("INSERT INTO restock_watch (performance_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING")
                 .params(performanceId, userId).update();
@@ -105,7 +109,7 @@ class ReminderService {
     private void announceRestock(long performanceId) {
         Instant now = clock.instant();
         var show = catalog.performanceInfo(performanceId).orElseThrow();
-        if (!show.startsAt().isAfter(now)) { // hết đợt bán vẫn chờ được: còn chợ bán lại
+        if (show.cancelled() || !show.startsAt().isAfter(now)) { // hết đợt bán vẫn chờ được: còn chợ bán lại
             jdbc.sql("DELETE FROM restock_watch WHERE performance_id = ?").param(performanceId).update();
             return;
         }

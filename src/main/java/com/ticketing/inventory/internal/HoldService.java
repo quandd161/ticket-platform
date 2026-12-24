@@ -224,6 +224,12 @@ class HoldService implements Holds {
     }
 
     @Override
+    public void returnTicket(UUID ticketId, UUID holdId, Long seatId) {
+        tx.executeWithoutResult(status -> returns.giveBackSold(ticketId, holdId, seatId));
+        meters.counter("ticketing.hold.releases", "reason", "returned").increment();
+    }
+
+    @Override
     public int expireOverdue(Instant now, Collection<UUID> keep) {
         Integer n = tx.execute(status -> {
             List<UUID> ids = repo.expireBatch(now, keep, false, props.sweeper().batchSize());

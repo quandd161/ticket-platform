@@ -50,7 +50,8 @@ class SaleAccessRepository {
     boolean register(long phaseId, long userId, String deviceId, Instant now) {
         return jdbc.sql("""
                 WITH open AS (SELECT id FROM sale_phase
-                              WHERE id = ? AND registration_ends_at > ? AND drawn_at IS NULL FOR KEY SHARE)
+                              WHERE id = ? AND registration_ends_at > ? AND drawn_at IS NULL
+                                    AND performance_id NOT IN (SELECT performance_id FROM sale_closed) FOR KEY SHARE)
                 INSERT INTO sale_phase_registration (sale_phase_id, user_id, device_id)
                 SELECT id, ?, ? FROM open ON CONFLICT DO NOTHING""")
                 .params(phaseId, Timestamp.from(now), userId, deviceId).update() == 1;
@@ -73,6 +74,7 @@ class SaleAccessRepository {
         return jdbc.sql("""
                 SELECT id FROM sale_phase
                 WHERE kind = 'VERIFIED_FAN' AND drawn_at IS NULL AND registration_ends_at <= ?
+                      AND performance_id NOT IN (SELECT performance_id FROM sale_closed)
                 ORDER BY registration_ends_at LIMIT 1 FOR UPDATE SKIP LOCKED""")
                 .param(Timestamp.from(now)).query(Long.class).optional();
     }

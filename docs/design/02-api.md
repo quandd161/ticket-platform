@@ -149,7 +149,7 @@ bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
 | POST | `/mock-gateway/payments` | Tạo giao dịch theo `merchantRef` (idempotent), `notifyUrl` là nơi nhận webhook (trống = chính app này) → `providerTxnId`, `redirectUrl` |
 | POST | `/mock-gateway/pay/{providerTxnId}?outcome=SUCCESS\|FAIL` | "User bấm trả tiền"; gateway gửi webhook |
 | GET | `/mock-gateway/payments?merchantRef=` | Tra cứu trạng thái (đối soát) |
-| POST | `/mock-gateway/refunds?merchantRef=` | Hoàn tiền (idempotent) |
+| POST | `/mock-gateway/refunds` | Hoàn `{refundRef, merchantRef, amount}`, idempotent theo `refundRef`; `amount` trống = phần còn lại. `409 not-refundable` nếu vượt số đã thu |
 | POST | `/mock-gateway/payouts` | Chuyển tiền cho người bán vé, idempotent theo `merchantRef` |
 | GET | `/mock-gateway/payouts?merchantRef=` | Tra cứu một khoản đã chuyển |
 | GET | `/mock-gateway/statement?type=PAYMENT\|PAYOUT&from=&to=&after=&limit=` | Sao kê: mọi khoản đã đổi chủ, tạo trong `[from, to)`, tối đa 1.000 mỗi trang; `after` là `reference` cuối của trang trước |
@@ -234,6 +234,27 @@ Hai lời gọi giữ vé cần `Idempotency-Key`, trả `201` (hoặc `200` khi
 |---|---|---|
 | GET | `/api/admin/performances/{perfId}/resale-report` | Số tin đang mở, đang giữ, đã bán, tổng tiền, và `withheldPayouts`: người bán có mã cũ đã dùng ở cổng |
 | POST | `/api/admin/resale/payouts/{orderId}/approve` | Cho trả một khoản đang treo. `409 payout-not-withheld` |
+
+## 5d. Huỷ, dời suất diễn và trả vé (ADR-0026)
+
+**Người giữ vé:**
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/performances/{perfId}/refund-window` | `{ "closesAt", "feePercent" }`. `404` nếu chưa từng mở |
+| POST | `/api/tickets/{ticketId}/refund` | Trả một vé → `{ "ticketId", "amount", "fee", "currency", "status" }`; `status` là `PENDING` rồi `SENT` khi cổng đã nhận lệnh hoàn. Idempotent. `409 returns-closed`, `409 ticket-not-usable`, `409 ticket-being-sold`, `409 performance-cancelled` (được hoàn tự động) |
+| GET | `/api/tickets/{ticketId}/refund` | Xem lại kết quả đó |
+
+Suất diễn đã huỷ: giữ vé trả `403 sale-not-open`; checkout, mở thanh toán và đăng bán lại trả `409 performance-cancelled`.
+
+**Ban tổ chức:**
+
+| Method | Path | Mô tả |
+|---|---|---|
+| POST | `/api/admin/performances/{perfId}/cancel` | `{ "reason" }` → `202`: đã ngừng bán, hoàn tiền chạy tiếp phía sau. Khách đọc được `reason`. Gọi lại thì nhận kết quả lần đầu. `409 performance-over` sau giờ diễn 12 tiếng |
+| POST | `/api/admin/performances/{perfId}/reschedule` | `{ "startsAt", "refundUntil", "reason" }` → `202`. Mở luôn cửa sổ trả vé không mất phí. `409 performance-started`, `409 same-time`, `409 performance-changed` |
+| GET | `/api/admin/performances/{perfId}/changes` | Các lần huỷ, dời; `doneAt` null là còn việc |
+| PUT | `/api/admin/performances/{perfId}/refund-window` | `{ "closesAt", "feePercent" }`, muộn nhất 2 giờ trước giờ diễn. Đặt giờ ở quá khứ là đóng lại |
 
 ## 6. Vận hành / dev
 

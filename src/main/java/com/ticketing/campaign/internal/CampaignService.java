@@ -8,15 +8,20 @@ import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.ticketing.campaign.CampaignApi;
 import com.ticketing.campaign.OpenPhases;
+import com.ticketing.campaign.SaleClosing;
 import com.ticketing.campaign.SalePhase;
 import com.ticketing.campaign.SalePhaseLookup;
 import com.ticketing.shared.BusinessException;
 
 @Service
-class CampaignService implements CampaignApi, SalePhaseLookup {
+class CampaignService implements CampaignApi, SalePhaseLookup, SaleClosing {
 
     private static final String FOREIGN_KEY_VIOLATION = "23503";
     private static final String EXCLUSION_VIOLATION = "23P01";
@@ -47,6 +52,9 @@ class CampaignService implements CampaignApi, SalePhaseLookup {
         if (phase.perUserLimit() <= 0) {
             throw BusinessException.invalid("perUserLimit must be > 0");
         }
+        if (repo.isClosed(performanceId)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "sale-closed", "This performance is no longer sold");
+        }
         long id;
         try {
             id = repo.insertPhase(performanceId, phase, access);
@@ -63,6 +71,20 @@ class CampaignService implements CampaignApi, SalePhaseLookup {
         }
         open.forget(performanceId);
         return new SalePhase(id, phase.kind(), phase.startsAt(), phase.endsAt(), phase.perUserLimit());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Long> closeSale(long performanceId) {
+        var phases = repo.phases(performanceId).stream().map(SalePhase::id).toList();
+        repo.close(performanceId);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                open.expire(performanceId);
+            }
+        });
+        return phases;
     }
 
     @Override

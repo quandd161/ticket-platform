@@ -1,0 +1,20 @@
+{
+  "performanceId": 10,
+  "rate": 60,
+  "seconds": 40,
+  "paid": 1726,
+  "failed": 93,
+  "dropped": 582,
+  "journeyMs": {
+    "med": 7713.5,
+    "p(99)": 17014,
+    "max": 21405
+  },
+  "mode": "quiet",
+  "cpuMs": {
+    "app": 27204,
+    "postgres": 27837
+  },
+  "cancelRequestSeconds": null,
+  "timeline": null
+}

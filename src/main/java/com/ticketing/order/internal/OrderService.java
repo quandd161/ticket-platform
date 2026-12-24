@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.catalog.CatalogApi;
+import com.ticketing.catalog.PerformanceInfo;
 import com.ticketing.catalog.Price;
 import com.ticketing.inventory.HeldTickets;
 import com.ticketing.inventory.HoldExpiryGuard;
@@ -93,6 +94,7 @@ class OrderService implements OrderApi, HoldExpiryGuard {
         try {
             // Ngoài transaction: inventory có thể ở service khác. Chết sau bước này thì checkout lại nhận cùng id đơn.
             HeldTickets tickets = inventory.beginCheckout(holdId, userId, Ids.uuidV7());
+            requireNotCancelled(tickets.performanceId());
             Order full = price(tickets, userId, idempotencyKey);
             var discount = voucherCode == null ? null : promotion.quote(voucherCode, full.performanceId(), full.totalAmount());
             Order order = discount == null ? full : full.discounted(discount.amount());
@@ -107,6 +109,12 @@ class OrderService implements OrderApi, HoldExpiryGuard {
         } catch (DuplicateKeyException e) {
             // Hai checkout song song: bản thua trả về đơn của bản thắng.
             return new CheckoutResult(findExisting(holdId, userId, idempotencyKey).orElseThrow(() -> e), true);
+        }
+    }
+
+    private void requireNotCancelled(long performanceId) {
+        if (catalog.performanceInfo(performanceId).filter(PerformanceInfo::cancelled).isPresent()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "performance-cancelled", "This performance was cancelled");
         }
     }
 
@@ -167,7 +175,7 @@ class OrderService implements OrderApi, HoldExpiryGuard {
 
     @Override
     public PayableOrder startPayment(UUID orderId, long userId) {
-        get(orderId, userId);
+        requireNotCancelled(get(orderId, userId).performanceId());
         boolean started = repo.transitionBeforeExpiry(orderId, CAN_BE_CANCELLED, Status.PAYMENT_PROCESSING, clock.instant());
         Order order = get(orderId, userId);
         if (!started && order.status() != Status.PAYMENT_PROCESSING) {
@@ -250,6 +258,45 @@ class OrderService implements OrderApi, HoldExpiryGuard {
     @Override
     public long buyerOf(UUID orderId) {
         return repo.find(orderId).orElseThrow(() -> BusinessException.notFound("order", orderId)).userId();
+    }
+
+    @Override
+    public List<SoldOrder> sold(long performanceId, int limit) {
+        return repo.sold(performanceId, limit);
+    }
+
+    /** Vé của các đơn này về kho khi hold hết hạn: suất diễn đã huỷ thì không ai chờ chúng. */
+    @Override
+    public int cancelUnpaid(long performanceId) {
+        int total = 0;
+        int n;
+        do {
+            n = tx.execute(status -> {
+                List<UUID> cancelled = repo.cancelUnpaid(performanceId, props.sweeperBatchSize());
+                promotion.release(cancelled);
+                return cancelled.size();
+            });
+            total += n;
+        } while (n == props.sweeperBatchSize());
+        return total;
+    }
+
+    @Override
+    public boolean hasOpenOrders(long performanceId) {
+        return repo.hasOpenOrders(performanceId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void refunded(Collection<UUID> orderIds) {
+        repo.refunded(orderIds);
+        promotion.release(orderIds);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ReturnedPlace> ticketReturned(UUID orderId, long orderItemId, long refunded) {
+        return repo.ticketReturned(orderId, orderItemId, refunded);
     }
 
     @Override

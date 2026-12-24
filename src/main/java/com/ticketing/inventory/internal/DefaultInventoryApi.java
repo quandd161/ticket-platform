@@ -90,6 +90,11 @@ class DefaultInventoryApi implements InventoryApi, HoldSettlement {
     }
 
     @Override
+    public void returnTicket(UUID ticketId, UUID holdId, Long seatId) {
+        holds.returnTicket(ticketId, holdId, seatId);
+    }
+
+    @Override
     public void releaseHold(UUID holdId) {
         holds.releaseCheckedOut(holdId);
     }

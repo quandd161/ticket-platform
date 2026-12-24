@@ -99,13 +99,23 @@ class LedgerWriter {
                 ended.addAll(repo.endHolds(ids(ofType(events, type)), Hold.Status.valueOf(type.name())));
             }
             repo.endHolds(ids(ofType(events, HoldEvent.Type.CONVERTED)), Hold.Status.CONVERTED); // bán vé: kho và quota không đổi
+            Set<UUID> returned = new HashSet<>();
+            for (HoldEvent e : ofType(events, HoldEvent.Type.RETURNED)) {
+                if (repo.recordReturned(e.ticketId(), e.holdId()) && repo.takeFromSold(e.holdId(), null).isPresent()) {
+                    returned.add(e.ticketId());
+                }
+            }
             // Gộp mọi thay đổi kho của lô; TreeMap → khoá các dòng kho theo thứ tự id.
             Map<Long, Integer> delta = new TreeMap<>();
             Map<QuotaKey, Integer> quota = new HashMap<>();
             Map<Long, Integer> limits = new HashMap<>();
             reserved.stream().filter(e -> e.perUserLimit() != null).forEach(e -> limits.put(e.salePhaseId(), e.perUserLimit()));
             for (HoldEvent e : events) {
-                boolean changed = e.type() == HoldEvent.Type.RESERVED ? inserted.remove(e.holdId()) : ended.remove(e.holdId());
+                boolean changed = switch (e.type()) {
+                    case RESERVED -> inserted.remove(e.holdId());
+                    case RETURNED -> returned.remove(e.ticketId());
+                    default -> ended.remove(e.holdId());
+                };
                 if (changed) {
                     int taken = e.type() == HoldEvent.Type.RESERVED ? e.quantity() : -e.quantity();
                     delta.merge(e.gaInventoryId(), -taken, Integer::sum);

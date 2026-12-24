@@ -20,7 +20,7 @@ enum Verdict {
     AMOUNT_MISMATCH,
     /** Ta ghi là đã hoàn, hoặc chờ hoàn quá lâu, mà cổng vẫn giữ tiền của khách. */
     REFUND_NOT_DONE,
-    /** Cổng đã trả lại tiền mà ta vẫn coi là đã bán. */
+    /** Cổng đã trả lại nhiều hơn ta bảo nó trả: khách vẫn giữ vé. */
     REFUNDED_BUT_KEPT,
     /** Khoản đang bị giữ lại mà cổng đã chuyển: lần chuyển trước xong nhưng mất câu trả lời, rồi mới bị giữ. */
     SENT_BUT_WITHHELD;
@@ -28,10 +28,14 @@ enum Verdict {
     /** Job hoàn tiền thử lại mỗi {@code job-interval}; quá chừng này là nó không tự xong được. */
     static final Duration REFUND_OVERDUE = Duration.ofHours(1);
 
-    record Ours(Payment.Status status, long amount, String currency, Instant changedAt) {
+    /**
+     * @param refunded        tổng các phần đã hoàn xong của khoản đã nhận
+     * @param refundRequested tổng các phần phải hoàn, gồm cả phần chưa gửi sang cổng
+     */
+    record Ours(Payment.Status status, long amount, String currency, long refunded, long refundRequested, Instant changedAt) {
     }
 
-    record Theirs(TxnStatus status, long amount, String currency) {
+    record Theirs(TxnStatus status, long amount, long refunded, String currency) {
         private boolean collected() {
             return status == TxnStatus.SUCCEEDED || status == TxnStatus.REFUNDED;
         }
@@ -40,18 +44,23 @@ enum Verdict {
     /** Khách trả tiền cho ta. null = không có. */
     static Verdict moneyIn(Ours ours, Theirs theirs, Instant now) {
         boolean collected = theirs != null && theirs.collected();
-        boolean gatewayHoldsIt = collected && theirs.status() == TxnStatus.SUCCEEDED;
+        boolean gatewayHoldsIt = collected && theirs.refunded() < theirs.amount();
         if (ours == null) {
             return gatewayHoldsIt ? UNKNOWN : OK;
         }
         return switch (ours.status()) {
-            case INITIATED, FAILED -> gatewayHoldsIt ? APPLY : OK;
-            case RECEIVED, SUCCEEDED -> !collected ? MISSING_AT_GATEWAY : !gatewayHoldsIt ? REFUNDED_BUT_KEPT
-                    : sameMoney(ours.amount(), ours.currency(), theirs.amount(), theirs.currency()) ? OK : AMOUNT_MISMATCH;
-            case REFUND_PENDING -> !collected ? MISSING_AT_GATEWAY
-                    : gatewayHoldsIt && ours.changedAt().isBefore(now.minus(REFUND_OVERDUE)) ? REFUND_NOT_DONE : OK;
+            case INITIATED, FAILED -> collected && theirs.status() == TxnStatus.SUCCEEDED ? APPLY : OK;
+            case RECEIVED, SUCCEEDED -> !collected ? MISSING_AT_GATEWAY
+                    : theirs.refunded() > ours.refundRequested() ? REFUNDED_BUT_KEPT
+                    : !sameMoney(ours.amount(), ours.currency(), theirs.amount(), theirs.currency()) ? AMOUNT_MISMATCH
+                    : theirs.refunded() < (overdue(ours, now) ? ours.refundRequested() : ours.refunded()) ? REFUND_NOT_DONE : OK;
+            case REFUND_PENDING -> !collected ? MISSING_AT_GATEWAY : gatewayHoldsIt && overdue(ours, now) ? REFUND_NOT_DONE : OK;
             case REFUNDED -> !collected ? MISSING_AT_GATEWAY : gatewayHoldsIt ? REFUND_NOT_DONE : OK;
         };
+    }
+
+    private static boolean overdue(Ours ours, Instant now) {
+        return ours.changedAt().isBefore(now.minus(REFUND_OVERDUE));
     }
 
     /** Ta chuyển tiền cho người bán vé. Khoản đang chờ mà cổng đã chuyển là bình thường: job gọi lại rồi ghi nhận. */

@@ -8,10 +8,11 @@ public final class SagaMessages {
     public static final String COMMANDS = "inventory.commands";
     public static final String DECISIONS = "inventory.sale-decisions";
 
-    public record Command(Type type, UUID orderId, UUID holdId) {
+    /** @param ticketId, seatId chỉ có ở RETURN_TICKET; {@code seatId} null = vé đứng */
+    public record Command(Type type, UUID orderId, UUID holdId, UUID ticketId, Long seatId) {
 
         public enum Type {
-            CONFIRM_SALE, RELEASE_HOLD
+            CONFIRM_SALE, RELEASE_HOLD, RETURN_TICKET
         }
     }
 

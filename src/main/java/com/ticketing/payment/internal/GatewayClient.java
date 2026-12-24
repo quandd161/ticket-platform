@@ -30,7 +30,8 @@ class GatewayClient {
     record CreateTxn(UUID merchantRef, long amount, String currency, Instant expiresAt, String notifyUrl) {
     }
 
-    record Txn(String providerTxnId, UUID merchantRef, long amount, String currency, TxnStatus status, String redirectUrl) {
+    /** @param status {@code REFUNDED} khi đã hoàn hết; mới hoàn một phần thì vẫn là {@code SUCCEEDED} */
+    record Txn(String providerTxnId, UUID merchantRef, long amount, long refundedAmount, String currency, TxnStatus status, String redirectUrl) {
     }
 
     enum StatementType {
@@ -38,7 +39,7 @@ class GatewayClient {
     }
 
     /** @param status SUCCEEDED hoặc REFUNDED; khoản chuyển ra thì luôn là SENT */
-    record StatementLine(UUID reference, long amount, String currency, String status) {
+    record StatementLine(UUID reference, long amount, long refunded, String currency, String status) {
     }
 
     private record StatementPage(List<StatementLine> lines) {
@@ -75,8 +76,21 @@ class GatewayClient {
         });
     }
 
-    void refund(UUID merchantRef) {
-        call(() -> http.post().uri(url("/mock-gateway/refunds?merchantRef=" + merchantRef)).retrieve().toBodilessEntity());
+    private record Refund(UUID refundRef, UUID merchantRef, Long amount) {
+    }
+
+    /** Hoàn một phần. Gọi lại với cùng {@code refundRef} thì cổng không hoàn thêm. */
+    void refund(UUID refundRef, UUID merchantRef, long amount) {
+        send(new Refund(refundRef, merchantRef, amount));
+    }
+
+    /** Hoàn mọi thứ cổng còn giữ của giao dịch này, dù ta tưởng là bao nhiêu. */
+    void refundRest(UUID merchantRef) {
+        send(new Refund(merchantRef, merchantRef, null));
+    }
+
+    private void send(Refund refund) {
+        call(() -> http.post().uri(url("/mock-gateway/refunds")).body(refund).retrieve().toBodilessEntity());
     }
 
     void payOut(Payout request) {

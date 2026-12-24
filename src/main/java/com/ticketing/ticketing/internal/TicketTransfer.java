@@ -1,5 +1,7 @@
 package com.ticketing.ticketing.internal;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -40,6 +42,28 @@ class TicketTransfer implements TicketingApi {
             repo.insertReplacement(id, to, signer.sign(new TicketSigner.Content(id, old.performanceId(), old.priceZoneId(), old.seatId())), ticketId);
             return id;
         });
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean giveUp(UUID ticketId, long userId) {
+        return repo.giveUp(ticketId, userId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void revokeOrders(Collection<UUID> orderIds) {
+        repo.revokeOrders(orderIds);
+    }
+
+    @Override
+    public int revokeAll(long performanceId) {
+        return repo.revokeAll(performanceId);
+    }
+
+    @Override
+    public List<Long> holders(long performanceId) {
+        return repo.holders(performanceId);
     }
 
     @Override
