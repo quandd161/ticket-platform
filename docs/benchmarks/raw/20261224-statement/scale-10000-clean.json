@@ -1,0 +1,27 @@
+{
+  "run": {
+    "id": 4,
+    "from": "2026-12-23T03:45:10Z",
+    "to": "2026-12-24T03:45:10Z",
+    "status": "DONE",
+    "startedAt": "2026-12-24T03:45:10.887154Z",
+    "finishedAt": "2026-12-24T03:45:11.044280Z",
+    "transactions": 9999,
+    "otherCells": 0,
+    "collected": 14998500000,
+    "refunded": 298500000,
+    "paidOut": 0,
+    "applied": 0,
+    "issues": 0,
+    "unverified": 0
+  },
+  "ms": 170,
+  "cpuMs": {
+    "app": 151,
+    "postgres": 147
+  },
+  "issuesExpected": 0,
+  "issuesByKind": {},
+  "stagingBytes": 1073152,
+  "appMemoryPeak": 336101376
+}

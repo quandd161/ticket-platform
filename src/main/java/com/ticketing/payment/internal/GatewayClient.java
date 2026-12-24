@@ -3,6 +3,7 @@ package com.ticketing.payment.internal;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -29,7 +30,18 @@ class GatewayClient {
     record CreateTxn(UUID merchantRef, long amount, String currency, Instant expiresAt, String notifyUrl) {
     }
 
-    record Txn(String providerTxnId, UUID merchantRef, long amount, TxnStatus status, String redirectUrl) {
+    record Txn(String providerTxnId, UUID merchantRef, long amount, String currency, TxnStatus status, String redirectUrl) {
+    }
+
+    enum StatementType {
+        PAYMENT, PAYOUT
+    }
+
+    /** @param status SUCCEEDED hoặc REFUNDED; khoản chuyển ra thì luôn là SENT */
+    record StatementLine(UUID reference, long amount, String currency, String status) {
+    }
+
+    private record StatementPage(List<StatementLine> lines) {
     }
 
     record Payout(UUID merchantRef, long userId, long amount, String currency) {
@@ -69,6 +81,23 @@ class GatewayClient {
 
     void payOut(Payout request) {
         call(() -> http.post().uri(url("/mock-gateway/payouts")).body(request).retrieve().toBodilessEntity());
+    }
+
+    /** @return rỗng nếu cổng chưa chuyển khoản này */
+    Optional<Payout> findPayout(UUID merchantRef) {
+        return call(() -> {
+            try {
+                return Optional.ofNullable(http.get().uri(url("/mock-gateway/payouts?merchantRef=" + merchantRef)).retrieve().body(Payout.class));
+            } catch (HttpClientErrorException.NotFound e) {
+                return Optional.empty();
+            }
+        });
+    }
+
+    /** Mọi khoản đã đổi chủ, tạo ở cổng trong [from, to), theo giờ tạo. Trạng thái là của lúc hỏi. */
+    List<StatementLine> statement(StatementType type, Instant from, Instant to, UUID after, int limit) {
+        String query = "/mock-gateway/statement?type=%s&from=%s&to=%s&limit=%d%s".formatted(type, from, to, limit, after == null ? "" : "&after=" + after);
+        return call(() -> http.get().uri(url(query)).retrieve().body(StatementPage.class).lines());
     }
 
     private <T> T call(java.util.function.Supplier<T> request) {

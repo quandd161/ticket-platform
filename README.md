@@ -66,6 +66,8 @@ Sau khi bán: phát vé, giờ mở cổng, gửi thư, voucher nóng (~6 phút)
 
 Chợ bán lại vé (ADR-0022): nhiều người tranh vé rẻ nhất, tranh một vé, mua trọn vẹn (~4 phút): `scripts/bench-resale.sh`.
 
+Đối chiếu với sao kê của cổng thanh toán (ADR-0025): `scripts/bench-statement.sh` (`PART=scale` ~2 phút; `PART=sale` ~3 phút).
+
 Giá động (ADR-0023): `scripts/bench-pricing.sh` (`PART=cost` ~5 phút; `PART=market` ~33 phút, bán đúng nhịp thật với người mua giả định).
 
 Tách service (ADR-0016): so với monolith và thử giết service, `scripts/bench-split.sh` (~30 phút; `PART=load` hoặc `PART=chaos` để chạy một phần).

@@ -69,7 +69,8 @@ COMMIT phải chờ vùng kia xác nhận thì mỗi giây chỉ còn bán đư�
 - Khách ở xa vùng chủ thấy trang nhanh nhưng mỗi thao tác mua vẫn tốn một vòng mạng. Với flash sale, họ thiệt hơn người ở gần; phòng chờ bốc thăm (ADR-0014) làm việc đó công bằng lại.
 - Hold và đơn chưa trả tiền trong khoảng trễ cuối cùng bị mất khi chuyển vùng. Khách nhận 404 và phải mua lại, có thể không còn vé.
 - Bắt đầu trả tiền chậm thêm khoảng 250–280 ms cho mọi khách, kể cả khách ở gần.
-- **Kiểm tra invariant trong database không phát hiện được dữ liệu đã mất.** Sau mỗi lần chuyển vùng phải đối chiếu với cổng thanh toán; hệ thống chưa có báo cáo này.
+- **Kiểm tra invariant trong database không phát hiện được dữ liệu đã mất.** Sau mỗi lần chuyển vùng phải đối chiếu với sao kê của cổng thanh toán
+  ([ADR-0025](0025-gateway-statement.md)): `POST /api/admin/statement-checks`.
 - Ngay sau `rejoin` có khoảng một giây không nhận tiền, trong lúc Postgres và app nhận ra bản sao mới. Client gửi lại là được.
 - **Tài khoản và voucher thuộc về từng cụm.** Token dùng được ở mọi cụm (chung `JWT_SECRET`), nhưng đăng nhập phải tới đúng cụm đã đăng ký. Hệ thống thật nên để tài khoản ở một dịch vụ
   toàn cầu. Email của khách thuộc cụm khác được hỏi ở bản sao tại chỗ.

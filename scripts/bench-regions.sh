@@ -61,6 +61,32 @@ hot_part() {
 
 settled_sql="select (select count(*) from hold where status = 'ACTIVE') + (select count(*) from orders where status in ('RESERVED', 'PAYMENT_PROCESSING', 'CONFIRMING', 'PAID'))
   + (select count(*) from payment where status in ('INITIATED', 'RECEIVED', 'REFUND_PENDING'))"
+promises() { # $1 = tên kịch bản, $2 = database còn lại → đối chiếu mọi điều đã hứa với khách với database và với cổng thanh toán
+  local log="$OUT/.$1.log"
+  { echo "create temp table promise (kind text, id uuid, ref uuid); copy promise from stdin with (delimiter ' ', null '');"
+    awk 'match($0, /@ [HOSPT] /) {split(substr($0, RSTART), a, /[ "]+/); print a[2], a[5], (a[2] ~ /[TP]/ ? a[6] : "")}' "$log"
+    printf '\\.\ncreate temp table gw (ref uuid, status text); copy gw from stdin with (delimiter %s);\n' "' '"
+    sql gateway-db -c "select merchant_ref || ' ' || status from mock_gateway_payment"
+    cat <<'Q'
+\.
+select json_build_object(
+  'holds', (select count(*) from promise where kind = 'H'),
+  'holdsLost', (select count(*) from promise p where kind = 'H' and not exists (select 1 from hold where id = p.id)),
+  'orders', (select count(*) from promise where kind = 'O'),
+  'ordersLost', (select count(*) from promise p where kind = 'O' and not exists (select 1 from orders where id = p.id)),
+  'paid', (select count(*) from promise where kind = 'P'),
+  'paidGotTicket', (select count(*) from promise p join orders o on o.id = p.id where kind = 'P' and o.status = 'TICKET_ISSUED'),
+  'paidRefunded', (select count(*) from promise p where kind = 'P' and exists (select 1 from gw where ref = p.ref and status = 'REFUNDED')),
+  'paidGotNothing', (select count(*) from promise p where kind = 'P' and not exists (select 1 from orders where id = p.id and status = 'TICKET_ISSUED')
+                       and not exists (select 1 from gw where ref = p.ref and status = 'REFUNDED')),
+  'moneyNobodyKnows', (select count(*) from gw where status = 'SUCCEEDED' and not exists (select 1 from payment where id = gw.ref)),
+  'refundedButHasTicket', (select count(*) from gw join payment y on y.id = gw.ref join orders o on o.id = y.order_id where gw.status = 'REFUNDED' and o.status = 'TICKET_ISSUED'
+                       and not exists (select 1 from payment z join gw g on g.ref = z.id where z.order_id = o.id and g.status = 'SUCCEEDED')),
+  'qrShown', (select count(*) from promise where kind = 'T'),
+  'qrDead', (select count(*) from promise p where kind = 'T' and not exists (select 1 from ticket where id = p.ref and status in ('ISSUED', 'CHECKED_IN'))));
+Q
+  } | sql "$2" -f -
+}
 outage() {
   local name=$1 kind=${1%-nowait} k6pid w=eu port=58102 sticky="" t0 settled=null perf log="$OUT/.$1.log"
   $R down; HOLD_TTL=20s PAYMENT_GRACE=10s $R up >/dev/null
@@ -82,33 +108,25 @@ outage() {
   if [ "$kind" = split ]; then $R rejoin 1 >/dev/null; mark rejoined; fi
   perf=$(field "$OUT/$name.json" '["performanceId"]'); t0=$(date +%s)
   for _ in $(seq 90); do [ "$(sql "db-c1-$w" -c "$settled_sql")" = 0 ] && { settled=$(($(date +%s) - t0)); break; }; sleep 1; done
-  { echo "create temp table promise (kind text, id uuid, ticket uuid); copy promise from stdin with (delimiter ' ', null '');"
-    awk 'match($0, /@ [HOSPT] /) {split(substr($0, RSTART), a, /[ "]+/); print a[2], a[5], (a[2] == "T" ? a[6] : "")}' "$log"
-    printf '\\.\ncreate temp table gw (ref uuid, status text); copy gw from stdin with (delimiter %s);\n' "' '"
-    sql gateway-db -c "select merchant_ref || ' ' || status from mock_gateway_payment"
-    cat <<'Q'
-\.
-select json_build_object(
-  'holds', (select count(*) from promise where kind = 'H'),
-  'holdsLost', (select count(*) from promise p where kind = 'H' and not exists (select 1 from hold where id = p.id)),
-  'orders', (select count(*) from promise where kind = 'O'),
-  'ordersLost', (select count(*) from promise p where kind = 'O' and not exists (select 1 from orders where id = p.id)),
-  'paid', (select count(*) from promise where kind = 'P'),
-  'paidGotTicket', (select count(*) from promise p join orders o on o.id = p.id where kind = 'P' and o.status = 'TICKET_ISSUED'),
-  'paidRefunded', (select count(*) from promise p where kind = 'P' and exists (select 1 from payment join gw on gw.ref = payment.id where order_id = p.id and gw.status = 'REFUNDED')),
-  'paidGotNothing', (select count(*) from promise p where kind = 'P' and not exists (select 1 from orders where id = p.id and status = 'TICKET_ISSUED')
-                       and not exists (select 1 from payment join gw on gw.ref = payment.id where order_id = p.id and gw.status = 'REFUNDED')),
-  'moneyNobodyKnows', (select count(*) from gw where status = 'SUCCEEDED' and not exists (select 1 from payment where id = gw.ref)),
-  'refundedButHasTicket', (select count(*) from gw join payment y on y.id = gw.ref join orders o on o.id = y.order_id where gw.status = 'REFUNDED' and o.status = 'TICKET_ISSUED'
-                       and not exists (select 1 from payment z join gw g on g.ref = z.id where z.order_id = o.id and g.status = 'SUCCEEDED')),
-  'qrShown', (select count(*) from promise where kind = 'T'),
-  'qrDead', (select count(*) from promise p where kind = 'T' and not exists (select 1 from ticket where id = p.ticket and status in ('ISSUED', 'CHECKED_IN'))));
-Q
-  } | sql "db-c1-$w" -f - > "$OUT/.report"
+  promises "$name" "db-c1-$w" > "$OUT/.report"
+  # Đối chiếu với sao kê của cổng (ADR-0025) rồi hoàn các khoản không ai biết, như người trực sẽ làm sau khi chuyển vùng
+  python3 - "http://localhost:$port" > "$OUT/.statement" <<'PY'
+import datetime as d, json, sys, time, urllib.request as u
+def call(path, body=None):
+    q = u.Request(sys.argv[1] + path + ("&" if "?" in path else "?") + "cell=1", data=body and json.dumps(body).encode(), headers={"Content-Type": "application/json", "X-User-Id": "1"})
+    return json.load(u.urlopen(q, timeout=60))
+now = d.datetime.now(d.timezone.utc); at = lambda s: (now + d.timedelta(seconds=s)).isoformat().replace("+00:00", "Z")
+t = time.time(); run = call("/api/admin/statement-checks", {"from": at(-3600), "to": at(5)}); took = time.time() - t
+issues = call("/api/admin/payment-issues?limit=500")["issues"]; unknown = [i["reference"] for i in issues if i["kind"] == "UNKNOWN"]
+refunds = call("/api/admin/payment-issues/refund", {"references": unknown}) if unknown else {"refunded": [], "failed": []}
+again = call("/api/admin/statement-checks", {"from": at(-3600), "to": at(5)})
+print(json.dumps({"seconds": round(took, 2), "run": run, "unknown": len(unknown), "otherKinds": [i["kind"] for i in issues if i["kind"] != "UNKNOWN"], "refunded": len(refunds["refunded"]), "refundFailed": refunds["failed"], "issuesLeft": again["issues"]}))
+PY
+  promises "$name" "db-c1-$w" > "$OUT/.after"
   python3 - "$OUT" "$name" "$settled" "$(invariants "$perf" $port)" <<'PY'
 import collections, json, os, re, sys
 out, name, settled, inv = sys.argv[1:]
-r = json.load(open(f"{out}/{name}.json")); r["promises"] = p = json.load(open(f"{out}/.report")); r["settledS"] = json.loads(settled); r["invariants"] = inv
+r = json.load(open(f"{out}/{name}.json")); r["promises"] = p = json.load(open(f"{out}/.report")); r["statementCheck"] = c = json.load(open(f"{out}/.statement")); r["promisesAfterRefunds"] = json.load(open(f"{out}/.after")); r["settledS"] = json.loads(settled); r["invariants"] = inv
 ev = [(m[1], int(m[2]), m[3], m[4]) for l in open(f"{out}/.{name}.log") if (m := re.search(r'@ (\w) (\d+) (\w+) ([^"\n]*)', l))]
 def gap(kind, who): # khoảng dài nhất không ai làm được bước này
     at = [0] + sorted(t for k, t, h, _ in ev if k == kind and h in who and t < 35000) + [35000] # tính cả khoảng ngừng kéo tới hết giờ bán
@@ -121,7 +139,9 @@ g = r["longestPause"]
 print(f"{name:13} hold {p['holds']} (mất {p['holdsLost']}) | đơn {p['orders']} (mất {p['ordersLost']}) | đã thu tiền {p['paid']}: có vé {p['paidGotTicket']}, hoàn {p['paidRefunded']}, MẤT TRẮNG {p['paidGotNothing']}"
       f" | cổng thu mà không ai biết {p['moneyNobodyKnows']} | vừa hoàn vừa có vé {p['refundedButHasTicket']} | đã thấy QR {p['qrShown']} (chết {p['qrDead']})"
       f"\n{'':13} ngừng giữ vé: " + ", ".join(f"{w} {g['hold-' + w]['seconds']}s" for w in ("vn", "eu")) + " | ngừng nhận tiền: " + ", ".join(f"{w} {g['pay-' + w]['seconds']}s" for w in ("vn", "eu"))
-      + f" | mốc {r['timelineS']} | yên sau {settled}s | bỏ cuộc {r['gaveUp']} | bị báo không có {sum(r['denied'].values())} | invariant {inv}", flush=True)
+      + f" | mốc {r['timelineS']} | yên sau {settled}s | bỏ cuộc {r['gaveUp']} | bị báo không có {sum(r['denied'].values())} | invariant {inv}"
+      f"\n{'':13} đối chiếu sao kê: {c['run']['transactions']} khoản trong {c['seconds']}s, thấy {c['unknown']} khoản không ai biết, {len(c['otherKinds'])} loại khác, tự ghi nhận {c['run']['applied']}"
+      f" | hoàn {c['refunded']} | sau đó: mất trắng {r['promisesAfterRefunds']['paidGotNothing']}, còn lệch {c['issuesLeft']}", flush=True)
 PY
 }
 

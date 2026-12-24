@@ -1,6 +1,6 @@
 // Khách mua vé trong lúc một vùng chết hoặc mạng giữa hai vùng đứt (scripts/bench-regions.sh PART=outage). Nửa số khách ở vn, nửa ở eu.
 // Bước nào lỗi thì gửi lại đúng request đó. Mỗi điều đã hứa với khách in ra một dòng kèm thời điểm (ms từ lúc bắt đầu), để đối chiếu với DB của vùng còn lại:
-//   H <hold> đã giữ vé   O <đơn> đã có đơn   S <đơn> được phép trả tiền   P <đơn> cổng thanh toán đã thu   T <đơn> <vé> đã thấy mã QR   V giữ vé (nhóm chỉ giữ vé)   E lỗi   X thứ đã hứa nay bị báo là không có
+//   H <hold> đã giữ vé   O <đơn> đã có đơn   S <đơn> được phép trả tiền   P <đơn> <giao dịch> cổng thanh toán đã thu   T <đơn> <vé> đã thấy mã QR   V giữ vé (nhóm chỉ giữ vé)   E lỗi   X thứ đã hứa nay bị báo là không có
 import http from 'k6/http';
 import { sleep } from 'k6';
 import exec from 'k6/execution';
@@ -79,7 +79,7 @@ function buy(data, holdOnly) {
   say('S', id);
   sleep(Math.random());
   if (!step('POST', `http://gateway:8080${payment.json('redirectUrl')}?outcome=SUCCESS`)) return;
-  say('P', id);
+  say('P', id, payment.json('paymentId'));
   if (!step('GET', `/api/orders/${id}`, null, (r) => r.json('status') === 'TICKET_ISSUED')) return;
   const tickets = step('GET', `/api/orders/${id}/tickets`);
   if (tickets) for (const t of tickets.json('tickets')) say('T', id, t.id);

@@ -161,6 +161,9 @@ ticketing:
     # Hỏi cổng tuần tự thì vài trăm giao dịch đã làm trễ quá ân hạn. Giữ thấp hơn hẳn pool DB (20) để không giành connection
     # của request.
     job-concurrency: 8
+    # Đối chiếu với sao kê của cổng (ADR-0025). Lần đầu chạy sau khi khởi động 5 phút; người trực gọi chạy ngay được
+    statement-interval: 1h
+    statement-lookback: 24h
 
   tickets:
     # Cặp khoá Ed25519 ký vé (openssl genpkey -algorithm ed25519; DER, base64). Giá trị mặc định nằm trong repo: chỉ cho dev, vì ai có private-key

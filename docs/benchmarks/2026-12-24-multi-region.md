@@ -65,6 +65,7 @@ chờ được 96 lượt mỗi giây (đo bằng pgbench, không làm việc g�
 - **Mạng đứt:** vùng cũ vẫn bán suốt hơn 20 giây sau khi vùng kia đã lên thay. Ở kiểu thường nó thu tiền và phát vé thật cho những đơn sẽ bị xoá. Ở cách đang dùng, nó giữ vé được
   nhưng mọi lượt trả tiền đều nhận 503.
 - **Invariant trong database vẫn "đúng" ở cả năm lần, kể cả lần mất 119 khách.** Database còn lại nhất quán với chính nó, nó chỉ không biết mình thiếu gì.
+  Muốn thấy thì phải [đối chiếu với sao kê của cổng](2026-12-24-gateway-statement.md).
 
 Khách phải ngừng bao lâu (khoảng dài nhất không ai làm được bước đó, tính từ lúc bắt đầu hỏng):
 

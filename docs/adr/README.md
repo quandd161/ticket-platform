@@ -29,3 +29,4 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0022](0022-resale.md) | Bán lại vé | Accepted |
 | [0023](0023-dynamic-pricing.md) | Giá động | Accepted |
 | [0024](0024-multi-region.md) | Nhiều vùng: chia theo suất diễn, chỉ chờ vùng kia trước khi nhận tiền | Accepted |
+| [0025](0025-gateway-statement.md) | Đối chiếu với sao kê của cổng thanh toán | Accepted |

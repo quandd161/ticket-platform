@@ -33,7 +33,8 @@ không. Monolith cũng đi qua trạng thái này nhưng trong cùng một trans
 5. **Tiền đã về mà đơn không nhận thì luôn hoàn**: đơn đã đóng, đơn đã được trả bằng giao dịch khác, hoặc sai số tiền.
    Hoàn tiền do job riêng làm và thử lại tới khi được.
 6. **Đối soát chủ động hỏi cổng** về payment chưa có kết quả sau 1 phút, mỗi 30 giây. Tổng phải nhỏ hơn ân hạn 2 phút của đơn,
-   nếu không webhook mất sẽ được phát hiện sau khi vé đã bị thu hồi.
+   nếu không webhook mất sẽ được phát hiện sau khi vé đã bị thu hồi. Cách này chỉ hỏi về khoản ta còn nhớ; khoản đã quên thì cần
+   sao kê của cổng ([ADR-0025](0025-gateway-statement.md)).
 7. **Giao dịch ở cổng hết hạn cùng đơn**, nên giao dịch bỏ dở tự kết thúc.
 8. **Mở thanh toán là lời gọi riêng** `POST /api/orders/{id}/payments`, không gộp vào checkout như bản thiết kế đầu. Gộp thì
    `order` và `payment` phụ thuộc vòng, và trả lại sau khi thất bại vẫn cần lời gọi này.

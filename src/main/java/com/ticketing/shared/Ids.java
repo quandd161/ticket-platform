@@ -1,6 +1,7 @@
 package com.ticketing.shared;
 
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -28,6 +29,11 @@ public final class Ids {
         long msb = (millis << 16) | version;
         long lsb = (RANDOM.nextLong() & 0x3FFF_FFFF_FFFF_FFFFL) | 0x8000_0000_0000_0000L;
         return new UUID(msb, lsb);
+    }
+
+    /** Nhỏ hơn mọi UUID tạo từ lúc này trở đi, theo thứ tự của Postgres. Để lọc theo giờ tạo bằng khoá chính. */
+    public static UUID firstAt(Instant time) {
+        return new UUID(time.toEpochMilli() << 16, 0);
     }
 
     /** Đặt một lần lúc khởi động. */

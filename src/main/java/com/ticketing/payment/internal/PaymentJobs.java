@@ -8,9 +8,11 @@ import org.springframework.stereotype.Component;
 class PaymentJobs {
 
     private final PaymentService payments;
+    private final StatementCheck statement;
 
-    PaymentJobs(PaymentService payments) {
+    PaymentJobs(PaymentService payments, StatementCheck statement) {
         this.payments = payments;
+        this.statement = statement;
     }
 
     @Scheduled(initialDelayString = "${ticketing.payment.job-interval}", fixedDelayString = "${ticketing.payment.job-interval}")
@@ -21,5 +23,10 @@ class PaymentJobs {
     @Scheduled(initialDelayString = "${ticketing.payment.job-interval}", fixedDelayString = "${ticketing.payment.job-interval}")
     void refund() {
         payments.refundPending();
+    }
+
+    @Scheduled(initialDelayString = "5m", fixedDelayString = "${ticketing.payment.statement-interval}")
+    void checkStatement() {
+        statement.scheduled();
     }
 }

@@ -399,6 +399,34 @@ class RegionFlowTests {
         await("seller is paid", () -> sentToSeller(resale) == 1);
     }
 
+    /** Hai cụm dùng chung tài khoản ở cổng: khoản của cụm khác không phải là khoản lạ. Và vùng chủ đang bị cô lập thì không được hoàn khoản nào. */
+    @Test
+    @Order(2)
+    void statementChecksOnlyJudgeTheirOwnCell() {
+        UUID lost = Ids.uuidV7();
+        Ids.useCell(4);
+        UUID ofAnotherCell = Ids.uuidV7();
+        Ids.useCell(CELL);
+        UUID ofNoCell = UUID.randomUUID();
+        for (UUID id : List.of(lost, ofAnotherCell, ofNoCell)) {
+            homeDb.sql("INSERT INTO mock_gateway_payment (txn_id, merchant_ref, amount, currency, status, expires_at) VALUES (?, ?, 1, 'VND', 'SUCCEEDED', now())")
+                    .params("t-" + id, id).update();
+        }
+        var run = call(home, HttpMethod.POST, "/api/admin/statement-checks", Map.of("from", Instant.now().minusSeconds(60).toString(), "to",
+                Instant.now().plusSeconds(60).toString()));
+        assertThat(run.getStatusCode().value()).as("%s", run.getBody()).isEqualTo(200);
+        assertThat((Integer) run.getBody().get("otherCells")).isGreaterThanOrEqualTo(2);
+        assertThat(homeDb.sql("SELECT reference FROM payment_issue WHERE resolved_at IS NULL").query(UUID.class).list()).contains(lost)
+                .doesNotContain(ofAnotherCell, ofNoCell);
+        var refund = Map.of("references", List.of(lost));
+        withOtherRegionSilent(() -> {
+            problem(call(home, HttpMethod.POST, "/api/admin/payment-issues/refund", refund), 503, "other-region-unreachable");
+            assertThat(gatewayStatus(lost)).isEqualTo("SUCCEEDED");
+        });
+        assertThat(call(home, HttpMethod.POST, "/api/admin/payment-issues/refund", refund).getBody()).containsEntry("refunded", List.of(lost.toString()));
+        assertThat(gatewayStatus(lost)).isEqualTo("REFUNDED");
+    }
+
     private String ticketStatus(UUID ticket) {
         return homeDb.sql("SELECT status FROM ticket WHERE id = ?").param(ticket).query(String.class).single();
     }

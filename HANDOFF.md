@@ -256,7 +256,7 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
   máy Redis hoặc Postgres biến mất thì app hay job nền đứng mãi.
 - **Chi phí** (`scripts/bench-cost.sh`): khoảng 18 giây CPU cho 1.000 đơn; gỡ phần chạy của Spring Modulith, bớt ~120 MB RAM mỗi JVM.
 - Kết quả: `docs/benchmarks/2026-12-23-p7-dashboard.md`, `-chaos.md`, `-cost.md`. 10 người xem dashboard bằng SQL làm số đơn/giây giảm ~80%; qua CDC gần như không đổi, trễ ~1,5 giây.
-- **DB dev ở máy chính vẫn ở V12**: chạy app một lần (V13–V17) rồi mới bật dashboard; lần đó job sẽ phát vé và gửi thư giả lập cho đơn cũ (xem P6).
+- **DB dev ở máy chính vẫn ở V12**: chạy app một lần (V13–V18) rồi mới bật dashboard; lần đó job sẽ phát vé và gửi thư giả lập cho đơn cũ (xem P6).
 - **Máy khác, sau khi pull:** `docker compose up -d` để Postgres nhận `max_slot_wal_keep_size` (thêm `docker compose restart postgres` nếu container không được tạo lại).
 
 ### Đã xong (phiên 2026-12-23 — mở rộng: bán lại vé)
@@ -283,6 +283,14 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Năm lỗi thật tìm thấy nhờ phá cả hệ thống, nặng nhất: `rejoin` xoá nhầm vùng chủ mới; app không biết mình đã lên làm chủ.
 - `@EnableScheduling` đã chuyển vào `region.internal.RegionConfig`: job chỉ chạy khi database là chủ.
 
+### Đã xong (phiên 2026-12-24 — đối chiếu với sao kê của cổng thanh toán)
+
+- Bù chỗ hở lớn nhất của nhiều vùng (ADR-0025, migration `V18`): mỗi giờ so sổ của ta với sao kê của cổng, cả hai chiều, cả tiền trả người bán lại. Khoản cổng đã thu mà ta chưa ghi thì tự
+  ghi nhận; khoản lệch khác nằm ở `/api/admin/payment-issues`, **hoàn tiền phải do người trực duyệt**. Tổng 337 test pass.
+- Kết quả (`docs/benchmarks/2026-12-24-gateway-statement.md`): phá vùng ở chế độ không chờ, tìm ra đúng 21 và 126 khách mất tiền mà k6 đếm được, hoàn hết; ở chế độ đang dùng thì 0 khoản lệch.
+  1 triệu giao dịch: ~15 giây lúc máy rảnh; chạy giữa lúc bán thì p99 giữ vé tăng ~60 ms và đối chiếu chậm ~6 lần.
+- Sau khi chuyển vùng thật: chạy `POST /api/admin/statement-checks` rồi mới xem danh sách và duyệt hoàn.
+
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
@@ -299,5 +307,7 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 7. Còn hở từ resale: chưa có chuyển nhượng miễn phí; chưa có luồng huỷ hay dời suất diễn nên tiền đang giữ phải xử lý tay; giới hạn vé mua lại tính riêng với đợt bán chính;
    chưa đo chợ trăm nghìn tin.
 8. Còn hở từ giá động: chu kỳ đầu sau khi mở bán giá bị hạ oan vì đếm vé từ lúc checkout chứ không từ lúc giữ; chưa đo khi tách service hay nhiều instance.
-9. Còn hở từ nhiều vùng: chưa có báo cáo đối chiếu với cổng thanh toán sau khi chuyển vùng; tài khoản và voucher theo từng cụm; hàng đợi phòng chờ mất khi chuyển vùng; chỉ chạy với monolith
+9. Còn hở từ nhiều vùng: tài khoản và voucher theo từng cụm; hàng đợi phòng chờ mất khi chuyển vùng; chỉ chạy với monolith
    và kho trong Postgres; chuyển vùng do người ra lệnh; chưa có dashboard ở chế độ này.
+10. Còn hở từ đối chiếu sao kê: khách được hoàn mà ta không biết là ai thì không nhận được thư; khoản cũ hơn 24 giờ mới đổi thì phải chạy tay với khoảng dài hơn; chưa có panel Grafana hay
+   cảnh báo cho `ticketing.payment.issues`.

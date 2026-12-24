@@ -191,6 +191,22 @@ payment_webhook_event (provider TEXT, provider_event_id TEXT, payload JSONB,
                        PRIMARY KEY (provider, provider_event_id))   -- khử trùng webhook
 ```
 
+Đối chiếu với sao kê của cổng (V18, [ADR-0025](../adr/0025-gateway-statement.md)):
+
+```sql
+statement_run  (id, from_at, to_at, status TEXT CHECK (status IN ('RUNNING','DONE','FAILED')), started_at, heartbeat_at, finished_at NULL,
+                transactions, other_cells, collected, refunded, paid_out, applied, issues, unverified)
+                -- partial unique: mỗi lúc một lần chạy RUNNING; im lặng quá 2 phút thì coi là chết
+statement_line (reference UUID PK, amount, currency, status)
+                -- UNLOGGED: bản sao kê của lần đang chạy, nạp lại từ đầu mỗi lần
+payment_issue  (direction TEXT CHECK (direction IN ('IN','OUT')), reference UUID,   -- payment.id | resale_order.id, có thể không tồn tại ở đây
+                kind TEXT, order_id NULL, our_status NULL, our_amount NULL, gateway_status NULL, gateway_amount NULL, currency,
+                found_at, checked_at, resolved_at NULL, resolution NULL CHECK (resolution IN ('REFUNDED','GONE')), resolved_by NULL,
+                PRIMARY KEY (direction, reference))
+```
+
+`payment.id` bắt đầu bằng giờ tạo, nên lọc payment theo thời gian dùng khoá chính (`Ids.firstAt`), không cần index theo `created_at`.
+
 ## 7. Sau khi bán (P6, V13) & Outbox
 
 ```sql

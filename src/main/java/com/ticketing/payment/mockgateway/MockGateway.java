@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -59,7 +60,7 @@ class MockGateway {
     record CreateTxn(UUID merchantRef, long amount, String currency, Instant expiresAt, String notifyUrl) {
     }
 
-    record Txn(String providerTxnId, UUID merchantRef, long amount, String status, String redirectUrl) {
+    record Txn(String providerTxnId, UUID merchantRef, long amount, String currency, String status, String redirectUrl) {
     }
 
     private final JdbcClient jdbc;
@@ -140,6 +141,36 @@ class MockGateway {
                 ON CONFLICT (merchant_ref) DO NOTHING""").params(req.merchantRef(), req.userId(), req.amount(), req.currency()).update());
     }
 
+    @GetMapping("/mock-gateway/payouts")
+    Payout payout(@RequestParam UUID merchantRef) {
+        return unreliable(() -> jdbc.sql("SELECT merchant_ref, user_id, amount, currency FROM mock_gateway_payout WHERE merchant_ref = ?").param(merchantRef)
+                .query(Payout.class).optional().orElseThrow(() -> BusinessException.notFound("payout", merchantRef)));
+    }
+
+    enum StatementType {
+        PAYMENT, PAYOUT
+    }
+
+    record Line(UUID reference, long amount, String currency, String status) {
+    }
+
+    record Statement(List<Line> lines) {
+    }
+
+    /** Sao kê: mọi khoản tiền đã đổi chủ, tạo trong [from, to). Trang sau bắt đầu ngay sau {@code after}, là reference cuối của trang trước. */
+    @GetMapping("/mock-gateway/statement")
+    Statement statement(@RequestParam StatementType type, @RequestParam Instant from, @RequestParam Instant to, @RequestParam(required = false) UUID after,
+            @RequestParam(defaultValue = "1000") int limit) {
+        String table = type == StatementType.PAYMENT ? "mock_gateway_payment" : "mock_gateway_payout";
+        return unreliable(() -> new Statement(jdbc.sql("""
+                SELECT merchant_ref AS reference, amount, currency, %s AS status FROM %s
+                WHERE created_at >= ? AND created_at < ? %s
+                  AND (created_at, merchant_ref) > (coalesce((SELECT created_at FROM %s WHERE merchant_ref = ?), '-infinity'), coalesce(?, ?::uuid))
+                ORDER BY created_at, merchant_ref LIMIT ?""".formatted(type == StatementType.PAYMENT ? "status" : "'SENT'", table,
+                        type == StatementType.PAYMENT ? "AND status IN ('SUCCEEDED', 'REFUNDED')" : "", table))
+                .params(Timestamp.from(from), Timestamp.from(to), after, after, new UUID(0, 0), Math.min(limit, 1000)).query(Line.class).list()));
+    }
+
     private <T> T unreliable(Supplier<T> work) {
         Config c = config;
         pause(c.latencyMs());
@@ -202,11 +233,11 @@ class MockGateway {
 
     private Txn find(String where, Object param) {
         return jdbc.sql("""
-                SELECT txn_id, merchant_ref, amount,
+                SELECT txn_id, merchant_ref, amount, currency,
                        CASE WHEN status = 'PENDING' AND expires_at <= ? THEN 'EXPIRED' ELSE status END
                 FROM mock_gateway_payment WHERE %s""".formatted(where))
                 .params(Timestamp.from(clock.instant()), param)
-                .query((rs, i) -> new Txn(rs.getString(1), rs.getObject(2, UUID.class), rs.getLong(3), rs.getString(4),
+                .query((rs, i) -> new Txn(rs.getString(1), rs.getObject(2, UUID.class), rs.getLong(3), rs.getString(4), rs.getString(5),
                         "/mock-gateway/pay/" + rs.getString(1)))
                 .optional().orElseThrow(() -> BusinessException.notFound("transaction", param));
     }

@@ -113,6 +113,11 @@ class PaymentService implements PaymentApi {
         });
     }
 
+    /** Kết quả thấy ở sao kê của cổng, như một webhook tới muộn. */
+    void applyResult(UUID paymentId, Txn txn) {
+        tx.executeWithoutResult(status -> applyResult(paymentId, txn.status(), txn.amount()));
+    }
+
     /** Chạy trong transaction. Idempotent. */
     private void applyResult(UUID paymentId, TxnStatus result, long amount) {
         UUID orderId = repo.find(paymentId).orElseThrow(() -> BusinessException.notFound("payment", paymentId)).orderId();

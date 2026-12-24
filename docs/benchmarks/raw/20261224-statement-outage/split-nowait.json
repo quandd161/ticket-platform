@@ -1,0 +1,88 @@
+{
+  "performanceId": 1000000000002,
+  "promises": {
+    "holds": 446,
+    "holdsLost": 133,
+    "orders": 402,
+    "ordersLost": 126,
+    "paid": 402,
+    "paidGotTicket": 276,
+    "paidRefunded": 0,
+    "paidGotNothing": 126,
+    "moneyNobodyKnows": 126,
+    "refundedButHasTicket": 0,
+    "qrShown": 402,
+    "qrDead": 139
+  },
+  "statementCheck": {
+    "seconds": 0.54,
+    "run": {
+      "id": 1000000001002,
+      "from": "2026-12-24T02:53:15.597853Z",
+      "to": "2026-12-24T03:53:20.597853Z",
+      "status": "DONE",
+      "startedAt": "2026-12-24T03:53:15.616990Z",
+      "finishedAt": "2026-12-24T03:53:16.126261Z",
+      "transactions": 402,
+      "otherCells": 0,
+      "collected": 603000000,
+      "refunded": 0,
+      "paidOut": 0,
+      "applied": 0,
+      "issues": 126,
+      "unverified": 0
+    },
+    "unknown": 126,
+    "otherKinds": [],
+    "refunded": 126,
+    "refundFailed": [],
+    "issuesLeft": 0
+  },
+  "promisesAfterRefunds": {
+    "holds": 446,
+    "holdsLost": 133,
+    "orders": 402,
+    "ordersLost": 126,
+    "paid": 402,
+    "paidGotTicket": 276,
+    "paidRefunded": 126,
+    "paidGotNothing": 0,
+    "moneyNobodyKnows": 0,
+    "refundedButHasTicket": 0,
+    "qrShown": 402,
+    "qrDead": 139
+  },
+  "settledS": 0,
+  "invariants": "ĐÚNG",
+  "longestPause": {
+    "hold-vn": {
+      "seconds": 0.488,
+      "from": 4.889
+    },
+    "hold-eu": {
+      "seconds": 10.519,
+      "from": 12.658
+    },
+    "pay-vn": {
+      "seconds": 1.683,
+      "from": 0.0
+    },
+    "pay-eu": {
+      "seconds": 10.355,
+      "from": 12.611
+    }
+  },
+  "errors": {
+    "503 region-unavailable": 18,
+    "0 -": 4
+  },
+  "denied": {},
+  "gaveUp": 0,
+  "timelineS": {
+    "cut": 0.0,
+    "operator": 5.114,
+    "switched": 6.265,
+    "healed": 16.425,
+    "rejoined": 51.021
+  }
+}

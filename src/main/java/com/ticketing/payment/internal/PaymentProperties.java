@@ -12,8 +12,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param reconcileAfter payment chưa có kết quả lâu hơn chừng này thì chủ động hỏi cổng
  * @param jobInterval    chu kỳ của job đối soát và job hoàn tiền
  * @param jobConcurrency số lời gọi sang cổng cùng lúc của mỗi job
+ * @param statementInterval chu kỳ đối chiếu với sao kê của cổng
+ * @param statementLookback mỗi lần đối chiếu nhìn lại bao lâu
  */
 @ConfigurationProperties("ticketing.payment")
 public record PaymentProperties(String gatewayUrl, Duration gatewayTimeout, String webhookUrl, String webhookSecret, Duration reconcileAfter,
-        Duration jobInterval, int jobBatchSize, int jobConcurrency) {
+        Duration jobInterval, int jobBatchSize, int jobConcurrency,
+        Duration statementInterval, Duration statementLookback) {
 }

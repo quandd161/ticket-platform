@@ -1,0 +1,38 @@
+{
+  "mode": "buy",
+  "changes": false,
+  "done": 5876,
+  "failed": 0,
+  "dropped": 0,
+  "priceChanges": 0,
+  "holdMs": {
+    "med": 71.052376,
+    "p(95)": 234.99814625,
+    "p(99)": 383.54229375,
+    "max": 807.419906,
+    "avg": 87.71916574081006
+  },
+  "checkoutMs": {
+    "avg": 76.00493146255951,
+    "med": 56.928898000000004,
+    "p(95)": 217.22833075,
+    "p(99)": 384.608964,
+    "max": 723.451432
+  },
+  "statementCheck": "on",
+  "seconds": 15,
+  "perSecond": 392,
+  "cpuMs": {
+    "app": 14420,
+    "postgres": 28793
+  },
+  "atEndOfSale": {
+    "finished": 0,
+    "linesOfCurrent": 159000
+  },
+  "checkSeconds": [
+    27.8
+  ],
+  "falseIssues": 0,
+  "invariantsOk": true
+}

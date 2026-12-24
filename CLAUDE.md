@@ -37,6 +37,7 @@ scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
 scripts/bench-cost.sh             # CPU/RAM/commit mỗi đơn và lúc yên (~2 phút mỗi cấu hình; JFR=1 ghi hồ sơ CPU)
 scripts/region.sh up|status|cut|kill|failover|rejoin|down   # hai vùng trên một máy, stack riêng (chạy bootJar trước)
 scripts/bench-regions.sh          # nhiều vùng: PART=latency|hot|outage (outage ~2 phút mỗi kịch bản, SCENARIOS="kill split")
+scripts/bench-statement.sh        # đối chiếu sao kê cổng thanh toán (PART=scale ~2 phút, PART=sale ~3 phút)
 scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 giây mỗi kịch bản, SCENARIOS="v3:redis-failover")
 ```
 
@@ -53,7 +54,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`, `dashboard`; mặc định `monolith`). Module mới phải khai báo trong
   `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
-- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V18.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V19.
 - Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
 - Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
@@ -74,6 +75,8 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   trạng thái này; hỏi "mã đã chết chưa" phải tính cả `VOID` lẫn `REISSUED`. Thứ tự khoá: đơn → quota → vé → tin đăng.
 - Thêm một thứ trả tiền được thì cài `PaymentTarget` (module `payment`), không viết luồng tiền riêng. `payment.order_id` có thể trỏ tới `orders` hoặc
   `resale_order`, xem `payment.kind`.
+- Đối chiếu sao kê (ADR-0025): so hai nơi thì đọc sổ ta, hỏi cổng, đọc lại sổ (`StatementCheck.look`), đừng kết luận từ một lần đọc. Hoàn khoản lệch phải do người trực duyệt.
+  Thêm một thứ chuyển tiền ra thì phải thấy được qua `PayoutLedger`.
 - Giá (ADR-0023): giá của đơn tính theo **lúc giữ vé** (`HeldTickets.heldAt`), hỏi qua `CatalogApi.prices(zones, heldAt)`. Đổi giá chỉ qua `CatalogApi.changePrice`; không sửa
   `price_zone.price` khi đã mở bán và không ghi `price_change` có giờ ở quá khứ. Giá không được nằm trong thứ gì cache lâu hơn 1 giây.
 - Gửi thư (ADR-0019): gọi `Notifications` trong cùng transaction với việc chính, không gọi thẳng nhà cung cấp.

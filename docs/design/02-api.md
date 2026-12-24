@@ -151,6 +151,8 @@ bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
 | GET | `/mock-gateway/payments?merchantRef=` | Tra cứu trạng thái (đối soát) |
 | POST | `/mock-gateway/refunds?merchantRef=` | Hoàn tiền (idempotent) |
 | POST | `/mock-gateway/payouts` | Chuyển tiền cho người bán vé, idempotent theo `merchantRef` |
+| GET | `/mock-gateway/payouts?merchantRef=` | Tra cứu một khoản đã chuyển |
+| GET | `/mock-gateway/statement?type=PAYMENT\|PAYOUT&from=&to=&after=&limit=` | Sao kê: mọi khoản đã đổi chủ, tạo trong `[from, to)`, tối đa 1.000 mỗi trang; `after` là `reference` cuối của trang trước |
 | GET, PUT | `/mock-gateway/config` | `latencyMs`, `failureRate`, `duplicateWebhookRate`, `webhookDelayMs`, `dropWebhookRate` |
 
 **Webhook nhận kết quả:**
@@ -243,3 +245,12 @@ Hai lời gọi giữ vé cần `Idempotency-Key`, trả `201` (hoặc `200` khi
 | GET | `/api/admin/dashboard/performances/{perfId}?minutes=60` | Tổng, từng khu giá, doanh thu theo phút, và nhịp CDC gần nhất để biết số liệu có đang trễ không |
 | GET | `/dashboard` | Trang xem trên trình duyệt (service `dashboard`) |
 | GET | `/api/admin/invariants/{perfId}` | Chạy các câu kiểm tra invariant, trả JSON (giống `scripts/check-invariants.sql`) |
+
+**Đối chiếu với sao kê của cổng thanh toán (ADR-0025):**
+
+| Method | Path | Mô tả |
+|---|---|---|
+| POST | `/api/admin/statement-checks` | Chạy ngay `{from, to}` (tối đa 31 ngày), trả kết quả khi xong: `transactions`, `applied`, `issues`, `unverified`… `409 check-running`, `503 gateway-unavailable` (thiếu sao kê thì không kết luận gì). Job tự chạy mỗi giờ cho 24 giờ gần nhất |
+| GET | `/api/admin/statement-checks?limit=` | Các lần chạy gần nhất |
+| GET | `/api/admin/payment-issues?open=true&after=&limit=` | Các khoản lệch: `direction`, `reference`, `kind`, số tiền và trạng thái ở hai bên |
+| POST | `/api/admin/payment-issues/refund` | Duyệt hoàn `{references: […≤500]}` → `{refunded, failed: [{reference, reason}]}`. Chỉ hoàn được `UNKNOWN` và `REFUND_NOT_DONE`. `reason`: `issue-not-found`, `not-refundable`, `issue-changed` (chạy đối chiếu lại rồi quyết định lại), hoặc mã lỗi của cổng |
