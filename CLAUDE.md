@@ -40,6 +40,8 @@ scripts/bench-regions.sh          # nhiều vùng: PART=latency|hot|outage (outa
 scripts/bench-statement.sh        # đối chiếu sao kê cổng thanh toán (PART=scale ~2 phút, PART=sale ~3 phút)
 scripts/bench-cancel.sh           # huỷ suất diễn 50.000 đơn lúc suất khác đang bán, giết app giữa chừng, 10.000 người trả vé (~15 phút; PART=sale|rush|crash)
 scripts/bench-redis-headroom.sh   # Redis dùng bao nhiêu phần RAM thì ghi lại AOF không bị giết (~1 phút)
+scripts/bench-redis-alert.sh      # cảnh báo Redis sắp đầy đến trước lúc đầy bao lâu (~3,5 phút)
+docker compose run --rm --no-deps -v ./infra/prometheus:/rules:ro --entrypoint promtool prometheus test rules /rules/alerts.test.yml   # test luật cảnh báo
 scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 giây mỗi kịch bản, SCENARIOS="v3:redis-failover")
 ```
 
@@ -99,6 +101,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 
 ## Bẫy đã gặp
 
+- Sửa `infra/prometheus/*.yml` thì phải `docker compose restart prometheus`: file được mount riêng lẻ, và Prometheus chỉ đọc lúc khởi động.
 - **Benchmark chỉ so trong cùng một batch, trên cùng một máy.** Số đo dao động ±20–30% giữa các phiên; mỗi batch có
   `machine.json`. Lần chạy < 15s thì số Prometheus (scrape 5s) không tin được.
 - **SSD máy chính tự chậm từng đợt**: fsync 0,6 → 10–29 ms, cả khi không tải; máy còn hay chạy dự án khác. Số ghi xấu bất thường thì chạy `scripts/bench_fsync.py` trước khi đi tìm lỗi trong code.

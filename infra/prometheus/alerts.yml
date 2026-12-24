@@ -1,0 +1,42 @@
+# Cảnh báo Redis sắp đầy (ADR-0027). Xem ở http://localhost:59090/alerts và dashboard Grafana. Test: infra/prometheus/alerts.test.yml
+# v3 bán nhanh nhất ~9.400 hold/giây: từ rỗng tới đầy chưa tới 3 phút, từ 80% tới đầy khoảng 30 giây. Nên phải báo theo tốc độ tăng, không chỉ theo mức.
+groups:
+  - name: redis
+    rules:
+      # Phần Redis đem so với maxmemory (không gồm AOF buffer). Quên đặt maxmemory thì là +Inf: các cảnh báo dưới đều kêu, đúng như cần
+      - record: redis:memory_used:ratio
+        expr: (redis_memory_used_bytes - redis_mem_not_counted_for_eviction_bytes) / redis_memory_max_bytes
+
+      - alert: RedisFillingUp
+        expr: redis:memory_used:ratio > 0.5 and predict_linear(redis:memory_used:ratio[1m], 600) > 1
+        for: 10s
+        labels: { severity: warning }
+        annotations:
+          summary: "Redis đang dùng {{ $value | humanizePercentage }}, cứ đà này thì đầy trong 10 phút"
+          description: &fix >-
+            Đầy thì ngừng bán: hold mới và người mới vào hàng đợi nhận 503. Nới RAM ngay được, không cần khởi động lại (maxmemory = nửa RAM):
+            docker update --memory 3g --memory-swap 3g ticketing-redis-1 && docker compose exec redis redis-cli config set maxmemory 1536mb.
+            Rồi đặt REDIS_MEMORY=3g trong .env để lần khởi động sau vẫn vậy.
+
+      - alert: RedisAlmostFull
+        expr: redis:memory_used:ratio > 0.8
+        labels: { severity: warning }
+        annotations:
+          summary: "Redis đang dùng {{ $value | humanizePercentage }}"
+          description: *fix
+
+      - alert: RedisFull
+        expr: redis:memory_used:ratio > 0.99
+        labels: { severity: critical }
+        annotations:
+          summary: "Redis đầy, không nhận hold mới"
+          description: *fix
+
+      # Không có số liệu thì ba cảnh báo trên im lặng
+      - alert: RedisUnreachable
+        expr: redis_up == 0 or up{job="redis"} == 0
+        for: 15s
+        labels: { severity: critical }
+        annotations:
+          summary: "Không lấy được số liệu Redis"
+          description: "Redis hoặc redis-exporter đã chết: docker compose ps redis redis-exporter"

@@ -87,6 +87,7 @@ SCENARIOS="v3:redis-failover" scripts/chaos.sh    # một kịch bản; danh sá
 ```
 
 Redis chỉ dùng nửa RAM của container, đầy thì từ chối hold mới (ADR-0027). Đổi mức RAM bằng `REDIS_MEMORY`; đo lại mức một nửa: `scripts/bench-redis-headroom.sh`.
+Sắp đầy thì có cảnh báo ở dashboard Grafana và http://localhost:59090/alerts, kèm lệnh nới RAM ngay lúc đang bán (`scripts/bench-redis-alert.sh` đo nó đến sớm bao nhiêu).
 
 Chiến lược app dùng: `ticketing.inventory.ga-strategy` (`GA_STRATEGY=... docker compose --profile app up -d app`). Kiểm tra invariant bằng SQL:
 

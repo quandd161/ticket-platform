@@ -12,13 +12,7 @@ PREFIX=ticketing-headroom
 trap 'docker ps -aq --filter "name=^$PREFIX-" | xargs -r docker rm -f >/dev/null' EXIT
 python3 scripts/bench_machine.py > "$OUT_DIR/machine.json"
 
-FILL='local id = ARGV[1]
-redis.call("INCRBY", "quota:1:" .. id, 1) redis.call("PEXPIRE", "quota:1:" .. id, 9e6)
-redis.call("HSET", "hold:0197f3a2-7c1e-7000-8000-" .. id, "status", "ACTIVE", "ga", "1", "perf", "1", "qty", "1", "user", id, "key", "bench-1766561234-" .. id,
-  "expires", "1766561834123", "created", "1766561234123", "phase", "1")
-redis.call("PEXPIRE", "hold:0197f3a2-7c1e-7000-8000-" .. id, 4.2e6)
-redis.call("SET", "idem:" .. id .. ":bench-1766561234-" .. id, "0197f3a2-7c1e-7000-8000-" .. id, "PX", 4.2e6)
-return 1'
+FILL=$(cat scripts/redis-fill.lua)
 TOUCH='#!lua flags=allow-oom
 for i = 1, 20 do local k = redis.call("RANDOMKEY") if string.sub(k, 1, 4) == "hold" then redis.call("HSET", k, "status", "RELEASED") end end return 1'
 

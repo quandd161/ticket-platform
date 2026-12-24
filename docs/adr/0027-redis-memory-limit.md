@@ -1,7 +1,7 @@
 # ADR-0027: Khi Redis đầy
 
 - Trạng thái: Accepted — 2026-12-24
-- Dữ liệu: [đo Redis đầy](../benchmarks/2026-12-24-redis-full.md)
+- Dữ liệu: [đo Redis đầy](../benchmarks/2026-12-24-redis-full.md), [cảnh báo đến sớm bao nhiêu](../benchmarks/2026-12-24-redis-alert.md)
 
 ## Bối cảnh
 
@@ -30,6 +30,9 @@ khoá của `EventRelay`. Relay mất khoá lúc Redis đầy thì không lấy 
 4. **Lỗi `OOM` của Redis thành `503 overloaded`**, trước đây là 500. Chưa có gì được ghi nên client cứ gửi lại cùng Idempotency-Key.
 5. **Tắt RDB (`save ""`).** Đã có AOF. RDB thêm những lần fork không cần, và một lần fork hỏng làm Redis từ chối **mọi** lệnh ghi, kể cả cột bên phải.
 
+6. **Báo trước theo đà tăng** (`infra/prometheus/alerts.yml`): đã dùng quá nửa và cứ thế này thì đầy trong 10 phút. Ở tốc độ bán nhanh nhất, nó đến trước lúc đầy 73 giây,
+   còn ngưỡng 80% chỉ đến trước 18 giây. Ngưỡng 80% vẫn giữ cho trường hợp tăng chậm. Không lấy được số liệu cũng là một cảnh báo.
+
 ## Phương án đã cân nhắc
 
 | Phương án | Lý do không chọn |
@@ -44,7 +47,7 @@ khoá của `EventRelay`. Relay mất khoá lúc Redis đầy thì không lấy 
 - **Dung lượng dùng được giảm còn một nửa:** 1.536 MB chứa khoảng 1,5 triệu hold.
 - **Đầy vì hold thì ngừng bán khá lâu.** Hold đã trả vẫn nằm trong Redis tới 1 giờ sau hạn giữ vé (`KEEP_AFTER_EXPIRY`), nên bộ nhớ không vơi ngay khi vé về kho. Cách gỡ
   nhanh là nới RAM: `docker update --memory ... --memory-swap ...` rồi `redis-cli config set maxmemory ...`, không cần khởi động lại.
-- **Chưa có cảnh báo trước khi đầy.** Prometheus chưa thu số liệu của Redis.
+- **Cảnh báo chỉ hiện trên Prometheus và Grafana**, chưa gửi cho ai. Chạy thật cần Alertmanager và một nơi nhận. Đợt bán dừng đột ngột ở trên 50% thì báo thừa khoảng 45 giây.
 - Rate limit cũng cần ghi, nên Redis đầy thì nó cho qua ([ADR-0015](0015-identity-and-rate-limit.md)). Lúc đó request mới vẫn bị Redis từ chối ở bước giữ vé.
 - Các script `allow-oom` có thể vượt `maxmemory` một chút. Kafka chết lâu trong lúc Redis đầy thì phần vượt là event chờ gửi của các hold đã có.
 - Đổi `mem_limit` lúc đang chạy thì `maxmemory` không tự đổi theo tới lần khởi động sau.
@@ -53,3 +56,4 @@ khoá của `EventRelay`. Relay mất khoá lúc Redis đầy thì không lấy 
 
 `RedisHoldServiceTests` (Redis đầy: từ chối hold mới, việc cũ đi tới cùng, relay lấy lại khoá, đối soát sửa được kho), `WaitingRoomTests`, `ProblemHandlerTests`.
 Cả hệ thống: `SCENARIOS="v3:redis-full" scripts/chaos.sh`. Mức 50%: `scripts/bench-redis-headroom.sh`.
+Cảnh báo: `infra/prometheus/alerts.test.yml` (lệnh chạy ở đầu file) và `scripts/bench-redis-alert.sh`.

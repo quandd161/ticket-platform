@@ -2,6 +2,8 @@ global:
   scrape_interval: 5s
   evaluation_interval: 5s
 
+rule_files: [alerts.yml]
+
 scrape_configs:
   - job_name: ticketing-app
     metrics_path: /actuator/prometheus
@@ -11,3 +13,6 @@ scrape_configs:
   - job_name: postgres
     static_configs:
       - targets: ["postgres-exporter:9187"]
+  - job_name: redis
+    static_configs:
+      - targets: ["redis-exporter:9121"]

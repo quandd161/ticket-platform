@@ -1,0 +1,56 @@
+# docker compose run --rm --no-deps -v ./infra/prometheus:/rules:ro --entrypoint promtool prometheus test rules /rules/alerts.test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 5s
+tests:
+  - name: Bán hết tốc độ (~1%/giây) - báo trước khi đầy
+    interval: 5s
+    input_series:
+      - { series: 'redis_memory_used_bytes{job="redis"}', values: "0+5x20 100x20" }
+      - { series: 'redis_mem_not_counted_for_eviction_bytes{job="redis"}', values: "0x40" }
+      - { series: 'redis_memory_max_bytes{job="redis"}', values: "100x40" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="RedisFillingUp", alertstate="firing"})', eval_time: 50s, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="RedisFillingUp", alertstate="firing"})', eval_time: 65s, exp_samples: [{ labels: "{}", value: 1 }] }
+      - { expr: 'count(ALERTS{alertname="RedisAlmostFull", alertstate="firing"})', eval_time: 80s, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="RedisAlmostFull", alertstate="firing"})', eval_time: 85s, exp_samples: [{ labels: "{}", value: 1 }] }
+      - { expr: 'count(ALERTS{alertname="RedisFull", alertstate="firing"})', eval_time: 95s, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="RedisFull", alertstate="firing"})', eval_time: 100s, exp_samples: [{ labels: "{}", value: 1 }] }
+
+  - name: Tăng chậm (đầy sau hơn 10 phút) thì chưa báo; đứng yên ở 70% thì không báo
+    interval: 5s
+    input_series:
+      - { series: 'redis_memory_used_bytes{job="redis"}', values: "55+0.1x150 70x60" }
+      - { series: 'redis_mem_not_counted_for_eviction_bytes{job="redis"}', values: "0x210" }
+      - { series: 'redis_memory_max_bytes{job="redis"}', values: "100x210" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS)', eval_time: 5m, exp_samples: [] }
+      - { expr: 'redis:memory_used:ratio', eval_time: 17m, exp_samples: [{ labels: 'redis:memory_used:ratio{job="redis"}', value: 0.7 }] }
+      - { expr: 'count(ALERTS)', eval_time: 17m, exp_samples: [] }
+
+  - name: AOF buffer lớn không phải là đầy
+    interval: 5s
+    input_series:
+      - { series: 'redis_memory_used_bytes{job="redis"}', values: "90x20" }
+      - { series: 'redis_mem_not_counted_for_eviction_bytes{job="redis"}', values: "20x20" }
+      - { series: 'redis_memory_max_bytes{job="redis"}', values: "100x20" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS)', eval_time: 90s, exp_samples: [] }
+
+  - name: Quên đặt maxmemory
+    interval: 5s
+    input_series:
+      - { series: 'redis_memory_used_bytes{job="redis"}', values: "90x20" }
+      - { series: 'redis_mem_not_counted_for_eviction_bytes{job="redis"}', values: "0x20" }
+      - { series: 'redis_memory_max_bytes{job="redis"}', values: "0x20" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="RedisFull", alertstate="firing"})', eval_time: 10s, exp_samples: [{ labels: "{}", value: 1 }] }
+
+  - name: Redis chết, rồi cả exporter chết
+    interval: 5s
+    input_series:
+      - { series: 'redis_up{job="redis"}', values: "1x5 0x10 _x20" }
+      - { series: 'up{job="redis"}', values: "1x15 0x20" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="RedisUnreachable", alertstate="firing"})', eval_time: 25s, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="RedisUnreachable", alertstate="firing"})', eval_time: 50s, exp_samples: [{ labels: "{}", value: 1 }] }
+      - { expr: 'count(ALERTS{alertname="RedisUnreachable", alertstate="firing"})', eval_time: 140s, exp_samples: [{ labels: "{}", value: 1 }] }

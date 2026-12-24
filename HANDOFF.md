@@ -309,12 +309,18 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Kết quả (`docs/benchmarks/2026-12-24-redis-full.md`): trước đây Redis bị giết và có lượt 25 khách trả tiền mà kẹt vé; giờ 0. Chỉ đặt `maxmemory` mà không sửa code thì không ai trả tiền được lúc đầy.
 - Kịch bản mới `v3:redis-full` trong `scripts/chaos.sh`. **Máy khác sau khi pull:** `docker compose up -d redis` để nhận cấu hình mới (dữ liệu giữ nguyên).
 
+### Đã xong (phiên 2026-12-24 — cảnh báo Redis sắp đầy)
+
+- `redis-exporter`, luật cảnh báo `infra/prometheus/alerts.yml` (có test bằng promtool), hai panel mới trên dashboard Grafana. Không đổi code Java.
+- Kết quả (`docs/benchmarks/2026-12-24-redis-alert.md`): ở 9.400 hold/giây, cảnh báo theo đà tăng đến trước lúc đầy 73 giây (ngưỡng 80%: 18 giây); nới RAM theo hướng dẫn trong cảnh báo thì
+  không hold nào bị từ chối. **Máy khác sau khi pull:** `docker compose up -d`, rồi `docker compose restart grafana`.
+
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: Prometheus chưa thu số liệu Redis nên không có cảnh báo trước khi đầy; hold đã trả còn nằm trong Redis tới 1 giờ sau hạn nên đầy vì hold thì lâu mới vơi; chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.
+3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; hold đã trả còn nằm trong Redis tới 1 giờ sau hạn nên đầy vì hold thì lâu mới vơi; chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.
 4. Còn hở từ P5: chưa thử nhiều instance mỗi service, chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.
