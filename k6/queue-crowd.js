@@ -1,4 +1,5 @@
-// USERS người đang ở trong phòng chờ, theo đúng cách client phải hỏi. Dùng qua scripts/bench-queue-crowd.sh (người được nạp sẵn vào Redis).
+// USERS người trong phòng chờ, theo đúng cách client phải hỏi. Dùng qua scripts/bench-queue-crowd.sh. Mặc định mọi người đã được nạp sẵn vào Redis;
+// có ARRIVE_FROM và ARRIVE_TO (giây so với giờ mở) thì họ tự vào hàng, rải đều trong khoảng đó.
 // Mỗi VU đóng vai USERS / VUS người: tới giờ ai phải hỏi thì hỏi hộ người đó. Server chậm thì lượt hỏi trễ dần, và độ trễ đó
 // (delay_*: từ lúc phải hỏi tới lúc có câu trả lời) chính là thứ người dùng phải chịu.
 import http from 'k6/http';
@@ -15,6 +16,7 @@ const OPENS_AT = int('OPENS_AT', '0'); // epoch ms
 const SECONDS = int('SECONDS', '120'); // chạy tiếp chừng này sau giờ mở
 const PASS_TTL = int('PASS_TTL', '300');
 const LEAD = int('LEAD', '45'); // giây trước giờ mở tính vào biểu đồ
+const ARRIVE = __ENV.ARRIVE_FROM ? [int('ARRIVE_FROM'), int('ARRIVE_TO')].map((s) => OPENS_AT + s * 1000) : null;
 const STEP = 5;
 const TICK = 100;
 
@@ -25,8 +27,10 @@ const httpMs = perPhase('http');
 const ticketAfter = new Trend('ticket_after_s'); // biết số thứ tự sau giờ mở bao lâu
 const passLost = new Trend('pass_lost_s'); // tới lượt rồi mà bao lâu sau mới cầm được pass
 const admitted = new Counter('admitted');
+const joinDelay = new Trend('delay_join', true);
 const buckets = Array.from({ length: Math.ceil((LEAD + SECONDS) / STEP) }, (_, i) => i);
 const perBucket = (name) => buckets.map((i) => new Counter(`${name}_${i}`));
+const join = perBucket('join');
 const personal = perBucket('personal');
 const progress = perBucket('progress');
 const failed = perBucket('failed');
@@ -43,27 +47,29 @@ export default function () {
   const end = OPENS_AT + SECONDS * 1000;
   const ticket = new Array(size).fill(0);
   const due = new Array(size);
+  const outside = new Array(size).fill(!!ARRIVE); // chưa vào hàng
   const wheel = new Map();
   let slot = Math.floor(Date.now() / TICK);
   const at = (i, when) => {
-    due[i] = when;
     const s = Math.max(slot + 1, Math.floor(when / TICK));
+    due[i] = s * TICK; // lúc thật sự định gửi: tính từ `when` thì ra số âm, vì gửi sớm hơn tới một nhịp
     if (wheel.has(s)) wheel.get(s).push(i);
     else wheel.set(s, [i]);
   };
   const later = (ms) => Date.now() + ms * (1 + Math.random() / 10);
   const ask = (i, path, params, counters) => {
-    const res = http.get(url + path, params);
+    const res = counters === join ? http.post(url, null, params) : http.get(url + path, params);
     const now = Date.now();
     const phase = now < OPENS_AT ? 'before' : now < OPENS_AT + 60000 ? 'opening' : 'later';
-    delayMs[phase].add(now - due[i]);
+    (counters === join ? joinDelay : delayMs[phase]).add(now - due[i]);
     httpMs[phase].add(res.timings.duration);
     const b = Math.min(buckets.length - 1, Math.max(0, Math.floor(((now - OPENS_AT) / 1000 + LEAD) / STEP)));
     (res.status === 200 ? counters : failed)[b].add(1);
     return res.status === 200 ? res.json() : null;
   };
   const askPersonal = (i) => {
-    const me = ask(i, '', { headers: { 'X-User-Id': `${first + i}` } }, personal);
+    const me = ask(i, '', { headers: { 'X-User-Id': `${first + i}` } }, outside[i] ? join : personal);
+    if (me) outside[i] = false;
     if (!me) at(i, later(2000));
     else if (me.state === 'ADMITTED') {
       admitted.add(1);
@@ -86,7 +92,8 @@ export default function () {
   };
 
   // Mỗi người đã vào hàng trong 30 giây vừa rồi, nên lượt hỏi đầu tiên rải đều trong 30 giây tới.
-  for (let i = 0; i < size; i++) at(i, Math.min(Date.now() + Math.random() * 30000, OPENS_AT + Math.random() * 5000));
+  if (ARRIVE) for (let i = 0; i < size; i++) at(i, ARRIVE[0] + Math.random() * (ARRIVE[1] - ARRIVE[0]));
+  else for (let i = 0; i < size; i++) at(i, Math.min(Date.now() + Math.random() * 30000, OPENS_AT + Math.random() * 5000));
   while (Date.now() < end) {
     if (slot * TICK > Date.now()) sleep((slot * TICK - Date.now()) / 1000);
     const people = wheel.get(slot) || [];
@@ -107,8 +114,9 @@ export function handleSummary(data) {
     users: USERS, seconds: SECONDS, lead: LEAD, step: STEP, admitted: n('admitted'),
     delay_ms: Object.fromEntries(phases.map((p) => [p, v(`delay_${p}`)])),
     http_ms: Object.fromEntries(phases.map((p) => [p, v(`http_${p}`)])),
+    arrive: ARRIVE && ARRIVE.map((t) => (t - OPENS_AT) / 1000), join_delay_ms: v('delay_join'),
     ticket_after_s: v('ticket_after_s'), pass_lost_s: v('pass_lost_s'),
-    timeline: buckets.map((i) => ({ from: i * STEP - LEAD, personal: n(`personal_${i}`), progress: n(`progress_${i}`), failed: n(`failed_${i}`) })),
+    timeline: buckets.map((i) => ({ from: i * STEP - LEAD, join: n(`join_${i}`), personal: n(`personal_${i}`), progress: n(`progress_${i}`), failed: n(`failed_${i}`) })),
   };
   return { [`/results/${__ENV.OUT}`]: JSON.stringify(result, null, 1) };
 }

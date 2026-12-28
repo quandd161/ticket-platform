@@ -35,6 +35,7 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
 - **Người đã bỏ đi vẫn được gọi tới lượt** và chiếm một chỗ tới khi pass hết hạn. Đặt `max_active` cần tính phần này.
 - Chỉ chặn việc giữ vé. Xem sơ đồ ghế, checkout và trả tiền không cần pass.
 - 500.000 người thì người cuối hàng biết số thứ tự sau giờ mở tới 100 giây (5.000 lượt/giây). `pollAfterMs` trong lần hỏi cuối trước giờ mở để lộ gần đúng chỗ đứng.
+- `asks-per-second` là mức nhắm tới, không phải trần: hàng còn dài ra nhanh ngay trước giờ mở thì những giây đầu đông hơn tới ~3 lần (đã đo). Đặt nó bằng khoảng 1/3 sức chịu thật.
 - Pass hết hạn thì gửi lại request giữ vé cũ (cùng Idempotency-Key) cũng bị `403`.
 - Redis mất dữ liệu thì mất hàng đợi, mọi người phải xếp lại. Bật/tắt phòng chờ có hiệu lực ở instance khác sau tối đa 2 giây.
 - Phòng chờ không kiểm tra quyền mua: ở đợt presale, người không có mã vẫn xếp hàng được rồi mới bị từ chối.

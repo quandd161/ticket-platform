@@ -1,0 +1,288 @@
+{
+ "users": 500000,
+ "seconds": 110,
+ "lead": 45,
+ "step": 5,
+ "admitted": 54702,
+ "delay_ms": {
+  "before": {
+   "max": 2286,
+   "count": 500000,
+   "med": 114,
+   "p(95)": 995,
+   "p(99)": 1327
+  },
+  "opening": {
+   "p(95)": 91,
+   "p(99)": 159,
+   "max": 1083,
+   "count": 820001,
+   "med": 53
+  },
+  "later": {
+   "p(99)": 244,
+   "max": 1125,
+   "count": 1007407,
+   "med": 57,
+   "p(95)": 163
+  }
+ },
+ "http_ms": {
+  "before": {
+   "count": 500000,
+   "med": 18.480834,
+   "p(95)": 54.53757924999999,
+   "p(99)": 115.22067242000001,
+   "max": 1154.146456
+  },
+  "opening": {
+   "p(99)": 58.25105,
+   "max": 1064.873905,
+   "count": 820001,
+   "med": 12.435998,
+   "p(95)": 45.345802
+  },
+  "later": {
+   "med": 11.325938,
+   "p(95)": 37.28465799999999,
+   "p(99)": 52.734637439999986,
+   "max": 1044.102848,
+   "count": 1007407
+  }
+ },
+ "arrive": null,
+ "join_delay_ms": null,
+ "ticket_after_s": {
+  "med": 50.023,
+  "p(95)": 95.029,
+  "p(99)": 99.022,
+  "max": 100.149,
+  "count": 500000
+ },
+ "pass_lost_s": {
+  "p(95)": 2.718999999999994,
+  "p(99)": 2.9209999999999923,
+  "max": 3.3029999999999973,
+  "count": 54702,
+  "med": 1.5160000000000196
+ },
+ "timeline": [
+  {
+   "from": -45,
+   "join": 0,
+   "personal": 67110,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -40,
+   "join": 0,
+   "personal": 85802,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -35,
+   "join": 0,
+   "personal": 82913,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -30,
+   "join": 0,
+   "personal": 82271,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -25,
+   "join": 0,
+   "personal": 74557,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -20,
+   "join": 0,
+   "personal": 84508,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -15,
+   "join": 0,
+   "personal": 22839,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -10,
+   "join": 0,
+   "personal": 0,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -5,
+   "join": 0,
+   "personal": 0,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": 0,
+   "join": 0,
+   "personal": 26722,
+   "progress": 16191,
+   "failed": 0
+  },
+  {
+   "from": 5,
+   "join": 0,
+   "personal": 27976,
+   "progress": 27175,
+   "failed": 0
+  },
+  {
+   "from": 10,
+   "join": 0,
+   "personal": 26800,
+   "progress": 31899,
+   "failed": 0
+  },
+  {
+   "from": 15,
+   "join": 0,
+   "personal": 28014,
+   "progress": 34166,
+   "failed": 0
+  },
+  {
+   "from": 20,
+   "join": 0,
+   "personal": 27024,
+   "progress": 36202,
+   "failed": 0
+  },
+  {
+   "from": 25,
+   "join": 0,
+   "personal": 27927,
+   "progress": 38015,
+   "failed": 0
+  },
+  {
+   "from": 30,
+   "join": 0,
+   "personal": 27151,
+   "progress": 38722,
+   "failed": 0
+  },
+  {
+   "from": 35,
+   "join": 0,
+   "personal": 28025,
+   "progress": 40408,
+   "failed": 0
+  },
+  {
+   "from": 40,
+   "join": 0,
+   "personal": 26874,
+   "progress": 46844,
+   "failed": 0
+  },
+  {
+   "from": 45,
+   "join": 0,
+   "personal": 27980,
+   "progress": 59785,
+   "failed": 0
+  },
+  {
+   "from": 50,
+   "join": 0,
+   "personal": 27036,
+   "progress": 60194,
+   "failed": 0
+  },
+  {
+   "from": 55,
+   "join": 0,
+   "personal": 28042,
+   "progress": 60829,
+   "failed": 0
+  },
+  {
+   "from": 60,
+   "join": 0,
+   "personal": 27154,
+   "progress": 61540,
+   "failed": 0
+  },
+  {
+   "from": 65,
+   "join": 0,
+   "personal": 27622,
+   "progress": 63430,
+   "failed": 0
+  },
+  {
+   "from": 70,
+   "join": 0,
+   "personal": 27183,
+   "progress": 65703,
+   "failed": 0
+  },
+  {
+   "from": 75,
+   "join": 0,
+   "personal": 27973,
+   "progress": 72262,
+   "failed": 0
+  },
+  {
+   "from": 80,
+   "join": 0,
+   "personal": 26951,
+   "progress": 82956,
+   "failed": 0
+  },
+  {
+   "from": 85,
+   "join": 0,
+   "personal": 28087,
+   "progress": 85667,
+   "failed": 0
+  },
+  {
+   "from": 90,
+   "join": 0,
+   "personal": 27037,
+   "progress": 85577,
+   "failed": 0
+  },
+  {
+   "from": 95,
+   "join": 0,
+   "personal": 27999,
+   "progress": 86075,
+   "failed": 0
+  },
+  {
+   "from": 100,
+   "join": 0,
+   "personal": 2120,
+   "progress": 89000,
+   "failed": 0
+  },
+  {
+   "from": 105,
+   "join": 0,
+   "personal": 3005,
+   "progress": 90066,
+   "failed": 0
+  }
+ ]
+}

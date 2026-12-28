@@ -327,14 +327,14 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Quanh giờ mở, app hẹn giờ hỏi lại theo chỗ đứng trong hàng (`ticketing.waiting-room.asks-per-second`); gateway cache `/queue/progress` 1 giây (ADR-0014 mục 7, 8). Tổng 398 test pass.
 - Kết quả (`docs/benchmarks/2026-12-28-queue-crowd.md`): chờ câu trả lời lúc mở bán p50 7–9 giây → dưới 0,1 giây. Đổi lại, người cuối hàng biết số thứ tự sau 100 giây thay vì 33 giây.
 - Gateway và `edge` (nhiều vùng) từng chạy 8 worker nginx trên 1 CPU, chỉ đạt ~1/3 khả năng; đã sửa cả hai. Đo lại bản tách với v3: chỉ nhanh thêm 3–6%, kết luận P5 giữ nguyên.
+- 500.000 người tự vào hàng trong 60 giây trước giờ mở (kịch bản 1 của §8, phần phòng chờ): chờ câu trả lời p99 ~0,3 giây, còn dư ~30% CPU. Dồn vào 30 giây thì sát trần 2 CPU, p99 ~3 giây, không lỗi.
 
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên);
-   chưa đo hàng đợi còn dài ra nhanh ngay trước giờ mở.
+3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
 4. Còn hở từ P5: chưa thử nhiều instance mỗi service, chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.

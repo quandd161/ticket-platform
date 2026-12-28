@@ -1,7 +1,7 @@
 # 500.000 người trong phòng chờ cùng hỏi "tới lượt tôi chưa"
 
-- Ngày đo: 2026-12-28, batch `raw/20261228-queue-crowd/`, `raw/20261228-queue-crowd-keepalive/`, `raw/20261228-split-gateway/`, `raw/20261228-regions-edge/` (máy: `machine.json`)
-- Chạy lại: `LABEL=after scripts/bench-queue-crowd.sh` (~4,5 phút mỗi bản code)
+- Ngày đo: 2026-12-28, batch `raw/20261228-queue-crowd/`, `raw/20261228-queue-crowd-keepalive/`, `raw/20261228-split-gateway/`, `raw/20261228-regions-edge/`, `raw/20261228-queue-growing/` (máy: `machine.json`)
+- Chạy lại: `LABEL=after scripts/bench-queue-crowd.sh` (~4,5 phút mỗi bản code); người vào dần: `ARRIVE="-60:0 -30:30 -30:0" scripts/bench-queue-crowd.sh`
 - Quyết định liên quan: [ADR-0014](../adr/0014-waiting-room.md), mục 7 và 8. Bước **vào** hàng đã đo ở [báo cáo P4](2026-12-22-p4-waiting-room.md).
 
 ## Tóm tắt
@@ -28,6 +28,9 @@ hàng để được gửi đi.
 | CPU `queue` lúc mở (trên 2) | 1,8 | 1,7 | 0,8–0,9 | 0,6–0,9 |
 | CPU gateway về sau (trên 1) | 1,0 | 1,0 | 0,6–0,7 | 0,6–0,7 |
 
+**Số chờ dưới 100 ms trong bảng này bị báo thấp.** k6 gửi theo nhịp 100 ms, tức sớm hơn giờ hẹn trung bình 50 ms, và bản đầu của script tính từ giờ hẹn. Sửa rồi đo lại bản mới (`after-3`):
+**53 / 159 ms** trong 60 giây đầu, **57 / 244 ms** về sau; các dòng khác như cũ. Các số tính bằng giây của bản cũ chỉ lệch không quá 0,1 giây.
+
 Không lượt nào có request lỗi. "Hỏng": ở lượt 1, script nạp người khi phòng của lượt chạy nóng còn mở, nên vài trăm người được cho vào sớm. Đã sửa trước lượt 2; các dòng khác không
 bị ảnh hưởng đáng kể.
 
@@ -41,6 +44,26 @@ bị ảnh hưởng đáng kể.
 
 **Sửa nguyên nhân 3 lại sinh lỗi mới.** `keepalive` tính theo từng worker, nên từ 8 xuống 1 worker thì chỉ còn giữ sẵn 256 kết nối cho 500 request cùng lúc. Gateway mở rồi
 đóng liên tục và hết cổng: 3.699 lần `Address not available`, client nhận 503. Nâng lên 1.000 thì hết lỗi. Đo riêng gateway không thấy lỗi này, chỉ thấy khi chạy cả hệ thống.
+
+## Hàng còn dài ra ngay trước giờ mở
+
+Phần trên nạp sẵn đủ người. Ở đây 500.000 người tự vào hàng qua HTTP, rải đều trong một khoảng quanh giờ mở. Bản đã sửa, `queue` 2 CPU, mỗi tình huống một lượt.
+
+| Vào hàng trong khoảng (giây so với giờ mở) | −60 → 0 | −30 → 30 | −30 → 0 |
+|---|---|---|---|
+| Tốc độ vào hàng (người/giây) | 8.300 | 8.300 | 16.700 |
+| Vào hàng: chờ p50 / p99 (ms) | 9 / 933 | 20 / 2.552 | 1.353 / 2.377 |
+| Lượt hỏi trạng thái riêng, 5 giây cao nhất sau giờ mở (mỗi giây) | 8.300 | 13.300 (cộng 6.100 lượt vào) | 16.300 |
+| 60 giây đầu: chờ câu trả lời p50 / p99 / max (ms) | 10 / 222 / 1.119 | 26 / 2.447 / 4.641 | 47 / 3.209 / 4.382 |
+| Tới lượt mà chưa cầm được pass p50 / p99 / max (s) | 1 / 3 / 3 | 2 / 4 / 7 | 2 / 4 / 6 |
+| CPU `queue` lúc mở (trên 2) | 1,4 | 1,8 | 1,8 |
+
+- Ba lượt này chạy trước khi sửa lỗi nhịp 100 ms ở trên: cộng thêm tối đa 100 ms vào các số chờ.
+- **Cả ba đều chịu được**, không request nào lỗi. Kịch bản mục tiêu của dự án (HANDOFF §8: 500.000 người trong 60 giây) là cột đầu, và còn dư khoảng 30% CPU.
+- **Tốc độ hỏi vượt mức 5.000 đã đặt, tới hơn 3 lần, đúng như công thức dự đoán.** Người vào lúc hàng còn ngắn được hẹn theo hàng ngắn đó, nên dồn về ngay sau giờ mở. Người vào sau giờ mở
+  là phần cộng thêm mà công thức không tính.
+- **Hai cột sau đã sát trần của 2 CPU trong 15–20 giây.** Lượt hỏi trễ vài giây rồi tự hết. Đông hơn nữa thì phải thêm CPU hoặc thêm instance `queue`.
+- Không sửa code. Muốn đều hơn thì phải đoán hàng sẽ dài tới đâu; người ta chỉ mất thêm vài giây nên chưa đáng.
 
 ## Lỗi số worker ở những chỗ khác
 
@@ -62,5 +85,5 @@ không khách nào mất tiền, invariant đúng. Hold và đơn mất 6 + 6 v�
 
 - 500 kết nối, không phải 500.000. Chưa tính chi phí giữ kết nối và TLS; ngoài đời phần này do CDN gánh.
 - Script cho mọi người hỏi lượt đầu trong 30 giây (~17.000 lượt/giây) ở cả hai bản, nên **không đo được** lợi ích trước giờ mở. Theo công thức thì còn ~5.000 lượt/giây.
-- Số người trong hàng không đổi lúc đo. Hàng còn dài ra nhanh ngay trước giờ mở thì người hỏi sớm được hẹn sớm hơn mức đúng, lúc đầu sẽ đông hơn 5.000/giây; chưa đo.
+- Không ai bỏ hàng hay mở nhiều tab. Chỉ có một instance `queue`.
 - `queue` mặc định 0,25 CPU: mức 1.500 lượt/giây trong `compose.yaml` là suy ra từ số đo ở 2 CPU, chưa đo riêng.
