@@ -1,0 +1,49 @@
+{
+  "config": "gateway-old",
+  "strategy": "V3_REDIS_KAFKA",
+  "performanceId": 6,
+  "vus": 200,
+  "seconds": 20,
+  "browsePerSecond": 100,
+  "holds": 254575,
+  "holdsPerSecond": 12729,
+  "holdFailed": 0,
+  "holdMs": {
+    "med": 11.75284,
+    "p(95)": 39.9712691,
+    "p(99)": 59.72699326000024,
+    "max": 107.680448
+  },
+  "browseQuietMs": {
+    "med": 1.1878354999999998,
+    "p(95)": 1.7933895000000002,
+    "p(99)": 2.35366309,
+    "max": 5.261976
+  },
+  "browseStormMs": {
+    "p(95)": 29.570822999999947,
+    "p(99)": 40.7857694,
+    "max": 58.218055,
+    "med": 5.296522
+  },
+  "browseFailed": 0,
+  "browseDropped": 0,
+  "cpuMs": {
+    "core": 2773,
+    "inventory": 36218,
+    "postgres": 15735,
+    "redis": 15009,
+    "redpanda": 1123,
+    "queue": 391,
+    "gateway": 14113
+  },
+  "rssMb": {
+    "core": 317,
+    "inventory": 588,
+    "queue": 234
+  },
+  "jitMs": 1800,
+  "k6CpuMs": 33061,
+  "ledgerWaitS": 3,
+  "invariantsOk": true
+}

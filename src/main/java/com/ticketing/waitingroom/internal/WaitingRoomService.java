@@ -5,7 +5,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,7 +37,10 @@ class WaitingRoomService {
             Long pollAfterMs, Instant serverTime) {
     }
 
-    /** Giống nhau với mọi người nên cache/CDN được. */
+    /**
+     * Giống nhau với mọi người nên gateway/CDN cache được. Client có số thứ tự rồi thì chỉ hỏi cái này, cách nhau một phần tư thời gian còn
+     * phải chờ ({@code (ticket - admitted) / admitPerSecond / 4}), trong khoảng 1–30 giây.
+     */
     record Progress(Instant opensAt, long admitted, int admitPerSecond, Instant serverTime) {
     }
 
@@ -47,14 +49,17 @@ class WaitingRoomService {
     private final RedisQueue queue;
     private final QueuePass passes;
     private final Clock clock;
+    private final int asksPerSecond;
     private final Map<Long, Long> admitted = new ConcurrentHashMap<>();
 
-    WaitingRoomService(RoomRepository repo, Rooms rooms, RedisQueue queue, QueuePass passes, Clock clock) {
+    WaitingRoomService(RoomRepository repo, Rooms rooms, RedisQueue queue, QueuePass passes, Clock clock,
+            WaitingRoomProperties props) {
         this.repo = repo;
         this.rooms = rooms;
         this.queue = queue;
         this.passes = passes;
         this.clock = clock;
+        this.asksPerSecond = props.asksPerSecond();
     }
 
     void save(Room room) {
@@ -90,10 +95,8 @@ class WaitingRoomService {
                     Instant.ofEpochMilli(e.value()), room.opensAt(), null, now);
             case WAITING -> {
                 if (now.isBefore(room.opensAt())) {
-                    // Rải lượt hỏi lại ra 5 giây sau giờ mở, để không phải tất cả cùng hỏi một lúc.
-                    long wait = Duration.between(now, room.opensAt()).toMillis() + ThreadLocalRandom.current().nextLong(5_000);
                     yield new Position(State.WAITING_FOR_OPEN, null, null, null, null, null, room.opensAt(),
-                            Math.min(wait, MAX_POLL_MS), now);
+                            askAgainAfterMs(room, e, Duration.between(now, room.opensAt()).toMillis()), now);
                 }
                 long done = admitted.getOrDefault(room.performanceId(), 0L);
                 long ahead = Math.max(0, e.value() - done - 1);
@@ -102,6 +105,17 @@ class WaitingRoomService {
                         Math.clamp(etaMs / 4, MIN_POLL_MS, MAX_POLL_MS), now);
             }
         };
+    }
+
+    /**
+     * Sau giờ mở ai cũng phải hỏi một lần để biết số thứ tự; cùng hỏi một lúc thì service nghẽn. Hẹn theo chỗ đang đứng trong hàng: tốc độ hỏi
+     * đều, và người đứng đầu hỏi trước nên không ai tới lượt mà chưa biết (tốc độ hỏi không thấp hơn tốc độ cho vào). Hàng còn dài ra
+     * thì chỗ đứng cũng đổi, nên phải hỏi lại trước đó; hàng càng dài thì hỏi càng thưa.
+     */
+    private long askAgainAfterMs(Room room, RedisQueue.Entry e, long untilOpenMs) {
+        long perSecond = Math.max(asksPerSecond, room.admitPerSecond());
+        long atMost = Math.max(MAX_POLL_MS, 1000 * e.waiting() / perSecond);
+        return untilOpenMs > atMost ? atMost : untilOpenMs + 1000 * e.value() / perSecond;
     }
 
     Progress progress(long performanceId) {

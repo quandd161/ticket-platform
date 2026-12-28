@@ -138,6 +138,8 @@ ticketing:
     # Hàng đợi ở Redis; chỉ dùng tới Redis khi có suất diễn bật phòng chờ
     tick: 500ms
     refresh: 2s
+    # Tổng của mọi instance. Đo: một instance 2 CPU chịu được ~17.000 (docs/benchmarks/2026-12-28-queue-crowd.md)
+    asks-per-second: ${QUEUE_ASKS_PER_SECOND:5000}
     pass-secret: ${QUEUE_PASS_SECRET:dev-only-queue-key}
   campaign:
     # Verified Fan: bốc thăm trong vòng chừng này sau khi đóng đăng ký

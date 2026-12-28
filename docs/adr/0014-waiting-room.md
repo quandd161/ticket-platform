@@ -17,6 +17,9 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
 5. **Pass là chuỗi có chữ ký HMAC** gồm suất diễn, user và hạn. Kiểm tra không cần Redis: request không có pass bị chặn rất rẻ, và Redis chết thì
    người đã vào vẫn mua được.
 6. **Phòng chờ là interceptor đứng trước `inventory`.** Không module nào phụ thuộc vào nó, nên P5 tách ra được.
+7. **Quanh giờ mở, app hẹn giờ hỏi lại theo chỗ đứng trong hàng** (thêm 2026-12-28): người thứ *r* hỏi lúc *r* / `asks-per-second` giây sau giờ mở. Trước giờ mở thì hàng
+   càng dài hỏi càng thưa. `asks-per-second` là sức chịu của mọi instance cộng lại; nếu tốc độ cho vào cao hơn thì dùng tốc độ cho vào, để không ai tới lượt mà chưa biết.
+8. **Gateway cache `/queue/progress` 1 giây** (thêm 2026-12-28), và trả bản cũ khi service `queue` chết.
 
 ## Phương án đã cân nhắc
 
@@ -31,6 +34,7 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
 
 - **Người đã bỏ đi vẫn được gọi tới lượt** và chiếm một chỗ tới khi pass hết hạn. Đặt `max_active` cần tính phần này.
 - Chỉ chặn việc giữ vé. Xem sơ đồ ghế, checkout và trả tiền không cần pass.
+- 500.000 người thì người cuối hàng biết số thứ tự sau giờ mở tới 100 giây (5.000 lượt/giây). `pollAfterMs` trong lần hỏi cuối trước giờ mở để lộ gần đúng chỗ đứng.
 - Pass hết hạn thì gửi lại request giữ vé cũ (cùng Idempotency-Key) cũng bị `403`.
 - Redis mất dữ liệu thì mất hàng đợi, mọi người phải xếp lại. Bật/tắt phòng chờ có hiệu lực ở instance khác sau tối đa 2 giây.
 - Phòng chờ không kiểm tra quyền mua: ở đợt presale, người không có mã vẫn xếp hàng được rồi mới bị từ chối.
@@ -39,4 +43,4 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
 
 - `WaitingRoomTests`: xáo trộn trước giờ mở, FIFO sau đó, số thứ tự không đổi, 8 luồng cùng cho vào mà không vượt tốc độ và sức chứa, pass giả/của
   người khác/hết hạn.
-- Đo: [báo cáo phòng chờ](../benchmarks/2026-12-22-p4-waiting-room.md).
+- Đo: [báo cáo phòng chờ](../benchmarks/2026-12-22-p4-waiting-room.md), [500.000 người cùng hỏi](../benchmarks/2026-12-28-queue-crowd.md).

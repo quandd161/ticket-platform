@@ -36,10 +36,10 @@ class RedisQueue {
             local now = t[1] * 1000 + math.floor(t[2] / 1000)
             local function find()
                 local pass = redis.call('ZSCORE', KEYS[2], ARGV[1])
-                if pass and tonumber(pass) > now then return {2, tonumber(pass), now} end
+                if pass and tonumber(pass) > now then return {2, tonumber(pass), now, 0} end
                 local rank = redis.call('ZRANK', KEYS[1], ARGV[1])
-                if not rank then return {0, 0, now} end
-                return {1, tonumber(redis.call('HGET', KEYS[3], 'admitted') or '0') + rank + 1, now}
+                if not rank then return {0, 0, now, 0} end
+                return {1, tonumber(redis.call('HGET', KEYS[3], 'admitted') or '0') + rank + 1, now, redis.call('ZCARD', KEYS[1])}
             end
             """;
 
@@ -88,8 +88,11 @@ class RedisQueue {
         ABSENT, WAITING, ADMITTED
     }
 
-    /** @param value WAITING: số thứ tự; ADMITTED: hạn của pass (epoch ms) */
-    record Entry(State state, long value, long nowMs) {
+    /**
+     * @param value   WAITING: số thứ tự; ADMITTED: hạn của pass (epoch ms)
+     * @param waiting WAITING: số người đang trong hàng
+     */
+    record Entry(State state, long value, long nowMs, long waiting) {
     }
 
     private final StringRedisTemplate redis;
@@ -117,7 +120,7 @@ class RedisQueue {
 
     private static Entry entry(List<?> r) {
         return new Entry(State.values()[((Number) r.get(0)).intValue()], ((Number) r.get(1)).longValue(),
-                ((Number) r.get(2)).longValue());
+                ((Number) r.get(2)).longValue(), ((Number) r.get(3)).longValue());
     }
 
     private static List<String> keys(long performanceId) {

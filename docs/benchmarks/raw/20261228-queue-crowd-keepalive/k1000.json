@@ -1,0 +1,117 @@
+{
+ "users": 500000,
+ "seconds": 5,
+ "lead": 45,
+ "step": 5,
+ "admitted": 1810,
+ "delay_ms": {
+  "before": {
+   "max": 2074.2939453125,
+   "count": 500000,
+   "med": 47.24560546875,
+   "p(95)": 962.9569213867187,
+   "p(99)": 1406.2436889648438
+  },
+  "opening": {
+   "count": 42996,
+   "med": 0,
+   "p(95)": 63,
+   "p(99)": 138.70677490234385,
+   "max": 253.02880859375
+  },
+  "later": null
+ },
+ "http_ms": {
+  "before": {
+   "med": 17.597603499999998,
+   "p(95)": 48.79680134999999,
+   "p(99)": 108.32367456000001,
+   "max": 1090.645449,
+   "count": 500000
+  },
+  "opening": {
+   "p(99)": 88.7654973000001,
+   "max": 143.55048,
+   "count": 42996,
+   "med": 19.8190605,
+   "p(95)": 48.935638999999995
+  },
+  "later": null
+ },
+ "ticket_after_s": {
+  "count": 24932,
+  "med": 2.536,
+  "p(95)": 4.746,
+  "p(99)": 4.956,
+  "max": 4.972
+ },
+ "pass_lost_s": {
+  "count": 1810,
+  "med": 0.7520000000000095,
+  "p(95)": 1.9329999999999927,
+  "p(99)": 1.950910000000019,
+  "max": 2.1030000000000086
+ },
+ "timeline": [
+  {
+   "from": -45,
+   "personal": 59223,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -40,
+   "personal": 96572,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -35,
+   "personal": 82634,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -30,
+   "personal": 82607,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -25,
+   "personal": 84571,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -20,
+   "personal": 82745,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -15,
+   "personal": 11648,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -10,
+   "personal": 0,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": -5,
+   "personal": 0,
+   "progress": 0,
+   "failed": 0
+  },
+  {
+   "from": 0,
+   "personal": 26742,
+   "progress": 16254,
+   "failed": 0
+  }
+ ]
+}

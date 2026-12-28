@@ -1,6 +1,7 @@
 package com.ticketing.waitingroom.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -16,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
@@ -138,6 +140,41 @@ class WaitingRoomTests extends SaleFlowTest {
         long admitted = rooms.progress(perf).admitted();
         assertThat(first).hasSize((int) admitted).allSatisfy(u -> assertThat((int) tickets.get((int) (u - 1))).isLessThanOrEqualTo((int) admitted));
         assertThat(look(120)).containsEntry("ticket", 60);
+    }
+
+    /** Quanh giờ mở: hỏi theo thứ tự trong hàng, đủ thưa để service chịu được, và ai cũng biết số trước khi tới lượt. */
+    @Test
+    void crowdIsToldToAskInQueueOrder() {
+        int perSecond = 5_000; // ticketing.waiting-room.asks-per-second
+        long users = 200_000;
+        seed(users);
+        open(10, 500, 1_000, 60);
+        long first = pollAfterMs(1), middle = pollAfterMs(users / 2), last = pollAfterMs(users);
+        assertThat(first).isBetween(5_000L, 10_000L);
+        assertThat(middle - first).isCloseTo(1000 * users / 2 / perSecond, within(3_000L));
+        assertThat(last - first).isCloseTo(1000 * users / perSecond, within(3_000L));
+
+        open(3_600, 500, 1_000, 60);
+        assertThat(pollAfterMs(1)).as("long queue, asks less often").isEqualTo(1000 * users / perSecond);
+        seed(100);
+        assertThat(pollAfterMs(1)).as("short queue").isEqualTo(30_000);
+
+        seed(users);
+        open(10, 20_000, 1_000, 60);
+        assertThat(pollAfterMs(users)).as("never slower than the admission rate").isLessThanOrEqualTo(10_000 + 1000 * users / 20_000);
+    }
+
+    private long pollAfterMs(long user) {
+        return ((Number) look(user).get("pollAfterMs")).longValue();
+    }
+
+    /** User i đứng thứ i trong hàng. */
+    private void seed(long users) {
+        String key = "wr:{" + perf + "}:queue";
+        redis.delete(key);
+        redis.execute(new DefaultRedisScript<>(
+                "for i = 1, ARGV[1] do redis.call('ZADD', KEYS[1], i / (ARGV[1] + 1), i) end return 1", Long.class),
+                List.of(key), Long.toString(users));
     }
 
     /** Nhiều instance cùng gọi: tổng tốc độ vẫn là admitPerSecond, và không quá maxActive người cùng lúc. */

@@ -1,0 +1,6 @@
+edge 1 CPU, 64 MB; app giả là nginx trả sẵn một câu; k6 500 kết nối, 4 CPU, 8 giây mỗi lượt, GET /api/events/1000000000001 (đọc tại chỗ). Lệnh chạy tay.
+Bản "mới" ở đây có worker_connections 16384; sau đó hạ xuống 8192 cho vừa RAM, không đo riêng lại.
+
+                          request/s        p50 ms        p99 ms
+cũ (8 worker)             10813 / 12063    30,1 / 22,2   135 / 134
+mới (1 worker)            37389 / 41847    12,2 / 11,1   33 / 29

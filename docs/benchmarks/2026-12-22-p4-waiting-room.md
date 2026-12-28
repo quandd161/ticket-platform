@@ -38,7 +38,8 @@ Nó cho cùng kết luận: p99 giữ ghế 3.069 / 1.036 / 1.760 ms khi vào th
 | Batch 2 | 493.176 | 6.867 (1,4%) | 0 | 0,63 / 58 / 119 / 244 | 86 s | 36 s | 28 MB |
 | Batch 1 | 498.113 | 2.096 (0,4%) | 0 | 0,33 / 33 / 60 / 253 | 82 s | 26 s | 28 MB |
 
-App dùng ~1,4 trên 2 CPU, Redis ~0,4–0,6 trên 1 CPU. Phép đo chỉ có bước vào hàng: **chưa đo** 500.000 người cùng hỏi tiến độ sau đó.
+App dùng ~1,4 trên 2 CPU, Redis ~0,4–0,6 trên 1 CPU. Phép đo chỉ có bước vào hàng: 500.000 người cùng hỏi
+tiến độ sau đó được đo ở [báo cáo 2026-12-28](2026-12-28-queue-crowd.md).
 
 ## 3. Bốc thăm
 

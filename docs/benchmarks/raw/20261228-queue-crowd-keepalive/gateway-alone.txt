@@ -1,0 +1,12 @@
+Gateway 1 CPU, app giả là nginx trả sẵn một câu, k6 500 kết nối, 4 CPU, 8 giây mỗi lượt. Lệnh chạy tay, không có script.
+
+nginx.conf (có cache)              đường dẫn          request/s   p50 ms  p99 ms
+worker_processes auto (8 worker)   /queue/progress    14125       16.1    131
+worker_processes auto (8 worker)   không cache        11329       28.1    106
+worker_processes 2                 /queue/progress    20783       15.7    73
+worker_processes 1                 /queue/progress    46146       10.2    30
+worker_processes 1, cache ở tmpfs  /queue/progress    50498       9.3     27
+
+1 worker, không cache              request/s (hai lượt)   TIME_WAIT sau khi chạy
+keepalive 256                      45107 / 41221          3976 / 3484
+keepalive 1000                     43019 / 46016          1 / 0

@@ -32,6 +32,7 @@ scripts/bench-after-sale.sh       # phát vé, giờ mở cổng, gửi thư, vo
 scripts/bench-resale.sh           # chợ bán lại: tranh vé rẻ nhất, tranh một vé, mua trọn vẹn (~4 phút)
 scripts/bench-pricing.sh          # giá động (PART=cost ~5 phút, PART=market ~33 phút)
 scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, bốc thăm (~4 phút)
+scripts/bench-queue-crowd.sh      # 500.000 người trong phòng chờ cùng hỏi tiến độ (~4,5 phút)
 scripts/dashboard.sh up|status|down [db]   # Debezium + service dashboard
 scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
 scripts/bench-cost.sh             # CPU/RAM/commit mỗi đơn và lúc yên (~2 phút mỗi cấu hình; JFR=1 ghi hồ sơ CPU)
@@ -129,6 +130,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Tắt Debezium mà không xoá slot thì Postgres giữ WAL chờ nó: luôn dùng `scripts/dashboard.sh down`. Offset của connector vẫn còn sau khi xoá connector;
   không có slot mà còn offset thì Debezium bỏ qua bước chụp và dashboard trống trơn (`dashboard.sh` tự xoá).
 - k6 `--console-output` ghi nối tiếp vào file cũ. toxiproxy: toxic `latency` vẫn giao nốt dữ liệu sau khi server chết; đổi upstream lúc đang tải thì trả 503.
+- nginx trong container: `worker_processes auto` đếm CPU của máy, không đếm `cpus`; đặt bằng số CPU được cấp. `keepalive` của upstream tính theo từng worker: ít hơn số request cùng lúc thì hết cổng.
 - Docker cấp lại IP vừa trả: container thay thế nhận đúng IP cũ thì kết nối cũ bị từ chối ngay, không mô phỏng được "máy biến mất".
 - Đừng stub `@MockitoSpyBean` khi job nền có thể gọi cùng bean lúc đang stub: stub rơi nhầm vào lời gọi của job. Gây lỗi bằng trigger trong DB (xem `PostgresShowChangeTests.broken`).
 - Cột mới gửi qua Debezium: message cũ trong Kafka không có nó, nên field ở `dashboard/internal/Rows` phải nhận null (kiểu `Long`, không phải `long`).
