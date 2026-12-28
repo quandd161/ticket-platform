@@ -39,7 +39,7 @@ services:
       - redisdata:/data   # v3 giữ kho trong Redis: không có volume thì tạo lại container là mất kho
     ports: ["127.0.0.1:${REDIS_PORT:-56379}:6379"]
     cpus: 1
-    # Dữ liệu dùng được một nửa, đầy thì từ chối ghi (start.sh, ADR-0027). v3 tốn ~0,5 KB/hold, nên mức này chứa khoảng 1,5 triệu hold
+    # Dữ liệu dùng được một nửa, đầy thì từ chối ghi (start.sh, ADR-0027). v3 tốn ~0,5 KB/hold đang giữ, nên mức này chứa khoảng 1,5 triệu
     mem_limit: ${REDIS_MEMORY:-1536m}
 
   redpanda:

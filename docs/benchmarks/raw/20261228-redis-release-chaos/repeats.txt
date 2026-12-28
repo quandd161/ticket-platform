@@ -1,0 +1,36 @@
+Lặp v3:redis-failover-kafka-down (load = thêm 4 luồng CPU nền)
+lần đầu (KEEP=1): mất 95 yên sau 35s invariant ĐÚNG
+new lần 1: mất 90 yên sau 35s invariant ĐÚNG
+new lần 2: mất 88 yên sau 35s invariant ĐÚNG
+new lần 3: mất 86 yên sau 37s invariant ĐÚNG
+new lần 4: mất 74 yên sau 33s invariant ĐÚNG
+new lần 5: mất 80 yên sau 35s invariant ĐÚNG
+new lần 6: mất 88 yên sau 35s invariant ĐÚNG
+new lần 7: mất 73 yên sau 38s invariant ĐÚNG
+new lần 8: mất 81 yên sau 34s invariant ĐÚNG
+load lần 1: mất 63 yên sau 35s invariant ĐÚNG
+load lần 2: mất 73 yên sau 34s invariant ĐÚNG
+load lần 3: mất 70 yên sau 34s invariant ĐÚNG
+load lần 4: mất 80 yên sau 34s invariant ĐÚNG
+load lần 5: mất 89 yên sau 35s invariant ĐÚNG
+load lần 6: mất 78 yên sau 38s invariant ĐÚNG
+
+Chỉ giết Redpanda 8 giây rồi bật lại, lúc đang bán
+lần 1: thông sau 3s, stream còn 1, CPU redpanda 0.2s
+lần 2: thông sau 3s, stream còn 0, CPU redpanda 0.3s
+lần 3: thông sau 4s, stream còn 4, CPU redpanda 0.3s
+lần 4: thông sau 4s, stream còn 3, CPU redpanda 0.3s
+lần 5: thông sau 5s, stream còn 2, CPU redpanda 0.3s
+lần 6: thông sau 2s, stream còn 4, CPU redpanda 0.2s
+lần 7: thông sau 2s, stream còn 0, CPU redpanda 0.2s
+lần 8: thông sau 4s, stream còn 2, CPU redpanda 0.3s
+lần 9: thông sau 3s, stream còn 0, CPU redpanda 0.3s
+lần 10: thông sau 2s, stream còn 0, CPU redpanda 0.4s
+lần 11: thông sau 3s, stream còn 1, CPU redpanda 0.2s
+lần 12: thông sau 3s, stream còn 4, CPU redpanda 0.2s
+lần 13: thông sau 2s, stream còn 0, CPU redpanda 0.2s
+lần 14: thông sau 4s, stream còn 4, CPU redpanda 0.3s
+lần 15: thông sau 3s, stream còn 1, CPU redpanda 0.2s
+lần 16: thông sau 3s, stream còn 9, CPU redpanda 0.2s
+lần 17: thông sau 4s, stream còn 3, CPU redpanda 0.3s
+lần 18: thông sau 2s, stream còn 1, CPU redpanda 0.3s

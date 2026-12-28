@@ -315,12 +315,19 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Kết quả (`docs/benchmarks/2026-12-24-redis-alert.md`): ở 9.400 hold/giây, cảnh báo theo đà tăng đến trước lúc đầy 73 giây (ngưỡng 80%: 18 giây); nới RAM theo hướng dẫn trong cảnh báo thì
   không hold nào bị từ chối. **Máy khác sau khi pull:** `docker compose up -d`, rồi `docker compose restart grafana`.
 
+### Đã xong (phiên 2026-12-28 — hold đã xong sớm rời Redis)
+
+- v3: hold đã trả, hết hạn hay đã bán rời Redis 10 giây sau khi vào Postgres (ADR-0027 mục 7). Tổng 397 test pass.
+- Kết quả (`docs/benchmarks/2026-12-28-redis-release.md`): Redis 64 MB trước đây đầy ở 130.000 hold và nghỉ 75 giây vẫn không bán lại được; giờ nhận 157.000 mà không đầy, nghỉ xong RAM còn 23 MB.
+- **Có một lượt chaos xấu chưa giải thích được:** `v3:redis-failover-kafka-down` mất 612 hold và kho Redis lệch mãi (không ai mất tiền). Lặp 15 lần sau đó đều đúng. `chaos.sh` giờ lưu log
+  khi hệ thống không yên lại; gặp lại thì xem file `.log` trong batch.
+
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; hold đã trả còn nằm trong Redis tới 1 giờ sau hạn nên đầy vì hold thì lâu mới vơi; chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.
+3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên); chưa đo hỏi tiến độ hàng đợi ở mức 500.000 người.
 4. Còn hở từ P5: chưa thử nhiều instance mỗi service, chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.

@@ -66,5 +66,5 @@ lần (3 lần đĩa thường, 2 lần đĩa bị bóp) thì không tái hiện
 
 ## 4. Còn hở
 
-- Đầy **vì hold** thì lâu mới vơi: hold đã trả vẫn nằm trong Redis tới 1 giờ sau hạn giữ vé. Chưa đo kịch bản này.
+- Đầy **vì hold** thì lâu mới vơi: đã sửa và đo ngày 2026-12-28, xem [báo cáo riêng](2026-12-28-redis-release.md).
 - Cảnh báo trước khi đầy: làm ngay sau đó, xem [báo cáo riêng](2026-12-24-redis-alert.md).

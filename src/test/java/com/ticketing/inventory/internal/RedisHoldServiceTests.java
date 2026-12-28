@@ -449,6 +449,73 @@ class RedisHoldServiceTests {
         assertConsistent(perf, ga, 8);
     }
 
+    /**
+     * Hold đã xong và đã nằm trong Postgres thì sớm rời Redis (ADR-0027), nếu không Redis đầy vì hold thì hàng giờ sau mới bán lại được.
+     * Vắng nó rồi thì mọi câu trả lời phải y như cũ.
+     */
+    @Test
+    void finishedHoldsLeaveRedisSoonAndNothingChangesForTheUser() {
+        long perf = 6_023;
+        long phase = SaleFixtures.openSale(jdbc, perf, 10);
+        long ga = repo.insertGa(perf, 1, 1, 10);
+        Hold released = holds.holdGa(1, perf, "gone-1", ga, 1).hold();
+        Hold sold = holds.holdGa(2, perf, "gone-2", ga, 1).hold();
+        Hold overdue = holds.holdGa(3, perf, "gone-3", ga, 1).hold();
+        Hold active = holds.holdGa(4, perf, "gone-4", ga, 1).hold();
+        holds.release(released.id(), 1);
+        awaitSettled(ga);
+        holds.beginCheckout(sold.id(), 2, UUID.randomUUID());
+        assertThat(holds.convert(sold.id())).isTrue();
+        jdbc.sql("UPDATE hold SET expires_at = now() - interval '1 second' WHERE id = ?").param(overdue.id()).update();
+        holds.expireOverdue(Instant.now(), List.of());
+        awaitSettled(ga);
+
+        for (Hold h : List.of(released, sold, overdue)) {
+            assertThat(redis.getExpire("hold:" + h.id())).as("%s; -1: không có hạn, -2: đã đi rồi", h.idempotencyKey()).isLessThanOrEqualTo(10).isNotEqualTo(-1);
+            redis.delete("hold:" + h.id()); // như lúc hết TTL
+        }
+        assertThat(redis.getExpire("hold:" + active.id())).isGreaterThan(3_600);
+        assertThat(redis.hasKey(RedisStock.quotaKey(phase, 1))).as("đếm về 0 thì không cần key").isFalse();
+        assertThat(redis.hasKey(RedisStock.quotaKey(phase, 2))).isTrue();
+
+        assertThat(holds.get(released.id(), 1).status()).isEqualTo(Hold.Status.RELEASED);
+        for (var again : List.of(holds.holdGa(1, perf, "gone-1", ga, 1), holds.holdGa(2, perf, "gone-2", ga, 1))) {
+            assertThat(again.replayed()).as("gửi lặp không được giữ thêm vé").isTrue();
+        }
+        holds.release(released.id(), 1);
+        assertThatThrownBy(() -> holds.beginCheckout(released.id(), 1, UUID.randomUUID())).isInstanceOf(BusinessException.class);
+        holds.releaseCheckedOut(sold.id());
+        assertThat(holds.convert(sold.id())).isTrue();
+        assertThat(holds.isSold(sold.id())).isTrue();
+        // Kafka gửi lại cả lô sau khi hold đã rời Redis
+        ledger.apply(List.of(HoldEvent.of(HoldEvent.Type.RESERVED, released), HoldEvent.of(HoldEvent.Type.RELEASED, released),
+                HoldEvent.of(HoldEvent.Type.CONVERTED, sold), HoldEvent.of(HoldEvent.Type.EXPIRED, overdue)));
+        holds.expireOverdue(Instant.now(), List.of());
+        assertThat(redis.hasKey("hold:" + released.id())).as("không được sống lại").isFalse();
+        awaitSettled(ga);
+        assertConsistent(perf, ga, 8);
+
+        holds.returnTicket(UUID.randomUUID(), sold.id(), null);
+        awaitSettled(ga);
+        assertConsistent(perf, ga, 9);
+    }
+
+    /** Hold bị sổ từ chối không có dòng nào trong Postgres: Redis là nơi duy nhất còn biết nó, nên phải giữ. */
+    @Test
+    void rejectedHoldStaysInRedis() {
+        long perf = 6_024;
+        long phase = SaleFixtures.openSale(jdbc, perf, 2);
+        long ga = repo.insertGa(perf, 1, 1, 10);
+        holds.holdGa(1, perf, "rej-1", ga, 2);
+        awaitSettled(ga);
+        redis.delete(RedisStock.quotaKey(phase, 1));
+        Hold extra = holds.holdGa(1, perf, "rej-2", ga, 2).hold();
+        awaitSettled(ga);
+        assertThat(repo.findHold(extra.id())).isEmpty();
+        assertThat(holds.get(extra.id(), 1).status()).isEqualTo(Hold.Status.RELEASED);
+        assertThat(redis.getExpire("hold:" + extra.id())).isGreaterThan(3_600);
+    }
+
     /** maxmemory nhỏ hơn mọi thứ đang có: từ đây Redis coi như đầy. */
     private void fill(boolean full) {
         redis.execute((RedisCallback<Void>) c -> {

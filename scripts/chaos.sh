@@ -99,7 +99,8 @@ run() { # $1 = v2b|v3, $2 = kịch bản
         + (select count(*) from payment where status in ('INITIATED', 'RECEIVED', 'REFUND_PENDING'))")" = 0 ]; then settled=$(($(date +%s) - t0)); break; fi
     sleep 1
   done
-  if [ "$(python3 -c "import json; print(json.load(open('$OUT_DIR/$name.json'))['gaveUp'])")" != 0 ]; then { cat "$OUT_DIR/.break.log"; dc logs --no-color --timestamps toxiproxy app1 app2; } 2>&1 | grep -vE ' at |\.\.\. [0-9]+' > "$OUT_DIR/$name.log"; fi
+  # Có khách bỏ cuộc, hoặc sau 90 giây hệ thống chưa yên: giữ log và tình trạng Kafka để tìm lý do
+  if [ "$settled" = null ] || [ "$(python3 -c "import json; print(json.load(open('$OUT_DIR/$name.json'))['gaveUp'])")" != 0 ]; then { dc exec -T redpanda timeout 10 rpk group describe inventory-ledger; cat "$OUT_DIR/.break.log"; dc logs --no-color --timestamps toxiproxy redpanda app1 app2; } 2>&1 | grep -vE ' at |\.\.\. [0-9]+' > "$OUT_DIR/$name.log"; fi
   stuck=$(for a in "$APP1" "$APP2"; do for _ in 1 2 3 4 5 6 7 8; do curl -s -m 5 "$a/actuator/prometheus" | awk '/^hikaricp_connections_active/ {print int($2)}'; sleep 0.2; done | sort -n | head -1; done | awk '{n += $1} END {print n + 0}')
   report=$({ echo "create temp table promise (kind text, id uuid, hold uuid); copy promise from stdin with (delimiter ' ', null '');"
     python3 - "$OUT_DIR/.$name.promises" <<'PY'
@@ -147,8 +148,8 @@ p = r["promises"]; ok = (r["invariants"] or {}).get("ok")
 print(f"{name:20} hold {p['holdsPromised']} (mất {p['holdsLost']}) | trả tiền {p['moneyTaken']}: có vé {p['paidGotTickets']}, hoàn {p['paidRefunded']}, MẤT TRẮNG {p['paidGotNothing']}"
       f" | vé đã bán quay lại kho {p['soldTicketsBackInStock']} | lỗi {r['errors']}/{r['requests']} request, giây {r['errorWindowS']}, bị từ chối {r['refused']}, bỏ cuộc {r['gaveUp']}"
       f" | chờ lâu nhất {r['stepMs']['max'] / 1000:.1f}s | kết nối DB treo {r['dbConnectionsStuck']}/40 | yên sau {r['settledS']}s | invariant {'ĐÚNG' if ok else 'SAI'}", flush=True)
-if r["gaveUp"]:
-    print("     có khách bỏ cuộc, log ở", f"{out}/{name}.log", flush=True)
+if r["gaveUp"] or r["settledS"] is None:
+    print("     có khách bỏ cuộc hoặc không yên lại, log ở", f"{out}/{name}.log", flush=True)
 if not ok:
     print("    ", json.dumps({k: v for k, v in (r["invariants"] or {}).items() if k not in ("performanceId", "seats")}), flush=True)
 PY

@@ -1,6 +1,7 @@
 # ADR-0027: Khi Redis đầy
 
 - Trạng thái: Accepted — 2026-12-24
+- Bổ sung 2026-12-28: mục 7 ([số đo](../benchmarks/2026-12-28-redis-release.md))
 - Dữ liệu: [đo Redis đầy](../benchmarks/2026-12-24-redis-full.md), [cảnh báo đến sớm bao nhiêu](../benchmarks/2026-12-24-redis-alert.md)
 
 ## Bối cảnh
@@ -32,6 +33,10 @@ khoá của `EventRelay`. Relay mất khoá lúc Redis đầy thì không lấy 
 
 6. **Báo trước theo đà tăng** (`infra/prometheus/alerts.yml`): đã dùng quá nửa và cứ thế này thì đầy trong 10 phút. Ở tốc độ bán nhanh nhất, nó đến trước lúc đầy 73 giây,
    còn ngưỡng 80% chỉ đến trước 18 giây. Ngưỡng 80% vẫn giữ cho trường hợp tăng chậm. Không lấy được số liệu cũng là một cảnh báo.
+7. **Hold đã xong thì sớm rời Redis.** Khi event cuối (trả, hết hạn, bán) đã ghi vào Postgres, hash của hold chỉ ở lại thêm 10 giây (`KEEP_AFTER_SETTLED`); vắng nó thì mọi
+   đường đọc hỏi Postgres. Bộ đếm quota về 0 thì xoá. Hai ngoại lệ:
+   - Key chống trùng (`idem:`) ở lại đủ hạn. Postgres có `UNIQUE (user, key)` nhưng ghi sau, nên bỏ sớm thì bản gửi trùng nhận 201 rồi mới bị sổ từ chối.
+   - Hold bị sổ từ chối cũng ở lại: Postgres không có dòng nào của nó.
 
 ## Phương án đã cân nhắc
 
@@ -45,8 +50,8 @@ khoá của `EventRelay`. Relay mất khoá lúc Redis đầy thì không lấy 
 ## Hệ quả
 
 - **Dung lượng dùng được giảm còn một nửa:** 1.536 MB chứa khoảng 1,5 triệu hold.
-- **Đầy vì hold thì ngừng bán khá lâu.** Hold đã trả vẫn nằm trong Redis tới 1 giờ sau hạn giữ vé (`KEEP_AFTER_EXPIRY`), nên bộ nhớ không vơi ngay khi vé về kho. Cách gỡ
-  nhanh là nới RAM: `docker update --memory ... --memory-swap ...` rồi `redis-cli config set maxmemory ...`, không cần khởi động lại.
+- **Đầy vì hold thì vơi trong khoảng một phút** khi khách trả vé, trước đây là hơn một giờ. Đầy vì hold đang giữ và vé đã bán thì không tự vơi: nới RAM bằng
+  `docker update --memory ... --memory-swap ...` rồi `redis-cli config set maxmemory ...`, không cần khởi động lại. Hold đã xong còn tốn ~145 byte (key chống trùng).
 - **Cảnh báo chỉ hiện trên Prometheus và Grafana**, chưa gửi cho ai. Chạy thật cần Alertmanager và một nơi nhận. Đợt bán dừng đột ngột ở trên 50% thì báo thừa khoảng 45 giây.
 - Rate limit cũng cần ghi, nên Redis đầy thì nó cho qua ([ADR-0015](0015-identity-and-rate-limit.md)). Lúc đó request mới vẫn bị Redis từ chối ở bước giữ vé.
 - Các script `allow-oom` có thể vượt `maxmemory` một chút. Kafka chết lâu trong lúc Redis đầy thì phần vượt là event chờ gửi của các hold đã có.
@@ -54,6 +59,8 @@ khoá của `EventRelay`. Relay mất khoá lúc Redis đầy thì không lấy 
 
 ## Kiểm chứng
 
-`RedisHoldServiceTests` (Redis đầy: từ chối hold mới, việc cũ đi tới cùng, relay lấy lại khoá, đối soát sửa được kho), `WaitingRoomTests`, `ProblemHandlerTests`.
+`RedisHoldServiceTests` (Redis đầy: từ chối hold mới, việc cũ đi tới cùng, relay lấy lại khoá, đối soát sửa được kho;
+hold đã xong rời Redis mà mọi câu trả lời vẫn như cũ), `WaitingRoomTests`, `ProblemHandlerTests`.
 Cả hệ thống: `SCENARIOS="v3:redis-full" scripts/chaos.sh`. Mức 50%: `scripts/bench-redis-headroom.sh`.
 Cảnh báo: `infra/prometheus/alerts.test.yml` (lệnh chạy ở đầu file) và `scripts/bench-redis-alert.sh`.
+Hold rời Redis: `scripts/bench-redis-release.sh`.

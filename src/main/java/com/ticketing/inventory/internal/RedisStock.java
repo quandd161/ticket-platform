@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -23,7 +24,8 @@ import tools.jackson.databind.json.JsonMapper;
  * mà mất event. Các key:
  * <ul>
  * <li>{@code ga:<id>} hash: perf, available, unsettled (số event chưa ghi xong vào DB), version (tăng mỗi lần đổi kho)</li>
- * <li>{@code hold:<id>} hash và {@code idem:<user>:<key>}: có TTL dài hơn thời hạn hold</li>
+ * <li>{@code hold:<id>} hash và {@code idem:<user>:<key>}: có TTL dài hơn thời hạn hold. Hold đã xong và đã ghi vào Postgres thì hash rời đi sau
+ * {@link #KEEP_AFTER_SETTLED}; thiếu nó thì hỏi Postgres. {@code idem} phải ở lại, nếu không bản gửi trùng thành một hold mới</li>
  * <li>{@code quota:<phase>:<user>}: số vé user đang chiếm trong đợt bán, sống tới khi mọi hold của đợt đã xong. Thiếu key
  * = 0; nếu thiếu vì Redis mất dữ liệu thì {@link LedgerWriter} chặn hold vượt giới hạn ở DB</li>
  * <li>{@code returned:<ticket>} hash: vé đã về kho, để lệnh trả đến lần nữa không cộng thêm</li>
@@ -41,6 +43,12 @@ class RedisStock {
     private static final String KNOWN = "ga:known";
     /** Hold ở Redis sống lâu hơn thời hạn giữ vé, để huỷ/hết hạn/ghi DB trễ vẫn thấy nó. */
     private static final Duration KEEP_AFTER_EXPIRY = Duration.ofHours(1);
+
+    /**
+     * Kết cục của hold đã nằm trong Postgres: hash không còn cần nữa, giữ thêm chút để khỏi hỏi DB ngay sau đó. Ngắn vì lúc bán nhanh, mỗi giây ở đây là
+     * hàng nghìn hash. Đây là thứ làm Redis vơi được khi đầy vì hold (ADR-0027).
+     */
+    private static final Duration KEEP_AFTER_SETTLED = Duration.ofSeconds(10);
 
     /** Dài hơn nhiều so với một lần ghi DB (chờ connection 5 giây). Hết hạn khi app chết giữa chừng. */
     private static final Duration CLAIM_TTL = Duration.ofSeconds(30);
@@ -98,11 +106,11 @@ class RedisStock {
             return {'OK', ''}
             """, List.class);
 
-    /** Hàm Lua dùng chung: trả quota, không xuống dưới 0. Key thiếu (hold cũ không có đợt bán, đã hết hạn) → bỏ qua. */
+    /** Hàm Lua dùng chung: trả quota, không xuống dưới 0. Về 0 thì xoá key: thiếu key cũng là 0. Key thiếu (hold cũ không có đợt bán, đã hết hạn) → bỏ qua. */
     private static final String GIVE_BACK_QUOTA = """
             local function giveBackQuota(key, qty)
                 local used = tonumber(redis.call('GET', key) or '0')
-                if used > 0 then redis.call('DECRBY', key, math.min(used, tonumber(qty))) end
+                if used > tonumber(qty) then redis.call('DECRBY', key, qty) elseif used > 0 then redis.call('DEL', key) end
             end
             """;
 
@@ -159,12 +167,17 @@ class RedisStock {
             return 1
             """, Long.class);
 
-    /** Đánh dấu các event đã ghi xong vào DB. Cờ theo (hold, loại event) nên nhận trùng không trừ hai lần. */
+    /**
+     * Đánh dấu các event đã ghi xong vào DB. Cờ theo (hold, loại event) nên nhận trùng không trừ hai lần. Event cuối của hold đã ghi xong thì cho hash rời đi
+     * sớm; nhận trùng sau đó không thấy key nên cũng không trừ. Hold bị sổ từ chối không có event cuối, nên ở lại: Postgres không biết nó.
+     */
     private static final RedisScript<Long> SETTLE = new DefaultRedisScript<>(EVEN_WHEN_FULL + """
             local n = 0
+            local final = {RELEASED = true, EXPIRED = true, CONVERTED = true}
             for i = 2, #KEYS do
                 if redis.call('EXISTS', KEYS[i]) == 1 and redis.call('HSETNX', KEYS[i], 'settled:' .. ARGV[i - 1], '1') == 1 then
                     n = n + 1
+                    if final[ARGV[i - 1]] then redis.call('PEXPIRE', KEYS[i], ARGV[#ARGV], 'LT') end
                 end
             end
             local u = tonumber(redis.call('HGET', KEYS[1], 'unsettled') or '0')
@@ -320,7 +333,7 @@ class RedisStock {
     void settle(long gaInventoryId, List<HoldEvent> events) {
         List<String> keys = new ArrayList<>(List.of(stockKey(gaInventoryId)));
         events.forEach(e -> keys.add(e.ticketId() == null ? holdKey(e.holdId()) : returnedKey(e.ticketId())));
-        redis.execute(SETTLE, keys, events.stream().map(e -> e.type().name()).toArray());
+        redis.execute(SETTLE, keys, Stream.concat(events.stream().map(e -> e.type().name()), Stream.of(Long.toString(KEEP_AFTER_SETTLED.toMillis()))).toArray());
     }
 
     void reject(HoldEvent e, boolean returnStock, boolean returnQuota) {

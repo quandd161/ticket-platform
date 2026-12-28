@@ -1,0 +1,22 @@
+{
+ "label": "after",
+ "load": {
+  "gaInventoryId": 1,
+  "performanceId": 1,
+  "accepted": 157527,
+  "released": 157527,
+  "full": 0,
+  "other": 0
+ },
+ "again": {
+  "gaInventoryId": 1,
+  "performanceId": "1",
+  "accepted": 51650,
+  "released": 51650,
+  "full": 0,
+  "other": 0
+ },
+ "peakMb": 51.0,
+ "endMb": 51.0,
+ "invariantsOk": true
+}
