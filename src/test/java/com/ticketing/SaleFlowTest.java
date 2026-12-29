@@ -144,10 +144,11 @@ public abstract class SaleFlowTest {
     /** Lùi hạn của đơn và hold, thay cho việc chờ. */
     protected void expiredSince(UUID orderId, Duration ago) {
         var at = java.sql.Timestamp.from(Instant.now().minus(ago));
+        // Đơn trước, hold sau: ngược lại thì sweeper chạy vào giữa sẽ thấy hold quá hạn mà không đơn nào xin giữ, và thu vé của người đang trả tiền
+        jdbc.sql("UPDATE orders SET expires_at = ? WHERE id = ?").params(at, orderId).update();
         await("hold is in the database", () -> jdbc.sql("""
                 UPDATE hold SET expires_at = ? WHERE id = (SELECT hold_id FROM orders WHERE id = ?)""")
                 .params(at, orderId).update() == 1);
-        jdbc.sql("UPDATE orders SET expires_at = ? WHERE id = ?").params(at, orderId).update();
     }
 
     /** Đơn đang chờ tiền về, vé đã nằm trong Postgres. */

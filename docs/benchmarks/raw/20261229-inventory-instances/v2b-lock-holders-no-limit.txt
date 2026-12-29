@@ -1,0 +1,209 @@
+1798516200 
+1798516201 
+1798516202 
+1798516203 
+1798516204 
+1798516205 
+1798516206 
+1798516207 - | chờ 0
+1798516208 - | chờ 0
+1798516209 - | chờ 0
+1798516211 - | chờ 0
+1798516212 - | chờ 0
+1798516213 - | chờ 0
+1798516214 - | chờ 0
+1798516215 - | chờ 0
+1798516216 - | chờ 0
+1798516218 - | chờ 0
+1798516219 - | chờ 0
+1798516220 - | chờ 0
+1798516221 - | chờ 0
+1798516222 - | chờ 0
+1798516223 - | chờ 0
+1798516224 - | chờ 0
+1798516225 - | chờ 0
+1798516227 - | chờ 0
+1798516228 - | chờ 0
+1798516229 - | chờ 0
+1798516230 - | chờ 0
+1798516231 - | chờ 0
+1798516232 - | chờ 0
+1798516233 - | chờ 0
+1798516234 - | chờ 0
+1798516235 - | chờ 0
+1798516236 - | chờ 0
+1798516237 - | chờ 0
+1798516238 - | chờ 0
+1798516239 - | chờ 0
+1798516241 - | chờ 0
+1798516242 - | chờ 0
+1798516243 - | chờ 0
+1798516244 - | chờ 0
+1798516245 - | chờ 0
+1798516246 - | chờ 0
+1798516247 - | chờ 0
+1798516248 - | chờ 0
+1798516249 - | chờ 0
+1798516250 172.26.0.8/32 idle in transaction 0.0s | chờ 15
+1798516251 172.26.0.9/32 idle in transaction 0.0s | chờ 16
+1798516252 172.26.0.9/32 idle in transaction 0.0s | chờ 17
+1798516254 172.26.0.9/32 idle in transaction 0.0s | chờ 15
+1798516255 172.26.0.7/32 active 0.0s | chờ 16
+1798516256 172.26.0.8/32 idle in transaction 0.0s | chờ 16
+1798516257 172.26.0.9/32 idle in transaction 0.0s | chờ 17
+1798516258 172.26.0.8/32 active 0.0s; 172.26.0.7/32 active 0.0s; 172.26.0.8/32 active 0.0s; 172.26.0.8/32 active 0.0s | chờ 18
+1798516259 172.26.0.7/32 active 0.1s | chờ 17
+1798516260 - | chờ 17
+1798516261 172.26.0.7/32 active 0.0s | chờ 18
+1798516262 172.26.0.9/32 idle in transaction 0.0s | chờ 17
+1798516263 172.26.0.7/32 idle in transaction 0.0s | chờ 17
+1798516264 172.26.0.7/32 active 0.0s | chờ 17
+1798516265 172.26.0.9/32 active 0.0s | chờ 6
+1798516267 172.26.0.7/32 active 0.0s | chờ 17
+1798516268 172.26.0.7/32 idle in transaction 0.0s | chờ 1
+1798516269 172.26.0.8/32 active 0.0s | chờ 9
+1798516270 172.26.0.7/32 idle in transaction 0.0s | chờ 15
+1798516271 172.26.0.8/32 idle in transaction 0.0s | chờ 18
+1798516272 172.26.0.7/32 active 0.0s | chờ 0
+1798516273 172.26.0.9/32 idle in transaction 0.0s | chờ 19
+1798516274 172.26.0.7/32 idle in transaction 0.0s | chờ 17
+1798516275 - | chờ 0
+1798516277 172.26.0.8/32 idle in transaction 0.0s | chờ 7
+1798516278 - | chờ 10
+1798516279 172.26.0.9/32 active 0.0s | chờ 9
+1798516280 172.26.0.8/32 idle in transaction 0.0s | chờ 13
+1798516281 - | chờ 0
+1798516282 172.26.0.8/32 idle in transaction 0.0s | chờ 16
+1798516284 - | chờ 14
+1798516285 172.26.0.8/32 idle in transaction 0.0s | chờ 2
+1798516286 - | chờ 0
+1798516287 - | chờ 0
+1798516288 - | chờ 0
+1798516289 - | chờ 0
+1798516290 - | chờ 0
+1798516291 - | chờ 0
+1798516292 - | chờ 0
+1798516293 - | chờ 0
+1798516295 - | chờ 0
+1798516296 - | chờ 0
+1798516297 - | chờ 0
+1798516298 - | chờ 0
+1798516299 - | chờ 0
+1798516300 - | chờ 0
+1798516301 - | chờ 0
+1798516302 - | chờ 0
+1798516303 - | chờ 0
+1798516304 - | chờ 0
+1798516305 - | chờ 0
+1798516306 - | chờ 0
+1798516307 - | chờ 0
+1798516309 172.26.0.9/32 idle in transaction 0.0s | chờ 3
+1798516310 - | chờ 0
+1798516311 - | chờ 0
+1798516312 - | chờ 0
+1798516313 - | chờ 0
+1798516314 - | chờ 0
+1798516315 - | chờ 0
+1798516316 - | chờ 0
+1798516317 - | chờ 2
+1798516318 172.26.0.9/32 active 0.0s | chờ 11
+1798516319 172.26.0.9/32 idle in transaction 0.0s | chờ 8
+1798516321 172.26.0.8/32 idle in transaction 0.0s | chờ 9
+1798516322 172.26.0.9/32 idle in transaction 0.0s | chờ 8
+1798516323 172.26.0.9/32 active 0.0s | chờ 10
+1798516324 172.26.0.9/32 idle in transaction 0.0s | chờ 6
+1798516325 172.26.0.8/32 active 0.0s | chờ 8
+1798516326 172.26.0.8/32 active 0.0s | chờ 10
+1798516328 172.26.0.9/32 idle in transaction 0.0s | chờ 9
+1798516329 - | chờ 8
+1798516330 172.26.0.8/32 active 0.0s | chờ 9
+1798516331 - | chờ 8
+1798516332 - | chờ 0
+1798516333 - | chờ 0
+1798516334 - | chờ 0
+1798516335 172.26.0.7/32 idle in transaction 0.1s | chờ 15
+1798516337 172.26.0.7/32 idle in transaction 1.2s | chờ 15
+1798516338 172.26.0.7/32 idle in transaction 2.3s | chờ 15
+1798516339 172.26.0.7/32 idle in transaction 0.0s | chờ 17
+1798516340 172.26.0.8/32 active 0.0s | chờ 13
+1798516341 172.26.0.7/32 idle in transaction 0.1s | chờ 17
+1798516342 172.26.0.7/32 idle in transaction 0.1s | chờ 19
+1798516343 172.26.0.7/32 idle in transaction 0.1s | chờ 18
+1798516344 172.26.0.7/32 idle in transaction 0.0s | chờ 18
+1798516345 172.26.0.7/32 idle in transaction 0.0s | chờ 18
+1798516346 - | chờ 10
+1798516347 172.26.0.7/32 idle in transaction 0.0s | chờ 19
+1798516348 172.26.0.7/32 idle in transaction 0.0s | chờ 18
+1798516350 172.26.0.9/32 active 0.1s | chờ 16
+1798516351 172.26.0.7/32 idle in transaction 0.0s | chờ 11
+1798516352 172.26.0.7/32 idle in transaction 0.0s | chờ 8
+1798516353 172.26.0.7/32 idle in transaction 0.0s | chờ 10
+1798516354 172.26.0.7/32 idle in transaction 0.0s | chờ 10
+1798516355 172.26.0.7/32 idle in transaction 0.2s | chờ 9
+1798516356 172.26.0.8/32 idle in transaction 0.0s | chờ 10
+1798516357 172.26.0.7/32 idle in transaction 0.0s | chờ 9
+1798516358 172.26.0.7/32 idle in transaction 0.0s | chờ 10
+1798516359 172.26.0.7/32 idle in transaction 0.0s | chờ 10
+1798516360 172.26.0.7/32 idle in transaction 0.2s | chờ 9
+1798516361 - | chờ 3
+1798516363 172.26.0.7/32 idle in transaction 0.0s | chờ 7
+1798516364 - | chờ 7
+1798516365 172.26.0.8/32 idle in transaction 0.3s | chờ 9
+1798516366 172.26.0.7/32 idle in transaction 0.0s | chờ 9
+1798516367 172.26.0.7/32 idle in transaction 0.1s | chờ 10
+1798516368 172.26.0.7/32 idle in transaction 0.0s | chờ 13
+1798516369 172.26.0.7/32 active 0.0s | chờ 7
+1798516370 172.26.0.7/32 idle in transaction 0.0s | chờ 9
+1798516371 172.26.0.7/32 idle in transaction 0.1s | chờ 9
+1798516372 172.26.0.8/32 active 0.0s | chờ 13
+1798516373 172.26.0.7/32 idle in transaction 0.0s | chờ 8
+1798516375 172.26.0.7/32 active 0.0s | chờ 1
+1798516376 172.26.0.7/32 idle in transaction 0.1s | chờ 10
+1798516377 172.26.0.8/32 active 0.0s | chờ 8
+1798516378 172.26.0.9/32 idle in transaction 0.2s | chờ 18
+1798516379 172.26.0.9/32 idle in transaction 0.5s | chờ 18
+1798516380 172.26.0.9/32 idle in transaction 0.1s | chờ 17
+1798516381 172.26.0.9/32 idle in transaction 0.0s | chờ 16
+1798516382 172.26.0.9/32 active 0.0s | chờ 18
+1798516384 172.26.0.9/32 idle in transaction 1.0s | chờ 17
+1798516385 172.26.0.9/32 idle in transaction 2.1s | chờ 17
+1798516386 172.26.0.9/32 idle in transaction 3.2s | chờ 17
+1798516387 172.26.0.9/32 idle in transaction 4.2s | chờ 17
+1798516388 172.26.0.9/32 idle in transaction 5.3s | chờ 17
+1798516389 172.26.0.9/32 idle in transaction 6.3s | chờ 17
+1798516390 172.26.0.9/32 idle in transaction 7.4s | chờ 17
+1798516391 172.26.0.9/32 idle in transaction 8.5s | chờ 17
+1798516392 172.26.0.9/32 idle in transaction 9.5s | chờ 17
+1798516393 172.26.0.9/32 idle in transaction 10.6s | chờ 17
+1798516394 172.26.0.9/32 idle in transaction 11.6s | chờ 17
+1798516395 172.26.0.9/32 idle in transaction 12.7s | chờ 17
+1798516396 172.26.0.9/32 idle in transaction 13.7s | chờ 17
+1798516397 172.26.0.9/32 idle in transaction 14.8s | chờ 17
+1798516398 172.26.0.9/32 idle in transaction 15.9s | chờ 17
+1798516399 172.26.0.9/32 idle in transaction 17.0s | chờ 17
+1798516401 172.26.0.9/32 idle in transaction 18.1s | chờ 17
+1798516402 172.26.0.9/32 idle in transaction 19.1s | chờ 17
+1798516403 172.26.0.8/32 idle in transaction 0.3s | chờ 15
+1798516404 172.26.0.8/32 idle in transaction 1.4s | chờ 15
+1798516405 172.26.0.8/32 idle in transaction 0.0s | chờ 13
+1798516406 - | chờ 10
+1798516407 172.26.0.7/32 idle in transaction 0.0s | chờ 9
+1798516408 172.26.0.8/32 idle in transaction 0.0s | chờ 10
+1798516409 172.26.0.7/32 idle in transaction 0.0s | chờ 11
+1798516410 172.26.0.8/32 idle in transaction 0.1s | chờ 11
+1798516411 172.26.0.7/32 idle in transaction 0.3s | chờ 11
+1798516412 172.26.0.7/32 idle in transaction 0.0s | chờ 10
+1798516414 172.26.0.7/32 idle in transaction 0.0s | chờ 9
+1798516415 172.26.0.7/32 active 0.0s | chờ 4
+1798516416 - | chờ 8
+1798516417 - | chờ 2
+1798516418 - | chờ 0
+1798516419 - | chờ 0
+1798516420 - | chờ 0
+1798516421 - | chờ 0
+1798516422 - | chờ 0
+1798516423 - | chờ 0
+1798516424 - | chờ 0
+1798516426 - | chờ 0
+1798516427 - | chờ 0
+1798516428 

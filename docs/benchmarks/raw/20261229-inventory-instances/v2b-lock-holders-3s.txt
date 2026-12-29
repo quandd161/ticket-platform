@@ -1,0 +1,202 @@
+1798518486 
+1798518487 
+1798518488 
+1798518489 
+1798518490 
+1798518491 
+1798518492 
+1798518493 
+1798518495 
+1798518496 
+1798518497 
+1798518498 
+1798518499 
+1798518500 
+1798518501 - | chờ khoá 0 | 172.26.0.7/32:idle=1
+1798518502 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=4
+1798518503 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518505 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518506 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518507 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518508 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518509 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518510 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518511 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518512 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518513 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518514 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518515 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518517 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518518 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518519 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518520 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518521 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518522 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518523 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518524 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518525 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518526 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518527 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518528 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518529 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518531 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518532 - | chờ khoá 15 | 172.26.0.7/32:active=6 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=4 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=5 172.26.0.9/32:idle=2
+1798518533 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 16 | 172.26.0.7/32:active=7 172.26.0.8/32:active=5 172.26.0.8/32:idle=2 172.26.0.9/32:active=5 172.26.0.9/32:idle=1 172.26.0.9/32:idle in transaction=1
+1798518534 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 15 | 172.26.0.7/32:active=5 172.26.0.7/32:idle=1 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=3 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=3 172.26.0.9/32:active=6 172.26.0.9/32:idle=1
+1798518535 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 16 | 172.26.0.7/32:active=7 172.26.0.8/32:active=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=5 172.26.0.9/32:idle=1 172.26.0.9/32:idle in transaction=1
+1798518536 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 12 | 172.26.0.7/32:active=3 172.26.0.7/32:idle=1 172.26.0.7/32:idle in transaction=3 172.26.0.8/32:active=2 172.26.0.8/32:idle=3 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518537 172.26.0.9/32 active WalSync 0.0s | chờ khoá 17 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=7 172.26.0.9/32:active=5 172.26.0.9/32:idle=2
+1798518538 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 17 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=6 172.26.0.9/32:idle=1
+1798518539 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 15 | 172.26.0.7/32:active=7 172.26.0.8/32:active=5 172.26.0.8/32:idle=2 172.26.0.9/32:active=4 172.26.0.9/32:idle=2 172.26.0.9/32:idle in transaction=1
+1798518540 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 17 | 172.26.0.7/32:active=7 172.26.0.8/32:active=6 172.26.0.8/32:idle=1 172.26.0.9/32:active=5 172.26.0.9/32:idle=1 172.26.0.9/32:idle in transaction=1
+1798518542 - | chờ khoá 11 | 172.26.0.7/32:active=4 172.26.0.7/32:idle=2 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518543 - | chờ khoá 17 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=5 172.26.0.8/32:idle=2 172.26.0.9/32:active=7
+1798518544 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 15 | 172.26.0.7/32:active=6 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=6 172.26.0.8/32:idle=1 172.26.0.9/32:active=6 172.26.0.9/32:idle in transaction=1
+1798518545 - | chờ khoá 0 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=7 172.26.0.9/32:active=3 172.26.0.9/32:idle=2 172.26.0.9/32:idle in transaction=2
+1798518546 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 17 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=6 172.26.0.8/32:idle=1 172.26.0.9/32:active=5 172.26.0.9/32:idle=1 172.26.0.9/32:idle in transaction=1
+1798518547 172.26.0.8/32 idle in transaction WalWrite 0.0s | chờ khoá 13 | 172.26.0.7/32:active=7 172.26.0.8/32:active=4 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518548 - | chờ khoá 9 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=5 172.26.0.9/32:idle=2
+1798518549 172.26.0.7/32 active WalWrite 0.0s | chờ khoá 17 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=6 172.26.0.8/32:idle=1 172.26.0.9/32:active=4 172.26.0.9/32:idle in transaction=3
+1798518551 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 5 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=6 172.26.0.8/32:idle=1 172.26.0.9/32:active=6 172.26.0.9/32:idle in transaction=1
+1798518552 172.26.0.9/32 active ClientRead 0.0s; 172.26.0.9/32 active WalSync 0.0s | chờ khoá 8 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518553 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 17 | 172.26.0.7/32:active=7 172.26.0.8/32:active=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=5 172.26.0.9/32:idle=1 172.26.0.9/32:idle in transaction=1
+1798518554 172.26.0.9/32 active ClientRead 0.0s | chờ khoá 16 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=6 172.26.0.8/32:idle=1 172.26.0.9/32:active=7
+1798518555 172.26.0.7/32 active WalSync 0.0s | chờ khoá 18 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518556 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518557 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518558 172.26.0.9/32 active ClientRead 0.0s | chờ khoá 15 | 172.26.0.7/32:active=7 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518559 172.26.0.8/32 idle in transaction cpu 0.0s; 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 18 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=5 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=5 172.26.0.9/32:idle=1 172.26.0.9/32:idle in transaction=1
+1798518561 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 18 | 172.26.0.7/32:active=4 172.26.0.7/32:idle=1 172.26.0.7/32:idle in transaction=2 172.26.0.8/32:active=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518562 172.26.0.7/32 idle in transaction WalSync 0.0s | chờ khoá 9 | 172.26.0.7/32:active=4 172.26.0.7/32:idle=1 172.26.0.7/32:idle in transaction=2 172.26.0.8/32:active=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=6 172.26.0.9/32:idle=1
+1798518563 172.26.0.7/32 active WALWrite 0.0s | chờ khoá 16 | 172.26.0.7/32:active=6 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=4 172.26.0.8/32:idle=2 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=5 172.26.0.9/32:idle=2
+1798518564 172.26.0.8/32 idle in transaction cpu 0.0s | chờ khoá 15 | 172.26.0.7/32:active=7 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=5 172.26.0.9/32:idle=1 172.26.0.9/32:idle in transaction=1
+1798518565 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518566 - | chờ khoá 0 | 172.26.0.7/32:active=1 172.26.0.7/32:idle=5 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518567 - | chờ khoá 1 | 172.26.0.7/32:active=1 172.26.0.7/32:idle=6 172.26.0.8/32:idle=7 172.26.0.9/32:idle=6 172.26.0.9/32:idle in transaction=1
+1798518569 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:active=1 172.26.0.8/32:idle=6 172.26.0.9/32:active=1 172.26.0.9/32:idle=6
+1798518570 172.26.0.7/32 active WalSync 0.0s | chờ khoá 6 | 172.26.0.7/32:active=2 172.26.0.7/32:idle=5 172.26.0.8/32:active=2 172.26.0.8/32:idle=3 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=3 172.26.0.9/32:idle=3 172.26.0.9/32:idle in transaction=1
+1798518571 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518572 - | chờ khoá 0 | 172.26.0.7/32:idle=6 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:idle=7 172.26.0.9/32:active=1 172.26.0.9/32:idle=6
+1798518573 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518574 - | chờ khoá 1 | 172.26.0.7/32:active=1 172.26.0.7/32:idle=6 172.26.0.8/32:idle=7 172.26.0.9/32:active=1 172.26.0.9/32:idle=6
+1798518575 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:active=1 172.26.0.9/32:idle=6
+1798518576 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518577 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518578 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518579 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518580 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518582 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518583 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518584 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518585 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518586 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518587 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:active=1 172.26.0.9/32:idle=6
+1798518588 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518589 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:active=1 172.26.0.8/32:idle=6 172.26.0.9/32:idle=7
+1798518590 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:active=1 172.26.0.8/32:idle=6 172.26.0.9/32:idle=6 172.26.0.9/32:idle in transaction=1
+1798518591 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:idle=6 172.26.0.9/32:idle in transaction=1
+1798518592 - | chờ khoá 1 | 172.26.0.7/32:idle=6 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:idle=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:idle=6 172.26.0.9/32:idle in transaction=1
+1798518593 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=6 172.26.0.9/32:idle in transaction=1
+1798518594 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=1 172.26.0.9/32:idle=6
+1798518596 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518597 - | chờ khoá 0 | 172.26.0.7/32:active=1 172.26.0.7/32:idle=6 172.26.0.9/32:idle=6 172.26.0.9/32:idle in transaction=1
+1798518598 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.9/32:idle=7
+1798518599 172.26.0.7/32 active WALWrite 0.0s | chờ khoá 1 | 172.26.0.7/32:active=2 172.26.0.7/32:idle=5 172.26.0.9/32:idle=7
+1798518600 - | chờ khoá 0 | 172.26.0.7/32:active=1 172.26.0.7/32:idle=6 172.26.0.9/32:idle=7
+1798518601 - | chờ khoá 0 | 172.26.0.7/32:active=1 172.26.0.7/32:idle=6 172.26.0.9/32:idle=7
+1798518602 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.9/32:active=2 172.26.0.9/32:idle=5
+1798518603 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.9/32:idle=7
+1798518604 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.9/32:idle=7
+1798518605 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.9/32:active=1 172.26.0.9/32:idle=5 172.26.0.9/32:idle in transaction=1
+1798518606 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.9/32:idle=7
+1798518607 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.9/32:idle=6 172.26.0.9/32:idle in transaction=1
+1798518608 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.9/32:active=1 172.26.0.9/32:idle=6
+1798518610 - | chờ khoá 0 | 172.26.0.7/32:active=1 172.26.0.7/32:idle=6 172.26.0.8/32:idle=1 172.26.0.9/32:idle=6 172.26.0.9/32:idle in transaction=1
+1798518611 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518612 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518613 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518614 172.26.0.9/32 idle in transaction cpu 0.0s | chờ khoá 2 | 172.26.0.7/32:active=2 172.26.0.7/32:idle=5 172.26.0.8/32:idle=7 172.26.0.9/32:active=3 172.26.0.9/32:idle=1 172.26.0.9/32:idle in transaction=3
+1798518615 172.26.0.7/32 active WalSync 0.0s | chờ khoá 1 | 172.26.0.7/32:active=2 172.26.0.7/32:idle=5 172.26.0.8/32:active=1 172.26.0.8/32:idle=3 172.26.0.8/32:idle in transaction=3 172.26.0.9/32:active=1 172.26.0.9/32:idle=6
+1798518616 172.26.0.8/32 idle in transaction ClientRead 0.7s | chờ khoá 14 | 172.26.0.7/32:active=7 172.26.0.8/32:idle=5 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518617 172.26.0.8/32 idle in transaction ClientRead 1.8s | chờ khoá 14 | 172.26.0.7/32:active=7 172.26.0.8/32:idle=5 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518618 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 18 | 172.26.0.7/32:active=7 172.26.0.8/32:active=4 172.26.0.8/32:idle=2 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518619 172.26.0.8/32 idle in transaction ClientRead 0.1s | chờ khoá 18 | 172.26.0.7/32:active=7 172.26.0.8/32:active=4 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518620 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 18 | 172.26.0.7/32:active=7 172.26.0.8/32:active=4 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518621 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 18 | 172.26.0.7/32:active=7 172.26.0.8/32:active=4 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518623 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 20 | 172.26.0.7/32:active=7 172.26.0.8/32:active=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518624 172.26.0.9/32 idle in transaction ClientRead 0.0s; 172.26.0.8/32 active LockManager 0.0s | chờ khoá 14 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=6 172.26.0.8/32:idle=1 172.26.0.9/32:active=6 172.26.0.9/32:idle in transaction=1
+1798518625 172.26.0.7/32 active LockManager 0.0s | chờ khoá 2 | 172.26.0.7/32:active=7 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518626 172.26.0.7/32 active LockManager 0.0s; 172.26.0.8/32 active cpu 0.1s | chờ khoá 18 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=6 172.26.0.9/32:idle=1
+1798518627 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 16 | 172.26.0.7/32:active=7 172.26.0.8/32:active=3 172.26.0.8/32:idle=2 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=6 172.26.0.9/32:idle in transaction=1
+1798518628 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 16 | 172.26.0.7/32:active=5 172.26.0.7/32:idle=1 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=4 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518629 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 18 | 172.26.0.7/32:active=7 172.26.0.8/32:active=5 172.26.0.8/32:idle=2 172.26.0.9/32:active=6 172.26.0.9/32:idle in transaction=1
+1798518630 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 18 | 172.26.0.7/32:active=7 172.26.0.8/32:active=4 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518631 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 10 | 172.26.0.8/32:active=3 172.26.0.8/32:idle=2 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518633 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 10 | 172.26.0.8/32:active=7 172.26.0.9/32:active=3 172.26.0.9/32:idle=2 172.26.0.9/32:idle in transaction=2
+1798518634 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 11 | 172.26.0.8/32:active=4 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518635 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 10 | 172.26.0.8/32:active=3 172.26.0.8/32:idle=3 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518636 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 9 | 172.26.0.8/32:active=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=4 172.26.0.9/32:idle=1 172.26.0.9/32:idle in transaction=2
+1798518637 172.26.0.8/32 active WalSync 0.0s | chờ khoá 5 | 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=5 172.26.0.9/32:idle=1 172.26.0.9/32:idle in transaction=1
+1798518638 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 11 | 172.26.0.8/32:active=4 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518639 - | chờ khoá 0 | 172.26.0.8/32:active=6 172.26.0.8/32:idle=1 172.26.0.9/32:active=4 172.26.0.9/32:idle=2 172.26.0.9/32:idle in transaction=1
+1798518640 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 9 | 172.26.0.8/32:active=2 172.26.0.8/32:idle=3 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518641 172.26.0.9/32 active WALWrite 0.0s | chờ khoá 9 | 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=6 172.26.0.9/32:idle in transaction=1
+1798518642 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 10 | 172.26.0.8/32:active=3 172.26.0.8/32:idle=2 172.26.0.8/32:idle in transaction=2 172.26.0.9/32:active=7
+1798518644 - | chờ khoá 11 | 172.26.0.8/32:active=7 172.26.0.9/32:active=6 172.26.0.9/32:idle=1
+1798518645 172.26.0.8/32 active cpu 0.0s | chờ khoá 10 | 172.26.0.8/32:active=5 172.26.0.8/32:idle=2 172.26.0.9/32:active=7
+1798518646 172.26.0.9/32 idle in transaction ClientRead 0.1s | chờ khoá 11 | 172.26.0.8/32:active=7 172.26.0.9/32:active=4 172.26.0.9/32:idle=2 172.26.0.9/32:idle in transaction=1
+1798518647 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 9 | 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=6 172.26.0.9/32:idle in transaction=1
+1798518648 172.26.0.8/32 active cpu 0.0s | chờ khoá 9 | 172.26.0.8/32:active=7 172.26.0.9/32:active=5 172.26.0.9/32:idle in transaction=2
+1798518649 - | chờ khoá 9 | 172.26.0.7/32:idle=1 172.26.0.8/32:active=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=6 172.26.0.9/32:idle=1
+1798518650 172.26.0.8/32 idle in transaction ClientRead 0.0s | chờ khoá 9 | 172.26.0.7/32:idle=7 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=6 172.26.0.9/32:idle=1
+1798518651 172.26.0.9/32 active ClientRead 0.0s | chờ khoá 9 | 172.26.0.7/32:idle=7 172.26.0.8/32:active=6 172.26.0.8/32:idle=1 172.26.0.9/32:active=5 172.26.0.9/32:idle=2
+1798518652 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:active=1 172.26.0.9/32:idle=6
+1798518653 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518654 172.26.0.7/32 idle in transaction ClientRead 0.1s | chờ khoá 15 | 172.26.0.7/32:active=1 172.26.0.7/32:idle=4 172.26.0.7/32:idle in transaction=2 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518655 172.26.0.7/32 idle in transaction ClientRead 1.0s | chờ khoá 15 | 172.26.0.7/32:active=1 172.26.0.7/32:idle=5 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518657 172.26.0.7/32 idle in transaction ClientRead 2.1s | chờ khoá 15 | 172.26.0.7/32:active=1 172.26.0.7/32:idle=5 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518658 172.26.0.7/32 idle in transaction ClientRead 0.2s | chờ khoá 14 | 172.26.0.7/32:idle=5 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518659 172.26.0.7/32 idle in transaction ClientRead 1.3s | chờ khoá 14 | 172.26.0.7/32:idle=6 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518660 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 16 | 172.26.0.7/32:active=2 172.26.0.7/32:idle=2 172.26.0.7/32:idle in transaction=3 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518661 172.26.0.7/32 idle in transaction ClientRead 0.4s | chờ khoá 18 | 172.26.0.7/32:active=4 172.26.0.7/32:idle=1 172.26.0.7/32:idle in transaction=2 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518662 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 17 | 172.26.0.7/32:active=3 172.26.0.7/32:idle=2 172.26.0.7/32:idle in transaction=2 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518663 172.26.0.8/32 idle in transaction ClientRead 0.1s | chờ khoá 18 | 172.26.0.7/32:active=5 172.26.0.7/32:idle in transaction=2 172.26.0.8/32:active=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518664 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 18 | 172.26.0.7/32:active=4 172.26.0.7/32:idle in transaction=3 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518665 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 19 | 172.26.0.7/32:active=5 172.26.0.7/32:idle in transaction=2 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518666 172.26.0.7/32 idle in transaction ClientRead 0.1s | chờ khoá 20 | 172.26.0.7/32:active=6 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518667 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 16 | 172.26.0.7/32:active=2 172.26.0.7/32:idle=2 172.26.0.7/32:idle in transaction=3 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518668 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 19 | 172.26.0.7/32:active=5 172.26.0.7/32:idle in transaction=2 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518669 172.26.0.7/32 active cpu 0.0s | chờ khoá 16 | 172.26.0.7/32:active=5 172.26.0.7/32:idle=1 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518670 172.26.0.7/32 idle in transaction ClientRead 0.2s | chờ khoá 17 | 172.26.0.7/32:active=3 172.26.0.7/32:idle=3 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518672 172.26.0.9/32 idle in transaction ClientRead 1.1s | chờ khoá 20 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=6 172.26.0.9/32:idle in transaction=1
+1798518673 172.26.0.9/32 idle in transaction ClientRead 2.1s | chờ khoá 20 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=6 172.26.0.9/32:idle in transaction=1
+1798518674 172.26.0.9/32 idle in transaction ClientRead 0.1s | chờ khoá 19 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=5 172.26.0.9/32:idle in transaction=1
+1798518675 172.26.0.9/32 idle in transaction ClientRead 1.2s | chờ khoá 19 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=5 172.26.0.9/32:idle in transaction=1
+1798518676 172.26.0.9/32 idle in transaction ClientRead 2.3s | chờ khoá 19 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=5 172.26.0.9/32:idle in transaction=1
+1798518677 172.26.0.9/32 idle in transaction ClientRead 0.5s | chờ khoá 18 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=4 172.26.0.9/32:idle in transaction=1
+1798518678 172.26.0.9/32 idle in transaction ClientRead 1.5s | chờ khoá 18 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=4 172.26.0.9/32:idle in transaction=1
+1798518679 172.26.0.9/32 idle in transaction ClientRead 2.6s | chờ khoá 18 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=4 172.26.0.9/32:idle in transaction=1
+1798518680 172.26.0.9/32 idle in transaction ClientRead 0.7s | chờ khoá 17 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=3 172.26.0.9/32:idle in transaction=1
+1798518681 172.26.0.9/32 idle in transaction ClientRead 1.8s | chờ khoá 17 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=3 172.26.0.9/32:idle in transaction=1
+1798518682 172.26.0.9/32 idle in transaction ClientRead 2.9s | chờ khoá 17 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=3 172.26.0.9/32:idle in transaction=1
+1798518684 172.26.0.9/32 idle in transaction ClientRead 0.9s | chờ khoá 16 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=2 172.26.0.9/32:idle in transaction=1
+1798518685 172.26.0.9/32 idle in transaction ClientRead 2.0s | chờ khoá 16 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=2 172.26.0.9/32:idle in transaction=1
+1798518686 172.26.0.9/32 idle in transaction ClientRead 0.1s | chờ khoá 15 | 172.26.0.7/32:active=7 172.26.0.8/32:active=7 172.26.0.9/32:active=1 172.26.0.9/32:idle in transaction=1
+1798518687 - | chờ khoá 18 | 172.26.0.7/32:active=7 172.26.0.8/32:active=6 172.26.0.8/32:idle=1 172.26.0.9/32:active=7
+1798518688 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 20 | 172.26.0.7/32:active=6 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518689 172.26.0.7/32 active WALWrite 0.0s | chờ khoá 17 | 172.26.0.7/32:active=7 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518690 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 16 | 172.26.0.7/32:active=4 172.26.0.7/32:idle=2 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518691 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 18 | 172.26.0.7/32:active=4 172.26.0.7/32:idle=1 172.26.0.7/32:idle in transaction=2 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518692 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 18 | 172.26.0.7/32:active=4 172.26.0.7/32:idle=2 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518693 172.26.0.8/32 idle in transaction cpu 0.0s | chờ khoá 18 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=6 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=6 172.26.0.9/32:idle=1
+1798518694 - | chờ khoá 13 | 172.26.0.7/32:active=4 172.26.0.7/32:idle=3 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518695 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 18 | 172.26.0.7/32:active=4 172.26.0.7/32:idle=1 172.26.0.7/32:idle in transaction=2 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518697 172.26.0.7/32 idle in transaction ClientRead 0.0s | chờ khoá 19 | 172.26.0.7/32:active=5 172.26.0.7/32:idle=1 172.26.0.7/32:idle in transaction=1 172.26.0.8/32:active=7 172.26.0.9/32:active=7
+1798518698 172.26.0.9/32 active cpu 0.0s | chờ khoá 16 | 172.26.0.7/32:active=7 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=7
+1798518699 172.26.0.9/32 idle in transaction ClientRead 0.0s | chờ khoá 17 | 172.26.0.7/32:active=6 172.26.0.7/32:idle=1 172.26.0.8/32:active=5 172.26.0.8/32:idle=1 172.26.0.8/32:idle in transaction=1 172.26.0.9/32:active=6 172.26.0.9/32:idle in transaction=1
+1798518700 - | chờ khoá 0 | 172.26.0.7/32:active=1 172.26.0.7/32:idle=6 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518701 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518702 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518703 - | chờ khoá 0 | 172.26.0.7/32:idle=7 172.26.0.8/32:idle=7 172.26.0.9/32:idle=7
+1798518704 
+1798518705 

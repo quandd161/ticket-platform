@@ -7,6 +7,7 @@ import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -32,9 +33,10 @@ class ProblemHandler {
      * Hết connection DB (Hikari timeout), hoặc Redis không trả lời (v3) = quá tải, không phải lỗi logic → 503 để client/k6 phân biệt
      * và (sau này) retry có backoff. Redis vừa khởi động lại, đang nạp dữ liệu, cũng vậy: Spring bọc nó trong RedisSystemException
      * nhưng handler khớp theo cả cause. Các RedisSystemException khác (vd. lỗi script Lua) vẫn là 500.
+     * TransactionSystemException là COMMIT hay ROLLBACK không tới nơi: đứt kết nối, hoặc Postgres đã huỷ transaction vì app treo quá lâu (ADR-0021).
      */
     @ExceptionHandler({ DataAccessResourceFailureException.class, QueryTimeoutException.class, CannotCreateTransactionException.class,
-            RedisLoadingException.class })
+            TransactionSystemException.class, RedisLoadingException.class })
     ProblemDetail overloaded(RuntimeException e) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Data store unavailable or connection pool exhausted");
         pd.setType(URI.create(TYPE_PREFIX + "overloaded"));

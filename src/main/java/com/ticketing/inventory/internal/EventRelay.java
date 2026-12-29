@@ -8,6 +8,7 @@ import java.util.concurrent.CompletableFuture;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Range;
 import org.springframework.data.redis.connection.Limit;
 import org.springframework.data.redis.connection.stream.MapRecord;
@@ -38,6 +39,10 @@ class EventRelay implements SmartLifecycle {
             redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
             return 1
             """, Long.class);
+    private static final RedisScript<Long> RELEASE_LOCK = new DefaultRedisScript<>(RedisStock.EVEN_WHEN_FULL + """
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            return redis.call('DEL', KEYS[1])
+            """, Long.class);
     private static final Duration LOCK_TTL = Duration.ofSeconds(10);
     private static final int BATCH = 1000;
 
@@ -65,6 +70,11 @@ class EventRelay implements SmartLifecycle {
         running = false;
         try {
             thread.join(Duration.ofSeconds(5)); // để lô đang gửi hoàn tất; không kịp thì lần sau gửi lại
+            if (!thread.isAlive()) {
+                redis.execute(RELEASE_LOCK, List.of(LOCK), me); // instance khác làm tiếp ngay, khỏi chờ khoá hết hạn
+            }
+        } catch (DataAccessException e) {
+            log.info("Relay lock not released, it expires in {}: {}", LOCK_TTL, e.toString());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

@@ -24,6 +24,9 @@ spring:
         # nào đang dở là đứng luôn (ADR-0021). Tính bằng giây; câu nào chạy lâu hơn (migration trên bảng lớn) sẽ bị cắt, khi đó đặt 0.
         socketTimeout: ${DB_SOCKET_TIMEOUT:30}
         connectTimeout: 3
+        # Chiều ngược lại: app bị treo hay biến mất giữa transaction thì Postgres vẫn giữ khoá cho nó, và mọi instance khác đứng chờ dòng kho đó.
+        # Quá chừng này mili giây mà app không gửi gì thì Postgres huỷ transaction (ADR-0021). 0 là tắt.
+        options: -c idle_in_transaction_session_timeout=${DB_IDLE_TRANSACTION_TIMEOUT:3000}
   data:
     redis:   # chỉ v3 dùng
       host: localhost

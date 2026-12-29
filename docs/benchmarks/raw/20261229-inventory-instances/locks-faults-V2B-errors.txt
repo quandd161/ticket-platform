@@ -1,0 +1,4 @@
+    102 hold 503 {\"type\":\"https://ticketing.local/problems/service-unavailable\",\"title\":\"service-unavailable\",\"status\":503,\"detail\":\"This part of the system is not available, re" source
+     22 hold 0 request timeout" source
+     17 checkout 503 {\"detail\":\"The inventory service did not answer, retry shortly\",\"status\":503,\"title\":\"service-unavailable\",\"type\":\"https://ticketing.local/problems/service-unav" source
+      1 hold 503 {\"detail\":\"Data store unavailable or connection pool exhausted\",\"status\":503,\"title\":\"overloaded\",\"type\":\"https://ticketing.local/problems/overloaded\"}" source

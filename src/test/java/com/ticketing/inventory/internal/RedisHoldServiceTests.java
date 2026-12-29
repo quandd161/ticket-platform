@@ -41,6 +41,8 @@ class RedisHoldServiceTests {
     @Autowired
     RedisStock stock;
     @Autowired
+    EventRelay relay;
+    @Autowired
     LedgerWriter ledger;
     @Autowired
     StockReconciler reconciler;
@@ -400,6 +402,30 @@ class RedisHoldServiceTests {
             fill(false);
         }
         holds.holdGa(5, perf, "full-5", ga, 1); // khách gửi lại đúng request đó
+        awaitSettled(ga);
+        assertConsistent(perf, ga, 8);
+    }
+
+    /** Nhiều instance: instance đang chuyển event mà dừng thì instance khác phải làm tiếp ngay, không chờ khoá hết hạn. */
+    @Test
+    void stoppedRelayHandsOverAtOnceButNeverTakesAwaySomeoneElsesLock() {
+        long perf = 6_029;
+        SaleFixtures.openSale(jdbc, perf, 10);
+        long ga = repo.insertGa(perf, 1, 1, 10);
+        holds.holdGa(1, perf, "relay-1", ga, 1);
+        awaitSettled(ga); // relay này đang giữ khoá
+        relay.stop();
+        try {
+            assertThat(redis.hasKey("ga:relay-lock")).isFalse();
+            redis.opsForValue().set("ga:relay-lock", "other");
+            relay.start();
+            relay.stop();
+            assertThat(redis.opsForValue().get("ga:relay-lock")).isEqualTo("other");
+        } finally {
+            redis.delete("ga:relay-lock");
+            relay.start();
+        }
+        holds.holdGa(2, perf, "relay-2", ga, 1);
         awaitSettled(ga);
         assertConsistent(perf, ga, 8);
     }

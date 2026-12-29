@@ -1,0 +1,7 @@
+10 dừng hẳn hoi ticketing-instances-inventory-1
+11 đã dừng
+33 ticketing-instances-inventory-1 trả lời lại
+45 giết ticketing-instances-inventory-2
+69 ticketing-instances-inventory-2 trả lời lại
+85 treo ticketing-instances-inventory-3
+100 hết treo ticketing-instances-inventory-3

@@ -34,6 +34,7 @@ scripts/bench-pricing.sh          # giá động (PART=cost ~5 phút, PART=marke
 scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, bốc thăm (~4 phút)
 scripts/bench-queue-crowd.sh      # 500.000 người trong phòng chờ cùng hỏi tiến độ (~4,5 phút; ARRIVE="-60:0" = tự vào hàng trong 60 giây trước giờ mở;
                                   # REPLICAS="3 2" = nhiều instance, FAULTS=1 = giết và treo từng instance)
+scripts/bench-inventory-instances.sh   # nhiều instance inventory: dừng, giết, treo từng cái (PART=faults ~4 phút, PART=scale ~4 phút; STRATEGY=, INVENTORY_DB_POOL=7)
 scripts/dashboard.sh up|status|down [db]   # Debezium + service dashboard
 scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
 scripts/bench-cost.sh             # CPU/RAM/commit mỗi đơn và lúc yên (~2 phút mỗi cấu hình; JFR=1 ghi hồ sơ CPU)
@@ -92,7 +93,10 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Gửi thư (ADR-0019): gọi `Notifications` trong cùng transaction với việc chính, không gọi thẳng nhà cung cấp.
 - Dashboard (ADR-0020): không đọc Postgres. Cần thêm cột thì thêm vào `column.include.list` trong `infra/debezium/connector.json`; không đưa QR, idempotency key
   hay tài khoản ra Kafka. Đơn thành `PAID` phải đặt `paid_at`.
-- Kết nối tới thứ có thể biến mất (ADR-0021) phải có giới hạn chờ. Câu SQL dài hơn 30 giây sẽ bị cắt (`DB_SOCKET_TIMEOUT`).
+- Kết nối tới thứ có thể biến mất (ADR-0021) phải có giới hạn chờ. Câu SQL dài hơn 30 giây sẽ bị cắt (`DB_SOCKET_TIMEOUT`);
+  transaction ngừng gửi lệnh quá 3 giây sẽ bị Postgres huỷ (`DB_IDLE_TRANSACTION_TIMEOUT`).
+- Nhiều instance (ADR-0016 mục 8): `inventory` chỉ khi chạy v3, và giữ tổng kết nối Postgres khoảng 20 (`INVENTORY_DB_POOL`). API mới của `inventory` phải thêm vào `infra/gateway/nginx.conf`; chỉ cho gửi lại sang
+  instance khác khi gửi hai lần cũng ra cùng kết quả. Job mới phải chịu được nhiều instance chạy cùng lúc.
 - Nhiều vùng (ADR-0024, module `region`): COMMIT mặc định không chờ vùng kia. Việc không rút lại được (nhận tiền, cho xem QR, chuyển tiền ra) phải gọi `Standby.awaitCopied()`
   ngoài transaction, hoặc `commitWhenCopied()` trong transaction **không giữ dòng nóng**. Job mới tự động chỉ chạy ở vùng chủ; job làm mới bộ nhớ cho người xem thì gắn `@RunsOnStandby`.
   ID mới lấy từ `Ids` hoặc sequence, đừng tự sinh: cửa vào đọc số cụm trong ID. API đọc công khai mới muốn đọc tại chỗ thì thêm vào `edge.conf.template` (`$anywhere`).
@@ -133,6 +137,9 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - k6 `--console-output` ghi nối tiếp vào file cũ. toxiproxy: toxic `latency` vẫn giao nốt dữ liệu sau khi server chết; đổi upstream lúc đang tải thì trả 503.
 - nginx trong container: `worker_processes auto` đếm CPU của máy, không đếm `cpus`; đặt bằng số CPU được cấp. `keepalive` của upstream tính theo từng worker: ít hơn số request cùng lúc thì hết cổng.
   Số file cũng theo từng worker, mặc định 1.024: đặt `worker_rlimit_nofile`. Chia đều theo lượt thì một instance JVM nguội kéo chậm tất cả: dùng `least_conn`.
+- Đo sự cố thì phải làm nóng JVM trước và cho lịch sự cố chạy độc lập với hệ thống (đừng chờ instance sống lại rồi mới gây lỗi tiếp), nếu không hai bản không so được với nhau.
+- Script đọc HTTP tới khi đứt (SSE) phải gửi `Connection: close`: không thì một câu trả lời lỗi làm nó ngồi chờ 75 giây (`keepalive_timeout` của nginx).
+- `scripts/bench_fsync.py` chạy tới khi bị dừng: dùng `timeout 15 python3 scripts/bench_fsync.py`.
 - Docker cấp lại IP vừa trả: container thay thế nhận đúng IP cũ thì kết nối cũ bị từ chối ngay, không mô phỏng được "máy biến mất".
 - Đừng stub `@MockitoSpyBean` khi job nền có thể gọi cùng bean lúc đang stub: stub rơi nhầm vào lời gọi của job. Gây lỗi bằng trigger trong DB (xem `PostgresShowChangeTests.broken`).
 - Cột mới gửi qua Debezium: message cũ trong Kafka không có nó, nên field ở `dashboard/internal/Rows` phải nhận null (kiểu `Long`, không phải `long`).

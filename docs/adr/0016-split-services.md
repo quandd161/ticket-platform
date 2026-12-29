@@ -63,6 +63,13 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 
 **7. Checkout gọi inventory ngoài transaction** của core, để không giữ kết nối DB trong lúc chờ mạng.
 
+**8. Nhiều instance cho `inventory`** (2026-12-29): `INVENTORY_REPLICAS=3 INVENTORY_DB_POOL=7`, **chỉ với v3**.
+- Gateway chia cho instance đang ít việc nhất, và hỏi instance khác đúng một lần khi không có trả lời. Trước đây gateway không tự gửi lại; nay được vì giữ vé bắt buộc có Idempotency-Key. Tạo kho thì vẫn không gửi lại.
+- `core` và `queue` gọi `inventory` qua cổng nội bộ 8081 của gateway, không qua DNS. Đổi lại, gateway chết thì checkout cũng chết; nhưng khi đó khách cũng không vào được.
+- Không gạch tên instance theo số lần lỗi (`max_fails=0`): lúc quá tải thì cả ba cùng bị gạch.
+- Tổng kết nối tới Postgres giữ khoảng 20, bất kể số instance.
+- Với v2b thì chạy một instance: khoá dòng kho chờ client gửi `COMMIT`, nên một instance treo hay nguội làm mọi instance khác đứng theo.
+
 ## Phương án đã cân nhắc
 
 | Phương án | Lý do không chọn |
@@ -87,7 +94,7 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 - **Chưa cô lập hạ tầng.** Postgres, Redis và Redpanda vẫn dùng chung; một cái chết là cả ba service dính.
 - `/api/admin/invariants` giờ ghép số từ hai DB, không cùng một thời điểm. Chỉ chính xác khi hệ thống đã yên.
 - `INTERNAL_TOKEN` là khoá chung, mặc định dùng cho dev. Chạy thật phải đặt giá trị khác; chưa có mTLS.
-- Chưa có tracing xuyên service, chưa thử nhiều instance cho mỗi service.
+- Chưa có tracing xuyên service, chưa thử nhiều instance cho `core` (`queue`: ADR-0014 mục 9, `inventory`: mục 8).
 - **Không chuyển dữ liệu** từ DB monolith sang ba DB mới. Bản tách bắt đầu với DB trống.
 - Số migration dùng chung cho mọi thư mục (`db/migration`, `db/core`, `db/inventory`).
 
@@ -97,3 +104,4 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 - `ServiceSchemaTests`: schema ba DB khớp với monolith. `ModularityTests`: ranh giới module.
 - `scripts/bench-split.sh`: giữ vé, cô lập tải, giết inventory và core lúc tiền đang về ([báo cáo](../benchmarks/2026-12-23-p5-split.md)). Tóm tắt: cùng 2 CPU thì v3 chậm hơn
   monolith ~3 lần, v2b ngang nhau; người xem sự kiện không còn bị bão giữ vé làm chậm; giết service không làm lệch tiền và vé.
+- `scripts/bench-inventory-instances.sh`: nhiều instance `inventory`, dừng, giết, treo từng cái ([báo cáo](../benchmarks/2026-12-29-inventory-instances.md)).

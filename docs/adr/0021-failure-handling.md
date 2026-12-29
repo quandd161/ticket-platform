@@ -24,6 +24,9 @@ các lỗi mà test chức năng và load test không thấy.
 6. **Đối soát kho không phụ thuộc bộ đếm event.** Failover có thể làm mất lần giảm `unsettled`; bộ đếm kẹt lớn hơn 0 và kho lệch mãi. Khi bộ đếm khác 0, job
    đối soát gửi một mốc đi cùng đường với event (Redis → Kafka → worker). Mốc tới nơi mà kho không đổi nghĩa là không còn gì đang bay, nên đặt bộ đếm về 0.
 
+7. **App biến mất giữa transaction thì Postgres huỷ transaction đó sau 3 giây** (2026-12-29, `idle_in_transaction_session_timeout`, `DB_IDLE_TRANSACTION_TIMEOUT`). Trước đây khoá dòng kho bị giữ tới khi TCP phát hiện máy kia đã chết.
+   Client nhận 503 và gửi lại. Instance treo có nhiều phiên cùng chờ khoá thì mỗi phiên vẫn giữ thêm 3 giây ([đo](../benchmarks/2026-12-29-inventory-instances.md) mục 3).
+
 ## Phương án đã cân nhắc
 
 | Phương án | Lý do không chọn |
@@ -38,10 +41,11 @@ các lỗi mà test chức năng và load test không thấy.
 - **v3 vẫn mất hold khi Redis failover.** Bản sao Redis là bất đồng bộ, nên những gì chưa sao chép thì mất. Nếu Kafka cũng chết trong lúc đó thì mất nhiều hơn.
   Khách mất hold không checkout được; ai đã trả tiền thì được hoàn. Không ai mất tiền, nhưng có người đã được báo giữ vé mà không có vé.
 - Câu SQL nào chạy quá 30 giây sẽ bị cắt, kể cả migration. Khi cần thì đặt `DB_SOCKET_TIMEOUT=0`.
+- Transaction nào ngừng gửi lệnh quá 3 giây sẽ bị huỷ: không tính toán lâu hay gọi service khác trong transaction. Khi cần thì đặt `DB_IDLE_TRANSACTION_TIMEOUT=0`.
 - Câu SQL bị client bỏ có thể vẫn chạy xong ở server. Mọi thao tác đã idempotent nên gửi lại là an toàn.
 - Chuyển sang replica trong test là do script làm. Chạy thật cần Redis Sentinel và Patroni (hoặc dịch vụ quản lý sẵn); chưa làm.
 - Chưa thử: hai máy cùng tưởng mình là primary (split brain), đĩa đầy, đồng hồ lệch.
 
 ## Kiểm chứng
 
-`scripts/chaos.sh`. Không cần giết gì: `RedisOrderFlowTests` (mục 1, 2) và `RedisHoldServiceTests` (mục 6).
+`scripts/chaos.sh`. Không cần giết gì: `RedisOrderFlowTests` (mục 1, 2) và `RedisHoldServiceTests` (mục 6), `IdleTransactionTests` (mục 7).

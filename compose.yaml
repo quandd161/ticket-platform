@@ -162,7 +162,7 @@ services:
       REDIS_DB: ${SPLIT_REDIS_DB:-1}
       TOPIC_PREFIX: ${SPLIT_TOPIC_PREFIX:-split.}
       TICKETING_REMOTE_CORE_URL: http://core:8080
-      TICKETING_REMOTE_INVENTORY_URL: http://inventory:8080
+      TICKETING_REMOTE_INVENTORY_URL: http://gateway:8081   # inventory có thể có nhiều instance
       TICKETING_REMOTE_QUEUE_URL: http://queue:8080
       TICKETING_INVENTORY_GA_STRATEGY: ${GA_STRATEGY:-V2B_LOCK_LATE_PRECHECK}
       TICKETING_INVENTORY_GA_BUCKETS: ${GA_BUCKETS:-16}
@@ -207,8 +207,10 @@ services:
       SPRING_PROFILES_ACTIVE: inventory
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=${INVENTORY_JVM_CPUS:-1} -XX:+ExitOnOutOfMemoryError
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_PREFIX:-}inventory
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${INVENTORY_DB_POOL:-20}   # tính cả mọi instance thì nên giữ khoảng 20: v2b với 60 kết nối chậm đi một nửa
     cpus: ${INVENTORY_CPUS:-1}
     mem_limit: 640m
+    deploy: { replicas: "${INVENTORY_REPLICAS:-1}" }   # gateway tự thấy instance mới trong 5 giây; tăng thì giảm INVENTORY_DB_POOL
     restart: unless-stopped
     stop_grace_period: 20s
     healthcheck: *service-health

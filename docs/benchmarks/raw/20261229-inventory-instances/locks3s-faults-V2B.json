@@ -1,0 +1,393 @@
+{
+ "holdsPerSecond": 400,
+ "buysPerSecond": 30,
+ "seconds": 110,
+ "step": 5,
+ "acknowledged": 35273,
+ "replayed": 468,
+ "paid": 2546,
+ "dropped": 12028,
+ "gaveUp": {
+  "hold": 0,
+  "checkout": 0,
+  "pay": 0
+ },
+ "doneMs": {
+  "hold": {
+   "max": 44321,
+   "count": 35273,
+   "med": 753,
+   "p(99)": 38551.67999999999
+  },
+  "checkout": {
+   "count": 2546,
+   "med": 414.5,
+   "p(99)": 32901.95000000002,
+   "max": 41431
+  },
+  "pay": {
+   "p(99)": 205.09000000000015,
+   "max": 398,
+   "count": 5092,
+   "med": 5
+  }
+ },
+ "timeline": [
+  {
+   "from": 0,
+   "ok": 2767,
+   "done_ms": {
+    "max": 159,
+    "count": 2767,
+    "med": 3,
+    "p(99)": 18
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0
+   }
+  },
+  {
+   "from": 5,
+   "ok": 2152,
+   "done_ms": {
+    "max": 178,
+    "count": 2152,
+    "med": 4,
+    "p(99)": 94.95999999999913
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0
+   }
+  },
+  {
+   "from": 10,
+   "ok": 2149,
+   "done_ms": {
+    "count": 2149,
+    "med": 3,
+    "p(99)": 185.55999999999995,
+    "max": 1008
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0
+   }
+  },
+  {
+   "from": 15,
+   "ok": 2148,
+   "done_ms": {
+    "count": 2148,
+    "med": 3,
+    "p(99)": 44.1200000000008,
+    "max": 78
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0
+   }
+  },
+  {
+   "from": 20,
+   "ok": 2153,
+   "done_ms": {
+    "count": 2153,
+    "med": 2,
+    "p(99)": 77.96000000000004,
+    "max": 116
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0
+   }
+  },
+  {
+   "from": 25,
+   "ok": 2083,
+   "done_ms": {
+    "med": 3,
+    "p(99)": 76.25999999999885,
+    "max": 1452,
+    "count": 2083
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0
+   }
+  },
+  {
+   "from": 30,
+   "ok": 410,
+   "done_ms": {
+    "count": 410,
+    "med": 2332,
+    "p(99)": 4409.419999999998,
+    "max": 4561
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0
+   }
+  },
+  {
+   "from": 35,
+   "ok": 1307,
+   "done_ms": {
+    "count": 1307,
+    "med": 2451,
+    "p(99)": 9476.140000000023,
+    "max": 9799
+   },
+   "failed": {
+    "hold": 4,
+    "checkout": 16,
+    "pay": 0
+   }
+  },
+  {
+   "from": 40,
+   "ok": 1797,
+   "done_ms": {
+    "count": 1797,
+    "med": 2301,
+    "p(99)": 12638.04,
+    "max": 14503
+   },
+   "failed": {
+    "hold": 105,
+    "checkout": 35,
+    "pay": 0
+   }
+  },
+  {
+   "from": 45,
+   "ok": 1598,
+   "done_ms": {
+    "count": 1598,
+    "med": 2837,
+    "p(99)": 14785.14,
+    "max": 19315
+   },
+   "failed": {
+    "hold": 483,
+    "checkout": 67,
+    "pay": 0
+   }
+  },
+  {
+   "from": 50,
+   "ok": 1647,
+   "done_ms": {
+    "count": 1647,
+    "med": 2709,
+    "p(99)": 16008.519999999997,
+    "max": 22298
+   },
+   "failed": {
+    "hold": 138,
+    "checkout": 59,
+    "pay": 0
+   }
+  },
+  {
+   "from": 55,
+   "ok": 2734,
+   "done_ms": {
+    "count": 2734,
+    "med": 2857,
+    "p(99)": 17989.030000000006,
+    "max": 28925
+   },
+   "failed": {
+    "hold": 432,
+    "checkout": 111,
+    "pay": 0
+   }
+  },
+  {
+   "from": 60,
+   "ok": 3304,
+   "done_ms": {
+    "count": 3304,
+    "med": 461,
+    "p(99)": 15369.169999999987,
+    "max": 24770
+   },
+   "failed": {
+    "hold": 79,
+    "checkout": 33,
+    "pay": 0
+   }
+  },
+  {
+   "from": 65,
+   "ok": 1666,
+   "done_ms": {
+    "count": 1666,
+    "med": 3,
+    "p(99)": 161,
+    "max": 999
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0
+   }
+  },
+  {
+   "from": 70,
+   "ok": 284,
+   "done_ms": {
+    "count": 284,
+    "med": 3589.5,
+    "p(99)": 4565.51,
+    "max": 4690
+   },
+   "failed": {
+    "hold": 7,
+    "checkout": 0,
+    "pay": 0
+   }
+  },
+  {
+   "from": 75,
+   "ok": 589,
+   "done_ms": {
+    "count": 589,
+    "med": 4954,
+    "p(99)": 9657.36,
+    "max": 9895
+   },
+   "failed": {
+    "hold": 308,
+    "checkout": 19,
+    "pay": 0
+   }
+  },
+  {
+   "from": 80,
+   "ok": 651,
+   "done_ms": {
+    "med": 7668,
+    "p(99)": 14925.5,
+    "max": 15730,
+    "count": 651
+   },
+   "failed": {
+    "hold": 1141,
+    "checkout": 62,
+    "pay": 0
+   }
+  },
+  {
+   "from": 85,
+   "ok": 5,
+   "done_ms": {
+    "count": 5,
+    "med": 13886,
+    "p(99)": 15348.96,
+    "max": 15361
+   },
+   "failed": {
+    "hold": 1705,
+    "checkout": 108,
+    "pay": 0
+   }
+  },
+  {
+   "from": 90,
+   "ok": 0,
+   "done_ms": null,
+   "failed": {
+    "hold": 2234,
+    "checkout": 121,
+    "pay": 0
+   }
+  },
+  {
+   "from": 95,
+   "ok": 0,
+   "done_ms": null,
+   "failed": {
+    "hold": 2468,
+    "checkout": 151,
+    "pay": 0
+   }
+  },
+  {
+   "from": 100,
+   "ok": 1190,
+   "done_ms": {
+    "count": 1190,
+    "med": 23777,
+    "p(99)": 34589.17,
+    "max": 35333
+   },
+   "failed": {
+    "hold": 2104,
+    "checkout": 90,
+    "pay": 0
+   }
+  },
+  {
+   "from": 105,
+   "ok": 2523,
+   "done_ms": {
+    "count": 2523,
+    "med": 22675,
+    "p(99)": 39839.36,
+    "max": 40537
+   },
+   "failed": {
+    "hold": 355,
+    "checkout": 142,
+    "pay": 0
+   }
+  },
+  {
+   "from": 110,
+   "ok": 2116,
+   "done_ms": {
+    "count": 2116,
+    "med": 9432,
+    "p(99)": 43187.899999999994,
+    "max": 44321
+   },
+   "failed": {
+    "hold": 209,
+    "checkout": 94,
+    "pay": 0
+   }
+  }
+ ],
+ "ledgerWaitS": 1,
+ "invariantsOk": true,
+ "db": {
+  "holdsInDb": 35273,
+  "users": 35273,
+  "sold": 2546
+ },
+ "orders": {
+  "TICKET_ISSUED": 2546
+ },
+ "sqlViolations": 0,
+ "viewers": {
+  "viewers": 600,
+  "broken": 400,
+  "refused": 0,
+  "backAfterS": {
+   "p50": 11.460429906845093,
+   "max": 19.282883405685425
+  },
+  "longestSilenceS": 17.2
+ }
+}

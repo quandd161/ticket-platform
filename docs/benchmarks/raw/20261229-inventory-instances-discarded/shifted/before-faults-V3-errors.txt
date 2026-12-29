@@ -1,0 +1,4 @@
+     71 hold 503 {\"type\":\"https://ticketing.local/problems/service-unavailable\",\"title\":\"service-unavailable\",\"status\":503,\"detail\":\"This part of the system is not available, re" source
+     67 hold 0 request timeout" source
+     12 checkout 503 {\"detail\":\"The inventory service did not answer, retry shortly\",\"status\":503,\"title\":\"service-unavailable\",\"type\":\"https://ticketing.local/problems/service-unav" source
+      1 pay 503 {\"detail\":\"The payment gateway did not answer, retry shortly\",\"status\":503,\"title\":\"gateway-unavailable\",\"type\":\"https://ticketing.local/problems/gateway-unavai" source
