@@ -1,0 +1,133 @@
+{
+ "holdsPerSecond": 1,
+ "buysPerSecond": 61.9,
+ "seconds": 20,
+ "step": 5,
+ "acknowledged": 1258,
+ "replayed": 0,
+ "paid": 1238,
+ "dropped": 146,
+ "gaveUp": {
+  "hold": 0,
+  "checkout": 0,
+  "pay": 0,
+  "browse": 0
+ },
+ "doneMs": {
+  "hold": {
+   "med": 13,
+   "p(99)": 392,
+   "max": 557,
+   "count": 1258
+  },
+  "checkout": {
+   "count": 1238,
+   "med": 688.5,
+   "p(99)": 2578.669999999999,
+   "max": 3876
+  },
+  "pay": {
+   "count": 2476,
+   "med": 635,
+   "p(99)": 3118,
+   "max": 4957
+  },
+  "browse": {
+   "count": 3855,
+   "med": 164,
+   "p(99)": 2959.6000000000004,
+   "max": 3436
+  }
+ },
+ "timeline": [
+  {
+   "from": 0,
+   "ok": 318,
+   "done_ms": {
+    "count": 318,
+    "med": 1510,
+    "p(99)": 3156.499999999999,
+    "max": 4251
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 5,
+   "ok": 309,
+   "done_ms": {
+    "count": 309,
+    "med": 2182,
+    "p(99)": 4078.6,
+    "max": 4632
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 10,
+   "ok": 186,
+   "done_ms": {
+    "count": 186,
+    "med": 3232.5,
+    "p(99)": 5735.600000000006,
+    "max": 6944
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 15,
+   "ok": 260,
+   "done_ms": {
+    "p(99)": 6563.7100000000055,
+    "max": 9509,
+    "count": 260,
+    "med": 3342
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 20,
+   "ok": 165,
+   "done_ms": {
+    "count": 165,
+    "med": 2833,
+    "p(99)": 4804.199999999996,
+    "max": 5141
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  }
+ ],
+ "cpuS": {
+  "core-1": 17.7,
+  "inventory-1": 4.7,
+  "gateway-1": 1.9,
+  "postgres-1": 19.2,
+  "redpanda-1": 1.0
+ },
+ "instances": 1,
+ "ledgerWaitS": 0
+}

@@ -155,15 +155,16 @@ services:
     build: .
     environment: &service-env
       SPRING_PROFILES_ACTIVE: core
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${CORE_DB_POOL:-20}   # Postgres nhận tối đa 200 kết nối, chung cho mọi service và mọi instance
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_PREFIX:-}core
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       SPRING_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
       REDIS_DB: ${SPLIT_REDIS_DB:-1}
       TOPIC_PREFIX: ${SPLIT_TOPIC_PREFIX:-split.}
-      TICKETING_REMOTE_CORE_URL: http://core:8080
-      TICKETING_REMOTE_INVENTORY_URL: http://gateway:8081   # inventory có thể có nhiều instance
-      TICKETING_REMOTE_QUEUE_URL: http://queue:8080
+      TICKETING_REMOTE_CORE_URL: http://gateway:8082   # service nào cũng có thể có nhiều instance, nên gọi nhau qua gateway
+      TICKETING_REMOTE_INVENTORY_URL: http://gateway:8081
+      TICKETING_REMOTE_QUEUE_URL: http://gateway:8083
       TICKETING_INVENTORY_GA_STRATEGY: ${GA_STRATEGY:-V2B_COMMIT_TOGETHER}
       TICKETING_INVENTORY_GA_BUCKETS: ${GA_BUCKETS:-16}
       TICKETING_INVENTORY_SEATS_STRATEGY: ${SEAT_STRATEGY:-CONDITIONAL_UPDATE}
@@ -185,6 +186,7 @@ services:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=1 -XX:+ExitOnOutOfMemoryError
     cpus: ${CORE_CPUS:-0.75}
     mem_limit: 640m
+    deploy: { replicas: "${CORE_REPLICAS:-1}" }   # gateway tự thấy instance mới trong 5 giây. NOTIFICATION_RATE tính cho từng instance: tăng thì chia nó ra
     restart: unless-stopped   # chết thì tự sống lại và làm tiếp các lệnh đang chờ
     stop_grace_period: 20s
     healthcheck: &service-health
@@ -222,6 +224,7 @@ services:
     environment:
       <<: *service-env
       SPRING_PROFILES_ACTIVE: queue
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 20
       # Một CPU chịu được ~7.000–10.000 lượt hỏi mỗi giây. Tăng QUEUE_CPUS thì tăng theo
       QUEUE_ASKS_PER_SECOND: ${QUEUE_ASKS_PER_SECOND:-1500}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=${QUEUE_JVM_CPUS:-1} -XX:+ExitOnOutOfMemoryError

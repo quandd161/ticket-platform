@@ -1,0 +1,135 @@
+{
+ "holdsPerSecond": 1,
+ "buysPerSecond": 203.1,
+ "seconds": 20,
+ "step": 5,
+ "acknowledged": 4082,
+ "replayed": 0,
+ "paid": 4061,
+ "dropped": 0,
+ "gaveUp": {
+  "hold": 0,
+  "checkout": 0,
+  "pay": 0,
+  "browse": 0
+ },
+ "doneMs": {
+  "hold": {
+   "count": 4082,
+   "med": 16,
+   "p(99)": 170.95000000000027,
+   "max": 373
+  },
+  "checkout": {
+   "max": 1152,
+   "count": 4061,
+   "med": 216,
+   "p(99)": 732.0000000000005
+  },
+  "pay": {
+   "p(99)": 821,
+   "max": 1416,
+   "count": 8122,
+   "med": 194.5
+  },
+  "browse": {
+   "max": 878,
+   "count": 4001,
+   "med": 24,
+   "p(99)": 399
+  }
+ },
+ "timeline": [
+  {
+   "from": 0,
+   "ok": 713,
+   "done_ms": {
+    "count": 713,
+    "med": 647,
+    "p(99)": 1446.8,
+    "max": 1604
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 5,
+   "ok": 1053,
+   "done_ms": {
+    "count": 1053,
+    "med": 678,
+    "p(99)": 1376.8400000000001,
+    "max": 1589
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 10,
+   "ok": 1015,
+   "done_ms": {
+    "max": 1822,
+    "count": 1015,
+    "med": 723,
+    "p(99)": 1429.9
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 15,
+   "ok": 954,
+   "done_ms": {
+    "max": 1947,
+    "count": 954,
+    "med": 745.5,
+    "p(99)": 1418.9900000000005
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 20,
+   "ok": 326,
+   "done_ms": {
+    "count": 326,
+    "med": 942.5,
+    "p(99)": 1684.25,
+    "max": 1996
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  }
+ ],
+ "cpuS": {
+  "core-1": 16.1,
+  "core-2": 15.7,
+  "core-3": 16.4,
+  "inventory-1": 9.0,
+  "gateway-1": 2.8,
+  "postgres-1": 37.9,
+  "redpanda-1": 1.0
+ },
+ "instances": 3,
+ "ledgerWaitS": 1
+}

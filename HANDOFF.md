@@ -355,13 +355,28 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - `DB_RTT_MS=1 scripts/bench-ga.sh` đo với database ở xa.
 - Chưa rõ: 5/12 lượt cùng máy chậm hẳn, ở cả hai bản.
 
+### Đã xong (phiên 2026-12-29 — nhiều instance cho `core`)
+
+- `CORE_REPLICAS=3 CORE_DB_POOL=7 docker compose --profile split up -d` (ADR-0016 mục 9). Code Java không đổi; sửa gateway, địa chỉ nội bộ của `core` (cổng 8082 của gateway) và Prometheus. 410 test pass.
+- Kết quả (`docs/benchmarks/2026-12-29-core-instances.md`), dừng/giết/treo từng instance: 3.457 và 4.840 lần gọi lỗi → 13 và 21. Tiền, đơn, vé khớp ở mọi lượt. Bản cũ sập lúc instance **quay lại** với JVM nguội, không phải lúc mất nó.
+- 2 instance bán nhanh gấp 2–3 lần 1 instance; instance thứ ba không nhanh thêm vì Postgres 2 CPU chạm trần. Lúc một instance bị treo, tốc độ có lúc còn ~70%, có người chờ 12 giây.
+- **Máy khác sau khi pull:** `docker compose restart prometheus`; đang chạy bản tách thì tạo lại cả `core`, `queue`, `inventory` và gateway (địa chỉ `core` đã đổi).
+
+### Đã xong (phiên 2026-12-29 — mất nguyên một máy, nhiều instance cho cả ba service)
+
+- `CORE_REPLICAS=3 INVENTORY_REPLICAS=3 QUEUE_REPLICAS=3 CORE_DB_POOL=7 INVENTORY_DB_POOL=7 docker compose --profile split up -d` (ADR-0016 mục 10). Code Java không đổi.
+- Kết quả (`docs/benchmarks/2026-12-29-all-instances.md`), dừng/giết/treo cả máy, v2b và v3: 7–80 lần gọi lỗi mỗi lượt, không ai bỏ cuộc, tiền, đơn, vé khớp. 3 máy bán nhanh gấp ~3 lần 1 máy (151–186 so với 47–70 đơn/giây); v3 không nhanh hơn v2b.
+- Đã sửa: `inventory` vừa bật lại có lúc từ chối giữ vé tới 12 giây vì hỏi trúng `queue` cũng đang bật. Giờ đi qua cổng 8083 của gateway.
+- **Mọi batch đo ngày 29/12 trước 17:03 bị nhiễu** vì hai container `pixel-canvas` khởi động lại vô tận (781 lỗi so với 48 khi đã dừng chúng). Các lượt "chưa rõ vì sao" của ngày hôm đó nên đo lại trước khi đi tìm nguyên nhân khác.
+- **Máy khác sau khi pull:** đang chạy bản tách thì tạo lại `inventory` và gateway.
+
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
-4. Còn hở từ P5: chưa thử nhiều instance cho `core` (`queue`, `inventory` đã xong; cả hai đều chưa biết 3 instance nhanh hơn 2 bao nhiêu);
+4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; `queue` vẫn bị gateway gạch tên sau một lần lỗi (`max_fails=1`), chưa thử lúc quá tải;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.

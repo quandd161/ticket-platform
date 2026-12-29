@@ -625,7 +625,7 @@ flowchart LR
 | Được | Mất |
 |---|---|
 | Người xem sự kiện không bị bão giữ vé làm chậm (p50 từ 93–380 ms còn 1–2 ms với v2b) | v3 chậm khoảng 3 lần nếu giữ nguyên tổng CPU |
-| Chạy nhiều instance `queue`, và `inventory` (với v3 hoặc v2b mặc định) | Thêm khoảng 1 GB RAM, tốn CPU hơn mỗi đơn |
+| Chạy nhiều instance `queue`, `core`, và `inventory` (với v3 hoặc v2b mặc định): [mất nguyên một trong ba máy vẫn bán được vé](benchmarks/2026-12-29-all-instances.md) | Thêm khoảng 1 GB RAM, tốn CPU hơn mỗi đơn |
 | Một service chết không kéo theo cả hệ thống | Khó hiểu và khó gỡ lỗi hơn |
 
 Bản một tiến trình vẫn là mặc định.
@@ -825,4 +825,4 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 | [CLAUDE.md](../CLAUDE.md) | Quy ước code và các bẫy đã gặp |
 | [design/](design) | Mô hình dữ liệu, API, sơ đồ trình tự |
 | [adr/](adr/README.md) | 27 quyết định kiến trúc, kèm phương án đã loại và lý do |
-| [benchmarks/](benchmarks) | 25 báo cáo đo |
+| [benchmarks/](benchmarks) | 28 báo cáo đo |

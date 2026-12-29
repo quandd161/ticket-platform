@@ -71,6 +71,19 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 - Với v2b, thêm instance chỉ để bền hơn, không nhanh hơn ([đo](../benchmarks/2026-12-29-v2b-commit-together.md)). Các chiến lược Postgres khác (v0–v2, `V2B_LOCK_LATE*`, v2c) thì chạy một instance: khoá dòng kho chờ client gửi `COMMIT`,
   nên một instance treo hay nguội làm mọi instance khác đứng theo.
 
+**9. Nhiều instance cho `core`** (2026-12-29): `CORE_REPLICAS=3 CORE_DB_POOL=7`. Không phải sửa code Java: job nào cũng đã chịu được nhiều instance (khoá trong Postgres, `SKIP LOCKED`, hoặc compare-and-set).
+- Gateway chia cho instance đang ít việc nhất, và hỏi instance khác đúng một lần. `POST` chỉ được gửi lại ở những API mà gửi hai lần vẫn ra một kết quả: checkout, trả tiền, mua vé bán lại, webhook thanh toán, soát vé.
+  API admin và cổng thanh toán giả thì không gửi lại, trừ khi chưa nối được tới instance.
+- `inventory` gọi `core` qua cổng nội bộ 8082 của gateway, cùng lý do với cổng 8081 ở mục 8.
+- Tốc độ gửi thư (`NOTIFICATION_RATE`, 200 thư/giây) tính riêng cho từng instance. Nhà cung cấp thư có trần thì chạy N instance phải chia nó cho N.
+- Từ 2 instance trở lên thì Postgres là chỗ nghẽn ([đo](../benchmarks/2026-12-29-core-instances.md)). Instance thứ ba chỉ để bền hơn.
+- Instance bị treo mà chưa chết: đơn thuộc phần Kafka của nó phải chờ ít nhất 10 giây (hết session của consumer) mới có instance khác nhận.
+
+**10. Nhiều instance cho cả ba service** (2026-12-29): `CORE_REPLICAS=3 INVENTORY_REPLICAS=3 QUEUE_REPLICAS=3 CORE_DB_POOL=7 INVENTORY_DB_POOL=7`, với v2b hoặc v3.
+- Mất nguyên một máy (mỗi máy một instance của từng service) thì vẫn bán được: vài chục lần gọi lỗi, không ai phải bỏ cuộc, tiền và vé khớp ([đo](../benchmarks/2026-12-29-all-instances.md)).
+- `inventory` hỏi danh sách phòng chờ của `queue` qua cổng nội bộ 8083 của gateway. Hỏi thẳng qua DNS thì có thể trúng instance cũng đang khởi động, và `inventory` từ chối giữ vé tới 12 giây. Vậy là **mọi lời gọi HTTP giữa các service đều qua gateway**.
+- Mua trọn vẹn thì nghẽn ở CPU của `core`, nên chọn v3 không làm nó nhanh hơn.
+
 ## Phương án đã cân nhắc
 
 | Phương án | Lý do không chọn |
@@ -95,7 +108,7 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 - **Chưa cô lập hạ tầng.** Postgres, Redis và Redpanda vẫn dùng chung; một cái chết là cả ba service dính.
 - `/api/admin/invariants` giờ ghép số từ hai DB, không cùng một thời điểm. Chỉ chính xác khi hệ thống đã yên.
 - `INTERNAL_TOKEN` là khoá chung, mặc định dùng cho dev. Chạy thật phải đặt giá trị khác; chưa có mTLS.
-- Chưa có tracing xuyên service, chưa thử nhiều instance cho `core` (`queue`: ADR-0014 mục 9, `inventory`: mục 8).
+- Chưa có tracing xuyên service. Gateway, Postgres, Redis, Redpanda vẫn chỉ có một.
 - **Không chuyển dữ liệu** từ DB monolith sang ba DB mới. Bản tách bắt đầu với DB trống.
 - Số migration dùng chung cho mọi thư mục (`db/migration`, `db/core`, `db/inventory`).
 
@@ -105,4 +118,4 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 - `ServiceSchemaTests`: schema ba DB khớp với monolith. `ModularityTests`: ranh giới module.
 - `scripts/bench-split.sh`: giữ vé, cô lập tải, giết inventory và core lúc tiền đang về ([báo cáo](../benchmarks/2026-12-23-p5-split.md)). Tóm tắt: cùng 2 CPU thì v3 chậm hơn
   monolith ~3 lần, v2b ngang nhau; người xem sự kiện không còn bị bão giữ vé làm chậm; giết service không làm lệch tiền và vé.
-- `scripts/bench-inventory-instances.sh`: nhiều instance `inventory`, dừng, giết, treo từng cái ([báo cáo](../benchmarks/2026-12-29-inventory-instances.md)).
+- `scripts/bench-inventory-instances.sh`: nhiều instance `inventory`, dừng, giết, treo từng cái ([báo cáo](../benchmarks/2026-12-29-inventory-instances.md)); `SERVICE=core` làm vậy với `core` ([báo cáo](../benchmarks/2026-12-29-core-instances.md)), `SERVICE=all` làm mất cả máy ([báo cáo](../benchmarks/2026-12-29-all-instances.md)).

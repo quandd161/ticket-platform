@@ -1,0 +1,566 @@
+{
+ "holdsPerSecond": 10,
+ "buysPerSecond": 40,
+ "seconds": 120,
+ "step": 5,
+ "acknowledged": 5942,
+ "replayed": 0,
+ "paid": 4741,
+ "dropped": 60,
+ "gaveUp": {
+  "hold": 0,
+  "checkout": 0,
+  "pay": 0,
+  "browse": 0,
+  "queue": 0
+ },
+ "roomMs": {
+  "p(99)": 3028,
+  "max": 7063,
+  "count": 5942,
+  "med": 2007
+ },
+ "doneMs": {
+  "hold": {
+   "count": 5942,
+   "med": 4,
+   "p(99)": 40.590000000000146,
+   "max": 5004
+  },
+  "checkout": {
+   "count": 4741,
+   "med": 25,
+   "p(99)": 666.6000000000022,
+   "max": 6199
+  },
+  "pay": {
+   "med": 12,
+   "p(99)": 378.1900000000005,
+   "max": 11006,
+   "count": 9482
+  },
+  "browse": {
+   "count": 12001,
+   "med": 2,
+   "p(99)": 103,
+   "max": 6015
+  },
+  "queue": {
+   "max": 5056,
+   "count": 22368,
+   "med": 1,
+   "p(99)": 31.32999999999811
+  }
+ },
+ "timeline": [
+  {
+   "from": 0,
+   "ok": 136,
+   "done_ms": {
+    "count": 136,
+    "med": 2016.5,
+    "p(99)": 3131.1,
+    "max": 3147
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 5,
+   "ok": 216,
+   "done_ms": {
+    "count": 216,
+    "med": 2016,
+    "p(99)": 3019,
+    "max": 3086
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 10,
+   "ok": 154,
+   "done_ms": {
+    "count": 154,
+    "med": 2078,
+    "p(99)": 3187.47,
+    "max": 4037
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 1,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 15,
+   "ok": 224,
+   "done_ms": {
+    "count": 224,
+    "med": 2053.5,
+    "p(99)": 3368.09,
+    "max": 3429
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 20,
+   "ok": 174,
+   "done_ms": {
+    "med": 2062.5,
+    "p(99)": 3233.81,
+    "max": 3258,
+    "count": 174
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 25,
+   "ok": 211,
+   "done_ms": {
+    "count": 211,
+    "med": 2073,
+    "p(99)": 3252,
+    "max": 3258
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 30,
+   "ok": 184,
+   "done_ms": {
+    "count": 184,
+    "med": 2058,
+    "p(99)": 4811.229999999993,
+    "max": 5440
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 35,
+   "ok": 229,
+   "done_ms": {
+    "count": 229,
+    "med": 2036,
+    "p(99)": 3207.72,
+    "max": 3429
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 40,
+   "ok": 172,
+   "done_ms": {
+    "med": 2033.5,
+    "p(99)": 3188.7999999999997,
+    "max": 3220,
+    "count": 172
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 45,
+   "ok": 227,
+   "done_ms": {
+    "count": 227,
+    "med": 2036,
+    "p(99)": 4087.7,
+    "max": 4149
+   },
+   "failed": {
+    "hold": 4,
+    "checkout": 3,
+    "pay": 1,
+    "browse": 5,
+    "queue": 0
+   }
+  },
+  {
+   "from": 50,
+   "ok": 169,
+   "done_ms": {
+    "count": 169,
+    "med": 2042,
+    "p(99)": 3189.24,
+    "max": 3229
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 55,
+   "ok": 194,
+   "done_ms": {
+    "med": 2104.5,
+    "p(99)": 3607.9699999999993,
+    "max": 3922,
+    "count": 194
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 60,
+   "ok": 202,
+   "done_ms": {
+    "med": 2458.5,
+    "p(99)": 3947.9300000000003,
+    "max": 4051,
+    "count": 202
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 65,
+   "ok": 210,
+   "done_ms": {
+    "p(99)": 3761.2999999999997,
+    "max": 3931,
+    "count": 210,
+    "med": 2163
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 70,
+   "ok": 196,
+   "done_ms": {
+    "count": 196,
+    "med": 2148,
+    "p(99)": 4502.100000000006,
+    "max": 5163
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 75,
+   "ok": 229,
+   "done_ms": {
+    "count": 229,
+    "med": 2054,
+    "p(99)": 3216.16,
+    "max": 3402
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 80,
+   "ok": 174,
+   "done_ms": {
+    "max": 3216,
+    "count": 174,
+    "med": 2047,
+    "p(99)": 3169.4200000000005
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 85,
+   "ok": 192,
+   "done_ms": {
+    "med": 2067,
+    "p(99)": 3206.26,
+    "max": 3277,
+    "count": 192
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 90,
+   "ok": 189,
+   "done_ms": {
+    "p(99)": 8110.240000000001,
+    "max": 8228,
+    "count": 189,
+    "med": 2099
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 95,
+   "ok": 226,
+   "done_ms": {
+    "count": 226,
+    "med": 2034.5,
+    "p(99)": 9402.25,
+    "max": 13257
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 2,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 100,
+   "ok": 182,
+   "done_ms": {
+    "count": 182,
+    "med": 2036,
+    "p(99)": 4534.259999999999,
+    "max": 4919
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 105,
+   "ok": 238,
+   "done_ms": {
+    "med": 2054.5,
+    "p(99)": 3178.04,
+    "max": 3225,
+    "count": 238
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 110,
+   "ok": 164,
+   "done_ms": {
+    "med": 2026,
+    "p(99)": 3133.2200000000003,
+    "max": 3141,
+    "count": 164
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 115,
+   "ok": 230,
+   "done_ms": {
+    "count": 230,
+    "med": 2022,
+    "p(99)": 3051.13,
+    "max": 3058
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  },
+  {
+   "from": 120,
+   "ok": 19,
+   "done_ms": {
+    "count": 19,
+    "med": 3020,
+    "p(99)": 3854.8,
+    "max": 4033
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0,
+    "queue": 0
+   }
+  }
+ ],
+ "ledgerWaitS": 0,
+ "invariantsOk": true,
+ "db": {
+  "holdsInDb": 5942,
+  "users": 5942,
+  "sold": 4741
+ },
+ "orders": {
+  "TICKET_ISSUED": 4741
+ },
+ "sqlViolations": 0,
+ "paymentToTicketS": {
+  "orders": 4741,
+  "p50": 0.41,
+  "p99": 12.016000000000004,
+  "max": 15.75,
+  "over10s": 231
+ },
+ "viewers": {
+  "viewers": 50,
+  "broken": 42,
+  "refused": 7,
+  "backAfterS": {
+   "p50": 2.1941983699798584,
+   "max": 3.753220796585083
+  },
+  "longestSilenceS": 15.3,
+  "slowest": [
+   {
+    "backAfterS": 3.8,
+    "lostAt": 1798539872,
+    "tried": [
+     [
+      1.0,
+      "HTTP/1.1 503 Service Temporarily Unavailable"
+     ]
+    ]
+   },
+   {
+    "backAfterS": 3.2,
+    "lostAt": 1798539837,
+    "tried": [
+     [
+      0.0,
+      "HTTP/1.1 503"
+     ],
+     [
+      0.0,
+      "HTTP/1.1 503"
+     ]
+    ]
+   },
+   {
+    "backAfterS": 2.9,
+    "lostAt": 1798539872,
+    "tried": []
+   },
+   {
+    "backAfterS": 2.9,
+    "lostAt": 1798539837,
+    "tried": [
+     [
+      0.0,
+      "HTTP/1.1 503"
+     ],
+     [
+      0.0,
+      "HTTP/1.1 503"
+     ]
+    ]
+   },
+   {
+    "backAfterS": 2.9,
+    "lostAt": 1798539837,
+    "tried": []
+   }
+  ]
+ },
+ "fsyncMs": {
+  "samples": 2531,
+  "p50": 0.65,
+  "p99": 4.7,
+  "max": 157.5
+ }
+}

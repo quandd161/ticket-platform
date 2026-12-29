@@ -34,7 +34,7 @@ scripts/bench-pricing.sh          # giá động (PART=cost ~5 phút, PART=marke
 scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, bốc thăm (~4 phút)
 scripts/bench-queue-crowd.sh      # 500.000 người trong phòng chờ cùng hỏi tiến độ (~4,5 phút; ARRIVE="-60:0" = tự vào hàng trong 60 giây trước giờ mở;
                                   # REPLICAS="3 2" = nhiều instance, FAULTS=1 = giết và treo từng instance)
-scripts/bench-inventory-instances.sh   # nhiều instance inventory: dừng, giết, treo từng cái (PART=faults ~4 phút, PART=scale ~4 phút; STRATEGY=, INVENTORY_DB_POOL=7)
+scripts/bench-inventory-instances.sh   # nhiều instance inventory, SERVICE=core, hoặc SERVICE=all (mất cả máy, mọi người qua phòng chờ): dừng, giết, treo từng cái (PART=faults ~4 phút, PART=scale ~4 phút; STRATEGY=, INVENTORY_DB_POOL=7)
 scripts/dashboard.sh up|status|down [db]   # Debezium + service dashboard
 scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
 scripts/bench-cost.sh             # CPU/RAM/commit mỗi đơn và lúc yên (~2 phút mỗi cấu hình; JFR=1 ghi hồ sơ CPU)
@@ -96,8 +96,8 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   hay tài khoản ra Kafka. Đơn thành `PAID` phải đặt `paid_at`.
 - Kết nối tới thứ có thể biến mất (ADR-0021) phải có giới hạn chờ. Câu SQL dài hơn 30 giây sẽ bị cắt (`DB_SOCKET_TIMEOUT`);
   transaction ngừng gửi lệnh quá 3 giây sẽ bị Postgres huỷ (`DB_IDLE_TRANSACTION_TIMEOUT`).
-- Nhiều instance (ADR-0016 mục 8): `inventory` chỉ khi chạy v3 hoặc v2b mặc định (`V2B_COMMIT_TOGETHER`), và giữ tổng kết nối Postgres khoảng 20 (`INVENTORY_DB_POOL`). API mới của `inventory` phải thêm vào `infra/gateway/nginx.conf`; chỉ cho gửi lại sang
-  instance khác khi gửi hai lần cũng ra cùng kết quả. Job mới phải chịu được nhiều instance chạy cùng lúc.
+- Nhiều instance (ADR-0016 mục 8–10): service gọi nhau bằng HTTP thì qua cổng nội bộ của gateway (8081 `inventory`, 8082 `core`, 8083 `queue`), không qua DNS. `core` thì giảm `CORE_DB_POOL` khi tăng `CORE_REPLICAS`, và chia `NOTIFICATION_RATE` cho số instance. `inventory` chỉ khi chạy v3 hoặc v2b mặc định (`V2B_COMMIT_TOGETHER`), và giữ tổng kết nối Postgres khoảng 20 (`INVENTORY_DB_POOL`). API mới của `inventory` phải thêm vào `infra/gateway/nginx.conf`; chỉ cho gửi lại sang
+  instance khác khi gửi hai lần cũng ra cùng kết quả (`POST` mới của `core` như vậy thì thêm vào regex ở cùng file). Job mới phải chịu được nhiều instance chạy cùng lúc.
 - Nhiều vùng (ADR-0024, module `region`): COMMIT mặc định không chờ vùng kia. Việc không rút lại được (nhận tiền, cho xem QR, chuyển tiền ra) phải gọi `Standby.awaitCopied()`
   ngoài transaction, hoặc `commitWhenCopied()` trong transaction **không giữ dòng nóng**. Job mới tự động chỉ chạy ở vùng chủ; job làm mới bộ nhớ cho người xem thì gắn `@RunsOnStandby`.
   ID mới lấy từ `Ids` hoặc sequence, đừng tự sinh: cửa vào đọc số cụm trong ID. API đọc công khai mới muốn đọc tại chỗ thì thêm vào `edge.conf.template` (`$anywhere`).
@@ -114,6 +114,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - **Benchmark chỉ so trong cùng một batch, trên cùng một máy.** Số đo dao động ±20–30% giữa các phiên; mỗi batch có
   `machine.json`. Lần chạy < 15s thì số Prometheus (scrape 5s) không tin được.
 - **SSD máy chính tự chậm từng đợt**: fsync 0,6 → 10–29 ms, cả khi không tải; máy còn hay chạy dự án khác. Số ghi xấu bất thường thì chạy `scripts/bench_fsync.py` trước khi đi tìm lỗi trong code.
+- **Trước khi đo, xem `docker stats` có container của dự án khác đang ăn CPU không**, nhất là loại khởi động lại vô tận (`docker inspect -f '{{.RestartCount}}'`). Ngày 29/12 hai container như vậy làm số lỗi tăng từ 48 lên 781. Hỏi user trước khi dừng chúng.
 - **Idempotency-Key phải khác nhau giữa các lần chạy / lượt test**, nếu không server trả lại hold cũ (replay) và kết quả sai.
 - Heap của JVM trong container: chừa ~280 MB ngoài heap. Container bị giết vì hết RAM thì `docker inspect` có `OOMKilled=true`, log app không ghi gì.
 - Mỗi Redpanda giành ~11.000 AIO của máy (trần 65.536): nhiều container test chạy cùng lúc thì chết với mã 139. `RedisKafkaContainers.newRedpanda()` đã hạ mức này.

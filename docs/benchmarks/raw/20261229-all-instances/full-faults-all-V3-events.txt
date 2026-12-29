@@ -1,0 +1,11 @@
+10 dừng hẳn hoi ticketing-instances-core-1 ticketing-instances-inventory-1 ticketing-instances-queue-1
+11 đã dừng
+36 ticketing-instances-inventory-1 trả lời lại
+39 ticketing-instances-core-1 trả lời lại
+45 giết ticketing-instances-core-2 ticketing-instances-inventory-2 ticketing-instances-queue-2
+51 ticketing-instances-queue-1 trả lời lại
+78 ticketing-instances-inventory-2 trả lời lại
+83 ticketing-instances-core-2 trả lời lại
+85 treo ticketing-instances-core-3 ticketing-instances-inventory-3 ticketing-instances-queue-3
+91 ticketing-instances-queue-2 trả lời lại
+100 hết treo ticketing-instances-core-3 ticketing-instances-inventory-3 ticketing-instances-queue-3

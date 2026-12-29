@@ -1,0 +1,133 @@
+{
+ "holdsPerSecond": 1,
+ "buysPerSecond": 91.8,
+ "seconds": 20,
+ "step": 5,
+ "acknowledged": 1855,
+ "replayed": 0,
+ "paid": 1835,
+ "dropped": 56,
+ "gaveUp": {
+  "hold": 0,
+  "checkout": 0,
+  "pay": 0,
+  "browse": 0
+ },
+ "doneMs": {
+  "hold": {
+   "count": 1855,
+   "med": 7,
+   "p(99)": 421.9200000000001,
+   "max": 543
+  },
+  "checkout": {
+   "count": 1835,
+   "med": 473,
+   "p(99)": 1900.5400000000016,
+   "max": 2810
+  },
+  "pay": {
+   "med": 431,
+   "p(99)": 2095.5499999999997,
+   "max": 4467,
+   "count": 3670
+  },
+  "browse": {
+   "count": 3945,
+   "med": 93,
+   "p(99)": 1172.9199999999996,
+   "max": 2566
+  }
+ },
+ "timeline": [
+  {
+   "from": 0,
+   "ok": 302,
+   "done_ms": {
+    "p(99)": 3215.680000000001,
+    "max": 3698,
+    "count": 302,
+    "med": 1653.5
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 1,
+    "browse": 0
+   }
+  },
+  {
+   "from": 5,
+   "ok": 302,
+   "done_ms": {
+    "count": 302,
+    "med": 2212,
+    "p(99)": 4805.010000000001,
+    "max": 5069
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 10,
+   "ok": 514,
+   "done_ms": {
+    "count": 514,
+    "med": 1497.5,
+    "p(99)": 3752.0200000000013,
+    "max": 5831
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 15,
+   "ok": 504,
+   "done_ms": {
+    "p(99)": 2820.199999999998,
+    "max": 3622,
+    "count": 504,
+    "med": 1411
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 20,
+   "ok": 213,
+   "done_ms": {
+    "max": 3140,
+    "count": 213,
+    "med": 1685,
+    "p(99)": 2858.24
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  }
+ ],
+ "cpuS": {
+  "core-1": 21.2,
+  "inventory-1": 5.6,
+  "gateway-1": 2.1,
+  "postgres-1": 23.2,
+  "redpanda-1": 1.3
+ },
+ "instances": 1,
+ "ledgerWaitS": 0
+}

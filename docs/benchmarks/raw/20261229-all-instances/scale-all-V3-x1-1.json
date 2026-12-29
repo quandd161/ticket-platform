@@ -1,0 +1,142 @@
+{
+ "holdsPerSecond": 1,
+ "buysPerSecond": 46.8,
+ "seconds": 20,
+ "step": 5,
+ "acknowledged": 955,
+ "replayed": 0,
+ "paid": 935,
+ "dropped": 204,
+ "gaveUp": {
+  "hold": 0,
+  "checkout": 0,
+  "pay": 0,
+  "browse": 0
+ },
+ "roomMs": null,
+ "doneMs": {
+  "hold": {
+   "count": 955,
+   "med": 3,
+   "p(99)": 198.92000000000007,
+   "max": 300
+  },
+  "checkout": {
+   "count": 935,
+   "med": 977,
+   "p(99)": 3446.1799999999976,
+   "max": 4888
+  },
+  "pay": {
+   "med": 900.5,
+   "p(99)": 4009.399999999998,
+   "max": 6195,
+   "count": 1870
+  },
+  "browse": {
+   "med": 260,
+   "p(99)": 2081.12,
+   "max": 4164,
+   "count": 3797
+  }
+ },
+ "timeline": [
+  {
+   "from": 0,
+   "ok": 175,
+   "done_ms": {
+    "count": 175,
+    "med": 2257,
+    "p(99)": 4479.039999999999,
+    "max": 4569
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 5,
+   "ok": 203,
+   "done_ms": {
+    "count": 203,
+    "med": 3590,
+    "p(99)": 6884.999999999991,
+    "max": 7617
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 1,
+    "browse": 0
+   }
+  },
+  {
+   "from": 10,
+   "ok": 186,
+   "done_ms": {
+    "count": 186,
+    "med": 3418,
+    "p(99)": 7661.850000000001,
+    "max": 9400
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 2,
+    "browse": 0
+   }
+  },
+  {
+   "from": 15,
+   "ok": 208,
+   "done_ms": {
+    "max": 8508,
+    "count": 208,
+    "med": 3798,
+    "p(99)": 7674.950000000002
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 1,
+    "browse": 0
+   }
+  },
+  {
+   "from": 20,
+   "ok": 163,
+   "done_ms": {
+    "med": 2806,
+    "p(99)": 6935.799999999996,
+    "max": 8698,
+    "count": 163
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  }
+ ],
+ "cpuS": {
+  "core-1": 24.1,
+  "inventory-1": 8.4,
+  "queue-1": 0.4,
+  "gateway-1": 1.7,
+  "postgres-1": 15.0,
+  "redpanda-1": 1.4
+ },
+ "instances": 1,
+ "ledgerWaitS": 0,
+ "hostIdle": 0.67,
+ "fsyncMs": {
+  "samples": 522,
+  "p50": 0.65,
+  "p99": 2.6,
+  "max": 136.5
+ }
+}

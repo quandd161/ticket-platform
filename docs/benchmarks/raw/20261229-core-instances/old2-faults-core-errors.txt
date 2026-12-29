@@ -1,0 +1,11 @@
+     25 browse 0 request timeout" source
+     19 checkout 503 {\"detail\":\"The inventory service did not answer, retry shortly\",\"status\":503,\"title\":\"service-unavailable\",\"type\":\"https://ticketing.local/problems/service-unav" source
+     14 pay 503 {\"detail\":\"The payment gateway did not answer, retry shortly\",\"status\":503,\"title\":\"gateway-unavailable\",\"type\":\"https://ticketing.local/problems/gateway-unavai" source
+      8 hold 503 {\"type\":\"https://ticketing.local/problems/service-unavailable\",\"title\":\"service-unavailable\",\"status\":503,\"detail\":\"This part of the system is not available, re" source
+      6 pay 503 {\"detail\":\"Data store unavailable or connection pool exhausted\",\"status\":503,\"title\":\"overloaded\",\"type\":\"https://ticketing.local/problems/overloaded\"}" source
+      5 browse 503 {\"type\":\"https://ticketing.local/problems/service-unavailable\",\"title\":\"service-unavailable\",\"status\":503,\"detail\":\"This part of the system is not available, re" source
+      4 browse 503 {\"detail\":\"Data store unavailable or connection pool exhausted\",\"status\":503,\"title\":\"overloaded\",\"type\":\"https://ticketing.local/problems/overloaded\"}" source
+      3 checkout 503 {\"detail\":\"Data store unavailable or connection pool exhausted\",\"status\":503,\"title\":\"overloaded\",\"type\":\"https://ticketing.local/problems/overloaded\"}" source
+      1 pay 503 {\"type\":\"https://ticketing.local/problems/service-unavailable\",\"title\":\"service-unavailable\",\"status\":503,\"detail\":\"This part of the system is not available, re" source
+      1 pay 0 request timeout" source
+      1 checkout 503 {\"type\":\"https://ticketing.local/problems/service-unavailable\",\"title\":\"service-unavailable\",\"status\":503,\"detail\":\"This part of the system is not available, re" source

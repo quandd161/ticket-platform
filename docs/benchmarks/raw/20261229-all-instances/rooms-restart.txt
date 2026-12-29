@@ -1,0 +1,5 @@
+Bật lại 3 inventory (1 CPU) cùng lúc với queue-1 (0,5 CPU), 4 lượt; queue-2 và queue-3 vẫn sống. Từ lúc cổng 8080 của inventory trả lời,
+gọi POST /holds liên tục và đo xem nó trả "The waiting rooms are still loading" trong bao lâu.
+
+Cũ (TICKETING_REMOTE_QUEUE_URL=http://queue:8080): 4/12 lần từ chối: 4260, 12377, 1318, 515 ms
+Mới (http://gateway:8083):                          0/12 lần từ chối

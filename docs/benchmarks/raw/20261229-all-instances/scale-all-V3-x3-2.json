@@ -1,0 +1,148 @@
+{
+ "holdsPerSecond": 1,
+ "buysPerSecond": 186.2,
+ "seconds": 20,
+ "step": 5,
+ "acknowledged": 3745,
+ "replayed": 0,
+ "paid": 3724,
+ "dropped": 0,
+ "gaveUp": {
+  "hold": 0,
+  "checkout": 0,
+  "pay": 0,
+  "browse": 0
+ },
+ "roomMs": null,
+ "doneMs": {
+  "hold": {
+   "p(99)": 42,
+   "max": 128,
+   "count": 3745,
+   "med": 2
+  },
+  "checkout": {
+   "p(99)": 793.77,
+   "max": 1165,
+   "count": 3724,
+   "med": 245.5
+  },
+  "pay": {
+   "count": 7448,
+   "med": 210,
+   "p(99)": 896.5299999999997,
+   "max": 1437
+  },
+  "browse": {
+   "count": 4000,
+   "med": 44,
+   "p(99)": 481.0199999999995,
+   "max": 818
+  }
+ },
+ "timeline": [
+  {
+   "from": 0,
+   "ok": 584,
+   "done_ms": {
+    "count": 584,
+    "med": 820.5,
+    "p(99)": 1626.8699999999994,
+    "max": 1894
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 5,
+   "ok": 804,
+   "done_ms": {
+    "max": 2620,
+    "count": 804,
+    "med": 903.5,
+    "p(99)": 1807.4300000000005
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 10,
+   "ok": 952,
+   "done_ms": {
+    "count": 952,
+    "med": 760.5,
+    "p(99)": 1583.45,
+    "max": 1877
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 15,
+   "ok": 1037,
+   "done_ms": {
+    "max": 1620,
+    "count": 1037,
+    "med": 692,
+    "p(99)": 1452.2400000000016
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  },
+  {
+   "from": 20,
+   "ok": 347,
+   "done_ms": {
+    "count": 347,
+    "med": 739,
+    "p(99)": 1492.16,
+    "max": 1783
+   },
+   "failed": {
+    "hold": 0,
+    "checkout": 0,
+    "pay": 0,
+    "browse": 0
+   }
+  }
+ ],
+ "cpuS": {
+  "core-1": 20.6,
+  "inventory-1": 8.0,
+  "queue-1": 0.2,
+  "core-2": 20.7,
+  "inventory-2": 12.7,
+  "queue-2": 0.3,
+  "core-3": 20.6,
+  "inventory-3": 6.5,
+  "queue-3": 0.3,
+  "gateway-1": 2.7,
+  "postgres-1": 28.3,
+  "redpanda-1": 2.7
+ },
+ "instances": 3,
+ "ledgerWaitS": 0,
+ "hostIdle": 0.15,
+ "fsyncMs": {
+  "samples": 420,
+  "p50": 0.68,
+  "p99": 10.5,
+  "max": 136.3
+ }
+}
