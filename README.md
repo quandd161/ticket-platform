@@ -1,6 +1,7 @@
 # Ticketing Platform
 
 Dự án học system design / performance: nền tảng bán vé sự kiện có flash sale.
+**Mới biết dự án? Đọc [docs/huong-dan.md](docs/huong-dan.md)**: giải thích toàn bộ hệ thống và hướng dẫn mua thử một tấm vé.
 Bối cảnh, lộ trình, quyết định: [HANDOFF.md](HANDOFF.md). Thiết kế: [docs/design](docs/design). ADR: [docs/adr](docs/adr).
 Kết quả đo: [docs/benchmarks](docs/benchmarks).
 

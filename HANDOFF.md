@@ -344,6 +344,10 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - **Có một lượt v3 sập chưa rõ vì sao** (báo cáo mục 4), nghi ổ đĩa.
 - **Máy khác sau khi pull:** `docker compose restart prometheus`; đang chạy bản tách thì tạo lại cả `core`, `queue`, `inventory` và gateway (địa chỉ `inventory` đã đổi).
 
+### Đã xong (phiên 2026-12-29 — tài liệu hướng dẫn)
+
+- `docs/huong-dan.md`: giải thích toàn bộ hệ thống cho người mới, kèm phần mua thử một tấm vé (đã chạy thật trên stack tạm). Đổi hành vi, API hay mặc định nào có nhắc ở đó thì sửa cả file này.
+
 ### Đã xong (phiên 2026-12-29 — v2b gửi `UPDATE` và `COMMIT` chung một lượt)
 
 - Chiến lược mới `V2B_COMMIT_TOGETHER` (ADR-0006, phần bổ sung), **từ nay là mặc định**; các script đo dùng nó thay cho `V2B_LOCK_LATE_PRECHECK`. Không cần migration. Tổng 410 test pass.
