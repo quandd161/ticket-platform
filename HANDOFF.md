@@ -329,13 +329,19 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Gateway và `edge` (nhiều vùng) từng chạy 8 worker nginx trên 1 CPU, chỉ đạt ~1/3 khả năng; đã sửa cả hai. Đo lại bản tách với v3: chỉ nhanh thêm 3–6%, kết luận P5 giữ nguyên.
 - 500.000 người tự vào hàng trong 60 giây trước giờ mở (kịch bản 1 của §8, phần phòng chờ): chờ câu trả lời p99 ~0,3 giây, còn dư ~30% CPU. Dồn vào 30 giây thì sát trần 2 CPU, p99 ~3 giây, không lỗi.
 
+### Đã xong (phiên 2026-12-28 → 29 — nhiều instance cho `queue`)
+
+- `QUEUE_REPLICAS=3 QUEUE_ASKS_PER_SECOND=... docker compose --profile split up -d`. Code Java không đổi; sửa ở gateway (`least_conn`, hỏi instance khác khi không trả lời) và Prometheus (mỗi instance một target). 398 test pass.
+- Kết quả (`docs/benchmarks/2026-12-29-queue-instances.md`): dừng, giết, treo từng instance giữa giờ mở với 3 instance: 0 lỗi, chờ lâu nhất 7 giây (gateway cũ: 3.432 lỗi, 103 giây).
+- **Sửa một lỗi do `3296bb4` gây ra:** gateway và `edge` còn 1 worker nên chỉ mở được 1.024 file; đã nâng. **Máy khác sau khi pull:** `docker compose restart prometheus`, tạo lại gateway nếu đang chạy bản tách.
+
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
-4. Còn hở từ P5: chưa thử nhiều instance mỗi service, chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
+4. Còn hở từ P5: chưa thử nhiều instance cho `core` và `inventory` (`queue` đã xong; chưa biết 3 instance `queue` nhanh hơn 2 bao nhiêu, nghi máy đo hết CPU), chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.
 5. Còn hở từ P6: máy quét offline không biết vé đã dùng ở cổng khác; thư đã gửi chưa được dọn; tốc độ gửi thư tính theo từng instance; đơn 0 đồng vẫn đi qua

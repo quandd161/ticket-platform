@@ -20,6 +20,8 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
 7. **Quanh giờ mở, app hẹn giờ hỏi lại theo chỗ đứng trong hàng** (thêm 2026-12-28): người thứ *r* hỏi lúc *r* / `asks-per-second` giây sau giờ mở. Trước giờ mở thì hàng
    càng dài hỏi càng thưa. `asks-per-second` là sức chịu của mọi instance cộng lại; nếu tốc độ cho vào cao hơn thì dùng tốc độ cho vào, để không ai tới lượt mà chưa biết.
 8. **Gateway cache `/queue/progress` 1 giây** (thêm 2026-12-28), và trả bản cũ khi service `queue` chết.
+9. **`queue` chạy được nhiều instance** (thêm 2026-12-29, `QUEUE_REPLICAS`): trạng thái nằm ở Redis nên không cần instance chính. Gateway chia cho instance ít việc nhất; instance không trả lời trong 5 giây
+   thì hỏi instance khác đúng một lần. Chỉ các đường của hàng đợi được gửi lại, vì gửi hai lần vẫn cho cùng kết quả. Tăng số instance thì tăng cả `asks-per-second`.
 
 ## Phương án đã cân nhắc
 
@@ -44,4 +46,5 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
 
 - `WaitingRoomTests`: xáo trộn trước giờ mở, FIFO sau đó, số thứ tự không đổi, 8 luồng cùng cho vào mà không vượt tốc độ và sức chứa, pass giả/của
   người khác/hết hạn.
-- Đo: [báo cáo phòng chờ](../benchmarks/2026-12-22-p4-waiting-room.md), [500.000 người cùng hỏi](../benchmarks/2026-12-28-queue-crowd.md).
+- Đo: [báo cáo phòng chờ](../benchmarks/2026-12-22-p4-waiting-room.md), [500.000 người cùng hỏi](../benchmarks/2026-12-28-queue-crowd.md),
+  [nhiều instance](../benchmarks/2026-12-29-queue-instances.md).

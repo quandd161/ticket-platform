@@ -226,6 +226,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_PREFIX:-}queue
     cpus: ${QUEUE_CPUS:-0.25}
     mem_limit: 640m
+    deploy: { replicas: "${QUEUE_REPLICAS:-1}" }   # gateway tự thấy instance mới trong 5 giây; tăng thì tăng cả QUEUE_ASKS_PER_SECOND
     restart: unless-stopped
     stop_grace_period: 20s
     healthcheck: *service-health

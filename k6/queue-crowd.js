@@ -34,6 +34,7 @@ const join = perBucket('join');
 const personal = perBucket('personal');
 const progress = perBucket('progress');
 const failed = perBucket('failed');
+const delayAt = buckets.map((i) => new Trend(`delay_at_${i}`, true));
 
 export const options = {
   scenarios: { main: { executor: 'per-vu-iterations', vus: VUS, iterations: 1, maxDuration: `${LEAD + SECONDS + 60}s` } },
@@ -65,6 +66,7 @@ export default function () {
     httpMs[phase].add(res.timings.duration);
     const b = Math.min(buckets.length - 1, Math.max(0, Math.floor(((now - OPENS_AT) / 1000 + LEAD) / STEP)));
     (res.status === 200 ? counters : failed)[b].add(1);
+    delayAt[b].add(now - due[i]);
     return res.status === 200 ? res.json() : null;
   };
   const askPersonal = (i) => {
@@ -116,7 +118,7 @@ export function handleSummary(data) {
     http_ms: Object.fromEntries(phases.map((p) => [p, v(`http_${p}`)])),
     arrive: ARRIVE && ARRIVE.map((t) => (t - OPENS_AT) / 1000), join_delay_ms: v('delay_join'),
     ticket_after_s: v('ticket_after_s'), pass_lost_s: v('pass_lost_s'),
-    timeline: buckets.map((i) => ({ from: i * STEP - LEAD, join: n(`join_${i}`), personal: n(`personal_${i}`), progress: n(`progress_${i}`), failed: n(`failed_${i}`) })),
+    timeline: buckets.map((i) => ({ from: i * STEP - LEAD, join: n(`join_${i}`), personal: n(`personal_${i}`), progress: n(`progress_${i}`), failed: n(`failed_${i}`), delay_ms: v(`delay_at_${i}`) })),
   };
   return { [`/results/${__ENV.OUT}`]: JSON.stringify(result, null, 1) };
 }

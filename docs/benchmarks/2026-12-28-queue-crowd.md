@@ -81,6 +81,8 @@ gateway càng ít việc.
 **`edge` của bản nhiều vùng** (ADR-0024) cũng có 8 worker trên 1 CPU, đã sửa. Đo riêng: 10.800–12.100 → 37.400–41.800 request/giây. Chạy lại cả stack hai vùng, gồm mất vùng và đứt mạng:
 không khách nào mất tiền, invariant đúng. Hold và đơn mất 6 + 6 và 8 + 10, cùng loại với lần đo trước (1 + 3 và 1 + 9): COMMIT của hold và đơn không chờ vùng kia.
 
+**Bản sửa này còn thiếu một thứ:** giảm số worker cũng giảm số file được mở. Lộ ra ngày 29/12 khi chạy nhiều instance, xem [báo cáo](2026-12-29-queue-instances.md).
+
 ## Giới hạn
 
 - 500 kết nối, không phải 500.000. Chưa tính chi phí giữ kết nối và TLS; ngoài đời phần này do CDN gánh.

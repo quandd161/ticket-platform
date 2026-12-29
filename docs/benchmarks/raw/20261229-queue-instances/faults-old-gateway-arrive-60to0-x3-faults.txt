@@ -1,0 +1,6 @@
+-40 dừng hẳn hoi ticketing-crowd-queue-1
+-15 ticketing-crowd-queue-1 trả lời lại
+5 giết ticketing-crowd-queue-2
+31 ticketing-crowd-queue-2 trả lời lại
+45 treo ticketing-crowd-queue-3
+60 hết treo ticketing-crowd-queue-3
