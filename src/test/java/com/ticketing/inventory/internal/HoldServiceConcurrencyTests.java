@@ -52,7 +52,7 @@ class HoldServiceConcurrencyTests {
     JdbcClient jdbc;
 
     @ParameterizedTest
-    @EnumSource(value = GaStrategy.class, names = { "V2_CONDITIONAL_UPDATE", "V2B_LOCK_LATE", "V2B_LOCK_LATE_PRECHECK", "V2C_BUCKETED" })
+    @EnumSource(value = GaStrategy.class, names = { "V2_CONDITIONAL_UPDATE", "V2B_LOCK_LATE", "V2B_LOCK_LATE_PRECHECK", "V2B_COMMIT_TOGETHER", "V2C_BUCKETED" })
     void exactlyStockManyHoldsAndNoLeftoverRows(GaStrategy kind) throws InterruptedException {
         var props = new InventoryProperties(kind, 8, Duration.ofMinutes(10), new InventoryProperties.Sweeper(Duration.ofSeconds(5), 500));
         var service = new HoldService(repo, campaign, quotaCounter, returns, strategies, props, tx, Clock.systemUTC(), new SimpleMeterRegistry());

@@ -22,6 +22,24 @@ interface GaReservationStrategy {
     }
 
     /**
+     * true: dòng kho luôn được ghi bằng câu cuối gửi kèm COMMIT ({@link #reserveAndCommit}, {@link InventoryRepository#THEN_COMMIT}), nên khoá
+     * dòng nóng không bao giờ chờ app.
+     */
+    default boolean commitsWithStock() {
+        return false;
+    }
+
+    /**
+     * Trừ kho và COMMIT trong một lượt gửi. Chỉ gọi khi transaction do chính bên gọi mở và không còn gì phải ghi: mọi câu SQL sau lời gọi này
+     * nằm ở một transaction khác.
+     *
+     * @return true: đã COMMIT xong. false: không đủ vé, transaction đã hỏng và phải rollback.
+     */
+    default boolean reserveAndCommit(long gaInventoryId, int quantity) {
+        throw new UnsupportedOperationException(kind() + " does not commit by itself");
+    }
+
+    /**
      * Kiểm tra nhanh trước khi mở transaction. true = chắc chắn hết vé, từ chối luôn.
      * Được phép đọc số cũ (không lock): quyết định cuối cùng vẫn là {@link #reserve}.
      */

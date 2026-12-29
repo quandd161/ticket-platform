@@ -15,6 +15,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.campaign.CampaignApi;
@@ -92,7 +93,7 @@ class HoldService implements Holds {
                 Hold hold = null;
                 try {
                     hold = tx.execute(status -> {
-                        Hold created = createHold(target, gaInventoryId, quota, bucketNo -> new Hold(holdId,
+                        Hold created = createHold(target, gaInventoryId, quota, commitsWithStock(status), bucketNo -> new Hold(holdId,
                                 performanceId, userId, phase.id(), Hold.Status.ACTIVE, idempotencyKey,
                                 now.plus(props.holdTtl()), now,
                                 List.of(new Hold.Item(null, gaInventoryId, quantity, bucketNo))));
@@ -139,9 +140,10 @@ class HoldService implements Holds {
     /**
      * Chạy trong transaction. Quota luôn lấy trước kho (cùng thứ tự khoá với {@link HoldReturns}).
      *
+     * @param commit trừ kho và COMMIT trong một lượt gửi
      * @return null nếu không trừ được kho ở {@code target}
      */
-    private Hold createHold(Placement target, long gaInventoryId, Quota quota, Function<Integer, Hold> newHold) {
+    private Hold createHold(Placement target, long gaInventoryId, Quota quota, boolean commit, Function<Integer, Hold> newHold) {
         int quantity = quota.quantity();
         if (target.kind() == Placement.Kind.ALL_BUCKETS) {
             acquire(quota);
@@ -154,10 +156,15 @@ class HoldService implements Holds {
             insert(hold);
             acquire(quota);
             // Tới đây chưa đụng dòng nóng; trừ kho (lấy lock) là câu cuối trước COMMIT.
-            return reserve(target, gaInventoryId, quantity) ? hold : null;
+            return (commit ? gaStrategy.reserveAndCommit(gaInventoryId, quantity) : reserve(target, gaInventoryId, quantity)) ? hold : null;
         }
         acquire(quota);
         return reserve(target, gaInventoryId, quantity) ? insert(hold) : null;
+    }
+
+    /** Đang nằm nhờ trong transaction của người khác (monolith: huỷ đơn, trả vé) thì COMMIT ở đây sẽ chốt luôn việc dở dang của họ. */
+    private boolean commitsWithStock(TransactionStatus status) {
+        return gaStrategy.commitsWithStock() && status.isNewTransaction();
     }
 
     private void acquire(Quota quota) {
@@ -193,7 +200,7 @@ class HoldService implements Holds {
     @Override
     public void release(UUID holdId, long userId) {
         get(holdId, userId);
-        boolean released = Boolean.TRUE.equals(tx.execute(status -> giveBackIf(repo.releaseByUser(holdId), holdId)));
+        boolean released = Boolean.TRUE.equals(tx.execute(status -> giveBackIf(repo.releaseByUser(holdId), holdId, status)));
         if (!released && repo.isInCheckout(holdId)) {
             throw Holds.inCheckout();
         }
@@ -201,12 +208,12 @@ class HoldService implements Holds {
 
     @Override
     public void releaseCheckedOut(UUID holdId) {
-        tx.executeWithoutResult(status -> giveBackIf(repo.transitionFromActive(holdId, Hold.Status.RELEASED), holdId));
+        tx.executeWithoutResult(status -> giveBackIf(repo.transitionFromActive(holdId, Hold.Status.RELEASED), holdId, status));
     }
 
-    private boolean giveBackIf(boolean released, UUID holdId) {
+    private boolean giveBackIf(boolean released, UUID holdId, TransactionStatus status) {
         if (released) {
-            returns.giveBack(List.of(holdId));
+            returns.giveBack(List.of(holdId), commitsWithStock(status));
             meters.counter("ticketing.hold.releases", "reason", "user").increment();
         }
         return released;
@@ -225,7 +232,7 @@ class HoldService implements Holds {
 
     @Override
     public void returnTicket(UUID ticketId, UUID holdId, Long seatId) {
-        tx.executeWithoutResult(status -> returns.giveBackSold(ticketId, holdId, seatId));
+        tx.executeWithoutResult(status -> returns.giveBackSold(ticketId, holdId, seatId, commitsWithStock(status)));
         meters.counter("ticketing.hold.releases", "reason", "returned").increment();
     }
 
@@ -234,7 +241,7 @@ class HoldService implements Holds {
         Integer n = tx.execute(status -> {
             List<UUID> ids = repo.expireBatch(now, keep, false, props.sweeper().batchSize());
             if (!ids.isEmpty()) {
-                returns.giveBack(ids);
+                returns.giveBack(ids, commitsWithStock(status));
             }
             return ids.size();
         });

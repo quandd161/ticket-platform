@@ -337,12 +337,19 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 
 ### Đã xong (phiên 2026-12-29 — nhiều instance cho `inventory`)
 
-- `INVENTORY_REPLICAS=3 INVENTORY_DB_POOL=7 GA_STRATEGY=V3_REDIS_KAFKA docker compose --profile split up -d`. **Chỉ dùng với v3**; v2b thì chạy một instance (ADR-0016 mục 8). Tổng 400 test pass.
+- `INVENTORY_REPLICAS=3 INVENTORY_DB_POOL=7 GA_STRATEGY=V3_REDIS_KAFKA docker compose --profile split up -d`. Lúc đó chỉ dùng được với v3; v2b xem mục dưới. Tổng 400 test pass.
 - Kết quả (`docs/benchmarks/2026-12-29-inventory-instances.md`), v3, dừng/giết/treo từng instance: 58.233 lần giữ vé lỗi và có lúc đứng hẳn → 6–57 lỗi, tốc độ gần như không đổi. Tiền, đơn, vé khớp ở mọi lượt.
 - v2b: 3 instance × 20 kết nối chậm đi một nửa so với 1 instance; một instance treo là không ai giữ được vé.
 - Mọi kết nối Postgres có `idle_in_transaction_session_timeout` 3 giây (ADR-0021 mục 7), cả monolith. Mất phiên DB giữa transaction giờ trả 503 thay vì 500.
 - **Có một lượt v3 sập chưa rõ vì sao** (báo cáo mục 4), nghi ổ đĩa.
 - **Máy khác sau khi pull:** `docker compose restart prometheus`; đang chạy bản tách thì tạo lại cả `core`, `queue`, `inventory` và gateway (địa chỉ `inventory` đã đổi).
+
+### Đã xong (phiên 2026-12-29 — v2b gửi `UPDATE` và `COMMIT` chung một lượt)
+
+- Chiến lược mới `V2B_COMMIT_TOGETHER` (ADR-0006, phần bổ sung), **từ nay là mặc định**; các script đo dùng nó thay cho `V2B_LOCK_LATE_PRECHECK`. Không cần migration. Tổng 410 test pass.
+- Kết quả (`docs/benchmarks/2026-12-29-v2b-commit-together.md`), 3 instance, dừng/giết/treo từng cái: 10.486 và 34.738 lần giữ vé lỗi → 4 và 4. Database cách app 1 ms: ~390–460 → ~1.400 vé/giây; cùng máy thì ngang nhau.
+- `DB_RTT_MS=1 scripts/bench-ga.sh` đo với database ở xa.
+- Chưa rõ: 5/12 lượt cùng máy chậm hẳn, ở cả hai bản.
 
 ### Việc tiếp theo
 
@@ -351,7 +358,7 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
 4. Còn hở từ P5: chưa thử nhiều instance cho `core` (`queue`, `inventory` đã xong; cả hai đều chưa biết 3 instance nhanh hơn 2 bao nhiêu);
-   v2b giữ khoá dòng kho trong lúc chờ client gửi `COMMIT`: gửi `UPDATE` và `COMMIT` chung một lượt thì instance treo không chặn được ai, có thể còn nhanh hơn, chưa thử, chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
+   ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.
 5. Còn hở từ P6: máy quét offline không biết vé đã dùng ở cổng khác; thư đã gửi chưa được dọn; tốc độ gửi thư tính theo từng instance; đơn 0 đồng vẫn đi qua

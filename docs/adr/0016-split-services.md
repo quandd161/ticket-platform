@@ -63,12 +63,13 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 
 **7. Checkout gọi inventory ngoài transaction** của core, để không giữ kết nối DB trong lúc chờ mạng.
 
-**8. Nhiều instance cho `inventory`** (2026-12-29): `INVENTORY_REPLICAS=3 INVENTORY_DB_POOL=7`, **chỉ với v3**.
+**8. Nhiều instance cho `inventory`** (2026-12-29): `INVENTORY_REPLICAS=3 INVENTORY_DB_POOL=7`, với v3 hoặc v2b mặc định (`V2B_COMMIT_TOGETHER`).
 - Gateway chia cho instance đang ít việc nhất, và hỏi instance khác đúng một lần khi không có trả lời. Trước đây gateway không tự gửi lại; nay được vì giữ vé bắt buộc có Idempotency-Key. Tạo kho thì vẫn không gửi lại.
 - `core` và `queue` gọi `inventory` qua cổng nội bộ 8081 của gateway, không qua DNS. Đổi lại, gateway chết thì checkout cũng chết; nhưng khi đó khách cũng không vào được.
 - Không gạch tên instance theo số lần lỗi (`max_fails=0`): lúc quá tải thì cả ba cùng bị gạch.
 - Tổng kết nối tới Postgres giữ khoảng 20, bất kể số instance.
-- Với v2b thì chạy một instance: khoá dòng kho chờ client gửi `COMMIT`, nên một instance treo hay nguội làm mọi instance khác đứng theo.
+- Với v2b, thêm instance chỉ để bền hơn, không nhanh hơn ([đo](../benchmarks/2026-12-29-v2b-commit-together.md)). Các chiến lược Postgres khác (v0–v2, `V2B_LOCK_LATE*`, v2c) thì chạy một instance: khoá dòng kho chờ client gửi `COMMIT`,
+  nên một instance treo hay nguội làm mọi instance khác đứng theo.
 
 ## Phương án đã cân nhắc
 

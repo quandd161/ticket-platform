@@ -23,7 +23,7 @@ cp .env.example .env              # lần đầu trên máy mới: chỉnh cổn
 docker compose up -d              # hạ tầng
 ./gradlew test                    # cần Docker (Testcontainers); Gradle tự tải JDK 25 nếu thiếu
 ./gradlew bootRun                 # app trên host
-TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark chiến lược trừ kho
+TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark chiến lược trừ kho (DB_RTT_MS=1: database cách app 1 ms)
 scripts/bench-seats.sh            # 10.000 người tranh 200 ghế, nhiều cách khoá (~10 phút)
 scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền ↔ đơn ↔ vé (~5 phút)
 docker compose --profile split up -d --build   # core + inventory + queue + gateway; dừng `app` trước (chung cổng), chạy bootJar trước
@@ -56,8 +56,9 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Truy cập DB bằng `JdbcClient` + SQL viết tay, không JPA (ADR-0004). Tham số mảng dùng `SqlArrayValue`.
 - Chuyển trạng thái bằng compare-and-set (`UPDATE ... WHERE status = :from`), mọi thao tác phải idempotent.
 - Chiến lược trừ kho vé đứng: interface `GaReservationStrategy`, chọn bằng `ticketing.inventory.ga-strategy`.
-  Mặc định `V2B_LOCK_LATE_PRECHECK` (ADR-0006): trừ kho phải là **câu cuối trước COMMIT**, và chỉ là
+  Mặc định `V2B_COMMIT_TOGETHER` (ADR-0006): trừ kho phải là **câu cuối trước COMMIT**, và chỉ là
   một `UPDATE` đơn giản. `V2C_BUCKETED` (ADR-0007) chỉ có lợi khi Postgres còn dư CPU.
+- `V2B_COMMIT_TOGETHER`: câu kho nối `InventoryRepository.THEN_COMMIT`. Chỉ dùng khi `status.isNewTransaction()` và không còn gì phải ghi sau nó; câu trừ kho phải lỗi khi thiếu vé, không được trả 0 dòng.
 - Ghế (ADR-0012) luôn ghi thẳng Postgres, kể cả với v3; thứ tự khoá hold → quota → ghế. Hold ghế tạo ở `SeatHoldService`, sau đó đi
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`, `dashboard`; mặc định `monolith`). Module mới phải khai báo trong
@@ -95,7 +96,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   hay tài khoản ra Kafka. Đơn thành `PAID` phải đặt `paid_at`.
 - Kết nối tới thứ có thể biến mất (ADR-0021) phải có giới hạn chờ. Câu SQL dài hơn 30 giây sẽ bị cắt (`DB_SOCKET_TIMEOUT`);
   transaction ngừng gửi lệnh quá 3 giây sẽ bị Postgres huỷ (`DB_IDLE_TRANSACTION_TIMEOUT`).
-- Nhiều instance (ADR-0016 mục 8): `inventory` chỉ khi chạy v3, và giữ tổng kết nối Postgres khoảng 20 (`INVENTORY_DB_POOL`). API mới của `inventory` phải thêm vào `infra/gateway/nginx.conf`; chỉ cho gửi lại sang
+- Nhiều instance (ADR-0016 mục 8): `inventory` chỉ khi chạy v3 hoặc v2b mặc định (`V2B_COMMIT_TOGETHER`), và giữ tổng kết nối Postgres khoảng 20 (`INVENTORY_DB_POOL`). API mới của `inventory` phải thêm vào `infra/gateway/nginx.conf`; chỉ cho gửi lại sang
   instance khác khi gửi hai lần cũng ra cùng kết quả. Job mới phải chịu được nhiều instance chạy cùng lúc.
 - Nhiều vùng (ADR-0024, module `region`): COMMIT mặc định không chờ vùng kia. Việc không rút lại được (nhận tiền, cho xem QR, chuyển tiền ra) phải gọi `Standby.awaitCopied()`
   ngoài transaction, hoặc `commitWhenCopied()` trong transaction **không giữ dòng nóng**. Job mới tự động chỉ chạy ở vùng chủ; job làm mới bộ nhớ cho người xem thì gắn `@RunsOnStandby`.
@@ -147,5 +148,6 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Vòng lặp nền viết `while (thread != null)` với `thread = ...start()`: luồng có thể chạy trước phép gán và thoát ngay. Dùng cờ riêng, đặt trước khi chạy.
 - Image nginx chỉ điền file template khi lệnh chạy là `nginx`; `localhost` trong container là IPv6 còn nginx chỉ nghe IPv4: healthcheck dùng `127.0.0.1`.
 - `now()` trong Postgres đứng yên suốt transaction: đo thời gian một câu SQL thì dùng `pg_stat_statements`.
+- Postgres cùng máy thì một lượt gửi-nhận gần như miễn phí, nên benchmark che mất chi phí mạng. Thay đổi số lượt gửi tới DB thì đo thêm với `DB_RTT_MS=1`.
 - Kiểm tra invariant (`/api/admin/invariants/{perfId}`, `scripts/check-invariants.sql`) sau mọi load test; số hold
   không vượt số vé chưa chắc đã đúng (v0 làm kho "phình").

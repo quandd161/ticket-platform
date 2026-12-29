@@ -1,0 +1,39 @@
+{
+ "performanceId": 8,
+ "vus": 400,
+ "seconds": 15,
+ "browsePerSecond": 20,
+ "holds": 21475,
+ "holdsPerSecond": 1432,
+ "holdFailed": 0,
+ "holdMs": {
+  "max": 2827.089959,
+  "med": 179.656247,
+  "p(95)": 874.4478627,
+  "p(99)": 1399.9386290399991
+ },
+ "browseQuietMs": {
+  "med": 1.751223,
+  "p(95)": 2.02708635,
+  "p(99)": 2.18305887,
+  "max": 2.222052
+ },
+ "browseStormMs": {
+  "max": 4.755159,
+  "med": 1.132742,
+  "p(95)": 2.272915,
+  "p(99)": 3.090981599999998
+ },
+ "browseFailed": 0,
+ "browseDropped": 0,
+ "cpuS": {
+  "inventory-1": 15.0,
+  "gateway-1": 2.8,
+  "redis-1": 0.0,
+  "postgres-1": 25.8,
+  "redpanda-1": 0.1
+ },
+ "instances": 1,
+ "hostIdle": 0.53,
+ "ledgerWaitS": 0
+}

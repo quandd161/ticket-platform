@@ -6,6 +6,7 @@
 #   TICKETS=1000 REQUESTS=5000 scripts/bench-ga.sh        # kịch bản B: bán vượt cung (80% bị từ chối)
 #   STRATEGIES="V2B_LOCK_LATE_PRECHECK V2C_BUCKETED:4 V2C_BUCKETED:16" scripts/bench-ga.sh   # v2c: <chiến lược>:<số bucket>
 #   STRATEGIES="V2B_LOCK_LATE_PRECHECK V3_REDIS_KAFKA" scripts/bench-ga.sh   # v3: tự chờ DB bắt kịp rồi kiểm tra invariant
+#   DB_RTT_MS=1 scripts/bench-ga.sh                       # mỗi lượt gửi-nhận tới Postgres chậm thêm 1 ms (toxiproxy)
 #   POSTGRES_CPUS=4 scripts/bench-ga.sh                   # nới CPU của Postgres (mặc định 2; ghi vào machine.json)
 # Lần chạy nên dài >= 30s để số Prometheus (scrape 5s) có nghĩa.
 # Mỗi chiến lược: khởi động lại app (JVM sạch) → warm-up (không lưu) → RUNS lần đo.
@@ -31,6 +32,14 @@ python3 scripts/bench_machine.py > "$OUT_DIR/machine.json"
 echo "machine: $(python3 -c "import json;d=json.load(open('$OUT_DIR/machine.json'));print(d['label'], '|', d['cpu_model'], '|', d['cpus'], 'CPU |', d['mem_gb'], 'GB')")"
 echo "infra up..."
 docker compose up -d --wait postgres redis redpanda prometheus postgres-exporter grafana >/dev/null 2>&1
+if [ -n "${DB_RTT_MS:-}" ]; then
+  export COMPOSE_FILE=compose.yaml:compose.slowdb.yaml
+  trap 'docker compose --profile app rm -sf slowdb app >/dev/null 2>&1' EXIT   # app đang trỏ vào proxy: không để lại cho lần sau
+  docker compose --profile app up -d slowdb >/dev/null 2>&1; sleep 2
+  curl -sf -o /dev/null -XPOST "localhost:${SLOWDB_PORT:-58474}/proxies/pg/toxics" \
+    -d "{\"name\":\"rtt\",\"type\":\"latency\",\"stream\":\"downstream\",\"attributes\":{\"latency\":$DB_RTT_MS}}"
+  echo "$DB_RTT_MS" > "$OUT_DIR/db-rtt-ms.txt"
+fi
 echo "build app image..."
 ./gradlew bootJar -q && docker compose --profile app build -q app
 

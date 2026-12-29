@@ -53,7 +53,7 @@ new_performance() { # $1 = số vé; in id suất diễn
 }
 
 gate() {
-  fresh V2B_LOCK_LATE_PRECHECK 2000
+  fresh V2B_COMMIT_TOGETHER 2000
   local round orders secs perf t0 issue_ms app0 pg0
   for round in warmup run; do
     if [ $round = warmup ]; then orders=2500 secs=20; else orders=$ORDERS secs=$SECONDS_; fi
@@ -80,7 +80,7 @@ PY
 }
 
 notify() { # 10.000 thư nhắc đến hạn cùng lúc, tốc độ 500/giây; trong 10 giây đầu, mỗi giây có 10 thư báo vé
-  fresh V2B_LOCK_LATE_PRECHECK 500
+  fresh V2B_COMMIT_TOGETHER 500
   local mode prio
   for mode in warmup priority fifo; do
     prio=0; [ $mode = fifo ] && prio=1

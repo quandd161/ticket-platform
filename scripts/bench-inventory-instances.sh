@@ -3,7 +3,7 @@
 #   PART=scale    bão giữ vé với từng số instance trong REPLICAS="3 2 1" (~1 phút mỗi mức, cộng ~3 phút dựng)
 #   PART=faults   dừng hẳn hoi, giết, treo lần lượt từng instance trong lúc có người giữ vé, mua trọn vẹn và xem trực tiếp; rồi đối chiếu tiền ↔ đơn ↔ vé (~6 phút)
 #   PART=overload như faults nhưng không gây sự cố: xem hệ thống ra sao khi HOLDS vượt quá sức nó
-#   STRATEGY=V3_REDIS_KAFKA (mặc định) hoặc V2B_LOCK_LATE_PRECHECK; LABEL= tên trong kết quả
+#   STRATEGY=V3_REDIS_KAFKA (mặc định) hoặc V2B_LOCK_LATE_PRECHECK, V2B_COMMIT_TOGETHER (tên file kết quả đều là V2B, phân biệt bằng LABEL); LABEL= tên trong kết quả
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PART=${PART:-scale faults} STRATEGY=${STRATEGY:-V3_REDIS_KAFKA} LABEL=${LABEL:-after} REPLICAS=${REPLICAS:-3 2 1} ROUNDS=${ROUNDS:-2}

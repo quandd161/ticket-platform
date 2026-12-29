@@ -17,6 +17,12 @@ import com.ticketing.inventory.GaAvailability;
 @Repository
 class InventoryRepository {
 
+    /**
+     * Nối vào câu cuối của transaction: hai lệnh đi trong một lượt gửi, câu trước lỗi thì Postgres bỏ qua COMMIT. Driver thấy transaction đã
+     * đóng nên lời gọi commit của Spring sau đó không gửi gì. Chỉ dùng trong transaction do chính mình mở.
+     */
+    static final String THEN_COMMIT = "; COMMIT";
+
     private final JdbcClient jdbc;
 
     InventoryRepository(JdbcClient jdbc) {
@@ -191,16 +197,14 @@ class InventoryRepository {
                 .query((rs, i) -> Quota.toGiveBack(rs.getLong(1), rs.getLong(2), rs.getInt(3))).list();
     }
 
-    /** Trả kho cho các hold đã kết thúc (EXPIRED/RELEASED). Tăng nguyên tử, không read-modify-write. */
-    void returnStock(List<UUID> holdIds) {
+    /**
+     * Trả kho cho các hold đã kết thúc (EXPIRED/RELEASED). Tăng nguyên tử, không read-modify-write. Dòng {@code ga_inventory} là dòng nóng nhất
+     * nên ghi sau cùng.
+     *
+     * @param commit COMMIT luôn cùng câu cuối; xem {@link #THEN_COMMIT}
+     */
+    void returnStock(List<UUID> holdIds, boolean commit) {
         SqlArrayValue ids = new SqlArrayValue("uuid", holdIds.toArray());
-        jdbc.sql("""
-                UPDATE ga_inventory g SET available = g.available + s.qty, version = g.version + 1
-                FROM (SELECT ga_inventory_id, sum(quantity)::int AS qty FROM hold_item
-                      WHERE hold_id = ANY(?) AND ga_inventory_id IS NOT NULL AND bucket_no IS NULL
-                      GROUP BY ga_inventory_id ORDER BY ga_inventory_id) s
-                WHERE g.id = s.ga_inventory_id""")
-                .param(ids).update();
         // Khoá bucket theo thứ tự trước (UPDATE ... FROM không đảm bảo thứ tự) → không deadlock với việc gom vé.
         List<Integer> locked = jdbc.sql("""
                 SELECT b.bucket_no FROM ga_inventory_bucket b
@@ -214,6 +218,13 @@ class InventoryRepository {
         jdbc.sql("""
                 UPDATE seat_inventory SET status = 'AVAILABLE', hold_id = NULL, version = version + 1, updated_at = now()
                 WHERE hold_id = ANY(?) AND status = 'HELD'""")
+                .param(ids).update();
+        jdbc.sql("""
+                UPDATE ga_inventory g SET available = g.available + s.qty, version = g.version + 1
+                FROM (SELECT ga_inventory_id, sum(quantity)::int AS qty FROM hold_item
+                      WHERE hold_id = ANY(?) AND ga_inventory_id IS NOT NULL AND bucket_no IS NULL
+                      GROUP BY ga_inventory_id ORDER BY ga_inventory_id) s
+                WHERE g.id = s.ga_inventory_id""" + (commit ? THEN_COMMIT : ""))
                 .param(ids).update();
     }
 
@@ -247,10 +258,15 @@ class InventoryRepository {
                 .query((rs, n) -> new Hold.Item(rs.getObject(1, Long.class), rs.getObject(2, Long.class), 1, rs.getObject(3, Integer.class))).optional();
     }
 
-    /** Dòng kho là dòng nóng: gọi sau cùng trong transaction. @return false nếu không có chỗ nào để trả về */
-    boolean putBack(Hold.Item item, long performanceId) {
+    /**
+     * Dòng kho là dòng nóng: gọi sau cùng trong transaction.
+     *
+     * @param commit nếu là dòng {@code ga_inventory} thì COMMIT luôn cùng câu này; xem {@link #THEN_COMMIT}
+     * @return false nếu không có chỗ nào để trả về
+     */
+    boolean putBack(Hold.Item item, long performanceId, boolean commit) {
         if (item.seatId() == null && item.bucketNo() == null) {
-            return adjustStock(item.gaInventoryId(), 1);
+            return adjustStock(item.gaInventoryId(), 1, commit);
         }
         return (item.seatId() != null
                 ? jdbc.sql("""
@@ -311,9 +327,13 @@ class InventoryRepository {
 
     /** @return false nếu kho sẽ âm. */
     boolean adjustStock(long gaInventoryId, int delta) {
+        return adjustStock(gaInventoryId, delta, false);
+    }
+
+    private boolean adjustStock(long gaInventoryId, int delta, boolean commit) {
         return jdbc.sql("""
                 UPDATE ga_inventory SET available = available + ?, version = version + 1
-                WHERE id = ? AND available + ? >= 0""")
+                WHERE id = ? AND available + ? >= 0""" + (commit ? THEN_COMMIT : ""))
                 .params(delta, gaInventoryId, delta).update() == 1;
     }
 

@@ -83,9 +83,10 @@ ticketing:
     timeout: 5s
   inventory:
     # Chiến lược trừ kho vé đứng (GA): V0_NAIVE (cố ý sai), V1_SELECT_FOR_UPDATE, V2_CONDITIONAL_UPDATE,
-    # V2B_LOCK_LATE, V2B_LOCK_LATE_PRECHECK (mặc định, ADR-0006), V2C_BUCKETED,
+    # V2B_LOCK_LATE, V2B_LOCK_LATE_PRECHECK,
+    # V2B_COMMIT_TOGETHER (mặc định: UPDATE kho và COMMIT chung một lượt gửi, ADR-0006), V2C_BUCKETED,
     # V3_REDIS_KAFKA (cần Redis + Redpanda). Trong compose đặt bằng biến GA_STRATEGY.
-    ga-strategy: V2B_LOCK_LATE_PRECHECK
+    ga-strategy: V2B_COMMIT_TOGETHER
     # Số bucket cho kho vé đứng tạo mới khi ga-strategy = V2C_BUCKETED (các chiến lược khác luôn dùng 1 dòng).
     # Trong compose đặt bằng biến GA_BUCKETS.
     ga-buckets: 16

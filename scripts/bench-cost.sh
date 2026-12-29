@@ -43,7 +43,7 @@ snapshot() {
 }
 
 measure() {
-  local config=$1 name="${1//+/-}${TAG:+-$TAG}" strategy=V2B_LOCK_LATE_PRECHECK jvms=app run c before after; run=$(date +%s)
+  local config=$1 name="${1//+/-}${TAG:+-$TAG}" strategy=V2B_COMMIT_TOGETHER jvms=app run c before after; run=$(date +%s)
   clean; sql -c "create database bench_app"
   [ "$config" = v3 ] && strategy=V3_REDIS_KAFKA
   local up=(app); url=http://app:8080 port=$APP_PORT core_db=bench_app

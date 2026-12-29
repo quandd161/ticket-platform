@@ -1,0 +1,14 @@
+# Đường tới Postgres chậm thêm DB_RTT_MS mỗi lượt gửi-nhận, như khi database nằm ở máy khác. Dùng qua `DB_RTT_MS=1 scripts/bench-ga.sh`.
+services:
+  slowdb:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    profiles: ["app"]
+    command: ["-host=0.0.0.0", "-config=/proxies.json"]
+    configs: [{ source: slowdb, target: /proxies.json }]
+    ports: ["127.0.0.1:${SLOWDB_PORT:-58474}:8474"]
+  app:
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://slowdb:5432/ticketing
+configs:
+  slowdb:
+    content: '[{"name": "pg", "listen": "0.0.0.0:5432", "upstream": "postgres:5432", "enabled": true}]'

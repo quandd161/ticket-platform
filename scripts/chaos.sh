@@ -80,7 +80,7 @@ break_it() {
 run() { # $1 = v2b|v3, $2 = kịch bản
   local name="$1-$2" stuck try k6 perf t0 settled=null inv report
   dc --profile loadtest down -v --remove-orphans >/dev/null 2>&1
-  export GA_STRATEGY; GA_STRATEGY=$([ "$1" = v3 ] && echo V3_REDIS_KAFKA || echo V2B_LOCK_LATE_PRECHECK)
+  export GA_STRATEGY; GA_STRATEGY=$([ "$1" = v3 ] && echo V3_REDIS_KAFKA || echo V2B_COMMIT_TOGETHER)
   for try in 1 2 3; do # cổng 5xxxx nằm trong dải cổng tạm của Linux: thỉnh thoảng một kết nối đi ra ngoài đang chiếm nó
     dc up -d >"$OUT_DIR/.up.log" 2>&1 && break
     [ "$try" -lt 3 ] || { tail -5 "$OUT_DIR/.up.log" >&2; exit 1; }; sleep 5

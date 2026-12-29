@@ -176,7 +176,7 @@ class RedisHoldService implements Holds {
         if (standing.isPresent()) {
             stock.returnTicket(standing.get(), ticketId);
         } else {
-            tx.execute(s -> returns.giveBackSold(ticketId, holdId, seatId)).ifPresent(stock::giveBackQuota);
+            tx.execute(s -> returns.giveBackSold(ticketId, holdId, seatId, false)).ifPresent(stock::giveBackQuota);
         }
         countEnded("returned", 1);
     }

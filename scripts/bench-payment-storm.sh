@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; [ -f .env ] && . <(grep -vE "^(UID|GID)=" .env); set +a
 APP_PORT=${APP_PORT:-8080}
-STRATEGIES=${STRATEGIES:-"V2B_LOCK_LATE_PRECHECK V3_REDIS_KAFKA"}
+STRATEGIES=${STRATEGIES:-"V2B_COMMIT_TOGETHER V3_REDIS_KAFKA"}
 BATCH=${BATCH:-storm-$(date +%Y%m%d-%H%M%S)}
 OUT_DIR="docs/benchmarks/raw/$BATCH"
 mkdir -p "$OUT_DIR"

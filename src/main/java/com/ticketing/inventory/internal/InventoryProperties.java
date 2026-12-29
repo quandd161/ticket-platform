@@ -23,6 +23,8 @@ public record InventoryProperties(GaStrategy gaStrategy, int gaBuckets, Duration
         V2B_LOCK_LATE,
         /** v2b + đọc available (không lock, ngoài transaction) để từ chối ngay khi chắc chắn hết vé. */
         V2B_LOCK_LATE_PRECHECK,
+        /** Mặc định. v2b+precheck, nhưng UPDATE kho và COMMIT đi chung một lượt gửi: khoá dòng nóng không chờ app. Xem {@link CommitTogetherGaReservation}. */
+        V2B_COMMIT_TOGETHER,
         /**
          * v2b+precheck trên kho chia thành {@code ga-buckets} dòng: chọn ngẫu nhiên một bucket còn vé
          * trước khi mở transaction, rồi chỉ UPDATE đúng dòng đó. Vé lẻ nằm rải ở nhiều bucket được gom lại khi cần.

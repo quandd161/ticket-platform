@@ -29,9 +29,10 @@ class HoldReturns {
      * Trả một vé đã bán. Gọi trong transaction. Sổ sách không khớp thì ghi log rồi bỏ qua chứ không ném lỗi: thử lại cũng vậy, mà lệnh này nằm cùng
      * hàng với các lệnh bán vé (ADR-0016) nên sẽ chặn chúng.
      *
+     * @param commit trả kho và COMMIT luôn; xem {@link InventoryRepository#THEN_COMMIT}
      * @return quota vừa trả; rỗng nếu vé này đã về kho từ trước, hoặc hold không chiếm quota
      */
-    Optional<Quota> giveBackSold(UUID ticketId, UUID holdId, Long seatId) {
+    Optional<Quota> giveBackSold(UUID ticketId, UUID holdId, Long seatId, boolean commit) {
         if (!repo.recordReturned(ticketId, holdId)) {
             return Optional.empty();
         }
@@ -43,14 +44,19 @@ class HoldReturns {
         }
         var quota = Optional.ofNullable(hold.salePhaseId()).map(phase -> Quota.toGiveBack(hold.userId(), phase, 1));
         quota.ifPresent(q -> quotaCounter.giveBack(List.of(q)));
-        if (!repo.putBack(item, hold.performanceId())) {
+        if (!repo.putBack(item, hold.performanceId(), commit)) {
             log.error("Ticket {} of hold {} has no place in the stock: {}", ticketId, holdId, item);
         }
         return quota;
     }
 
     void giveBack(List<UUID> holdIds) {
+        giveBack(holdIds, false);
+    }
+
+    /** @param commit trả kho và COMMIT luôn; xem {@link InventoryRepository#THEN_COMMIT} */
+    void giveBack(List<UUID> holdIds, boolean commit) {
         quotaCounter.giveBack(repo.quotasOf(holdIds));
-        repo.returnStock(holdIds);
+        repo.returnStock(holdIds, commit);
     }
 }

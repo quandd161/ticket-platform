@@ -26,6 +26,7 @@ các lỗi mà test chức năng và load test không thấy.
 
 7. **App biến mất giữa transaction thì Postgres huỷ transaction đó sau 3 giây** (2026-12-29, `idle_in_transaction_session_timeout`, `DB_IDLE_TRANSACTION_TIMEOUT`). Trước đây khoá dòng kho bị giữ tới khi TCP phát hiện máy kia đã chết.
    Client nhận 503 và gửi lại. Instance treo có nhiều phiên cùng chờ khoá thì mỗi phiên vẫn giữ thêm 3 giây ([đo](../benchmarks/2026-12-29-inventory-instances.md) mục 3).
+   Giữ vé đứng tránh được hẳn: mặc định `V2B_COMMIT_TOGETHER` không bắt khoá chờ app (ADR-0006).
 
 ## Phương án đã cân nhắc
 

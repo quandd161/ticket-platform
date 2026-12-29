@@ -72,7 +72,7 @@ Trong lúc instance 3 bị treo, hai instance sống gần như không giữ đ�
   Vậy giới hạn này **chặn được việc đứng vô hạn, chưa chặn được việc đứng**. Trong thí nghiệm treo 15 giây thì nó không giúp gì.
 - **JVM nguội cũng vậy:** instance vừa bật cầm khoá 1–2 giây mỗi lượt vì chưa kịp gửi `COMMIT`. Có ba instance thì instance chậm nhất quyết định tốc độ của cả ba.
 
-Muốn hết hẳn thì khoá không được chờ client: `UPDATE` và `COMMIT` phải tới Postgres trong cùng một lượt gửi. Chưa làm. v3 không bị vì trừ kho là một script Lua, chạy xong ngay trong Redis.
+Muốn hết hẳn thì khoá không được chờ client: `UPDATE` và `COMMIT` phải tới Postgres trong cùng một lượt gửi. Đã làm ngay sau đó: [báo cáo](2026-12-29-v2b-commit-together.md). v3 không bị vì trừ kho là một script Lua, chạy xong ngay trong Redis.
 
 ## 4. Lượt xấu chưa giải thích được
 

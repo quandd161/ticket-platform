@@ -36,7 +36,7 @@ class GaReservationConcurrencyTests {
     JdbcClient jdbc;
 
     @ParameterizedTest
-    @EnumSource(value = GaStrategy.class, names = { "V1_SELECT_FOR_UPDATE", "V2_CONDITIONAL_UPDATE", "V2B_LOCK_LATE", "V2B_LOCK_LATE_PRECHECK" })
+    @EnumSource(value = GaStrategy.class, names = { "V1_SELECT_FOR_UPDATE", "V2_CONDITIONAL_UPDATE", "V2B_LOCK_LATE", "V2B_LOCK_LATE_PRECHECK", "V2B_COMMIT_TOGETHER" })
     void neverOversells(GaStrategy kind) throws InterruptedException {
         GaReservationStrategy strategy = strategies.stream().filter(s -> s.kind() == kind).findFirst().orElseThrow();
         long gaId = repo.insertGa(9_000 + kind.ordinal(), 1, 1, TICKETS);
@@ -48,7 +48,7 @@ class GaReservationConcurrencyTests {
             for (int i = 0; i < ATTEMPTS; i++) {
                 executor.submit(() -> {
                     start.await();
-                    Boolean ok = tx.execute(status -> strategy.reserve(gaId, 1));
+                    Boolean ok = tx.execute(status -> strategy.commitsWithStock() ? strategy.reserveAndCommit(gaId, 1) : strategy.reserve(gaId, 1));
                     (Boolean.TRUE.equals(ok) ? reserved : rejected).incrementAndGet();
                     return null;
                 });
@@ -64,7 +64,7 @@ class GaReservationConcurrencyTests {
     }
 
     @ParameterizedTest
-    @EnumSource(value = GaStrategy.class, names = { "V1_SELECT_FOR_UPDATE", "V2_CONDITIONAL_UPDATE", "V2B_LOCK_LATE", "V2B_LOCK_LATE_PRECHECK" })
+    @EnumSource(value = GaStrategy.class, names = { "V1_SELECT_FOR_UPDATE", "V2_CONDITIONAL_UPDATE", "V2B_LOCK_LATE", "V2B_LOCK_LATE_PRECHECK", "V2B_COMMIT_TOGETHER" })
     void rejectsQuantityLargerThanStock(GaStrategy kind) {
         GaReservationStrategy strategy = strategies.stream().filter(s -> s.kind() == kind).findFirst().orElseThrow();
         long gaId = repo.insertGa(8_500 + kind.ordinal(), 1, 1, 3);
@@ -74,6 +74,7 @@ class GaReservationConcurrencyTests {
     }
 
     private boolean reserve(GaReservationStrategy strategy, long gaId, int quantity) {
-        return Boolean.TRUE.equals(tx.execute(status -> strategy.reserve(gaId, quantity)));
+        return Boolean.TRUE.equals(tx.execute(status -> strategy.commitsWithStock() ? strategy.reserveAndCommit(gaId, quantity)
+                : strategy.reserve(gaId, quantity)));
     }
 }
