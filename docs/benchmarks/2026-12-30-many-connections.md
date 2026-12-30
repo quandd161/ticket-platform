@@ -77,7 +77,7 @@ Không lần nào có người bỏ cuộc, tiền ↔ đơn ↔ vé khớp ở 
 
 ## Còn hở
 
-- **Monolith không có gateway đứng trước**, nên vẫn có thể chết theo kiểu này. Chưa thử.
+- **Monolith không có gateway đứng trước.** Đã thử sau đó: nó chịu được 5.000 kết nối nhưng chết ở 10.000 ([báo cáo](2026-12-30-monolith-crowd.md)).
 - SSE chưa có giới hạn: hàng nghìn người xem trực tiếp vẫn có thể làm `inventory` hết heap.
 - Cửa vào của bản nhiều vùng (`edge.conf.template`) chưa có giới hạn tương tự.
 - Bài đo chỉ có hai loại đám đông. Đăng nhập (tốn CPU để băm mật khẩu) và sơ đồ ghế (câu trả lời lớn) chưa đo.

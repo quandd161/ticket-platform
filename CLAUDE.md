@@ -36,6 +36,7 @@ scripts/bench-queue-crowd.sh      # 500.000 người trong phòng chờ cùng h�
                                   # REPLICAS="3 2" = nhiều instance, FAULTS=1 = giết và treo từng instance)
 scripts/bench-inventory-instances.sh   # nhiều instance inventory, SERVICE=core, hoặc SERVICE=all (mất cả máy, mọi người qua phòng chờ): dừng, giết, treo từng cái (PART=faults ~4 phút, PART=scale ~4 phút; STRATEGY=, INVENTORY_DB_POOL=7)
                                   # PART=crowd CROWDS="2000 5000" = hàng nghìn kết nối cùng lúc trong khi có người mua (~1,5 phút mỗi mức)
+scripts/bench-monolith-crowd.sh   # monolith với 500–5.000 kết nối trong khi có người mua (~12 phút; RUNS="hold:2000 browse:10000")
 scripts/dashboard.sh up|status|down [db]   # Debezium + service dashboard
 scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
 scripts/bench-cost.sh             # CPU/RAM/commit mỗi đơn và lúc yên (~2 phút mỗi cấu hình; JFR=1 ghi hồ sơ CPU)

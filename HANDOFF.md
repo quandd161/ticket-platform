@@ -394,13 +394,18 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Chưa rõ: mất một instance `core` lúc hết CPU thì số lượt phải gửi lại nhảy từ 5 tới 518 giữa các lần đo, nên chưa kết luận được giới hạn mới có làm nó kém đi không.
 - Bài đo mới: `PART=crowd scripts/bench-inventory-instances.sh` (`SERVICE=core` cho đám đông xem sự kiện). `PART=scale` giữ vé với 400 kết nối nên một instance giờ có lượt bị từ chối: không so với số cũ.
 
+### Đã xong (phiên 2026-12-30 — monolith với hàng nghìn kết nối, chỉ đo)
+
+- `docs/benchmarks/2026-12-30-monolith-crowd.md`, `scripts/bench-monolith-crowd.sh`. Chịu được 5.000 kết nối, chết vì hết heap ở 10.000 và không tự bật lại (`app` không có `restart` trong `compose.yaml`).
+- Với 2.000 người cùng giữ vé, một lượt mua mất 12,6 giây (p50) vì chung 20 kết nối Postgres. `max-connections` của Tomcat không giúp: người mua không vào được. **Chưa sửa.**
+
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
-4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; SSE, monolith và cửa vào của bản nhiều vùng chưa có giới hạn số request, hàng nghìn kết nối có thể làm JVM hết heap;
+4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; SSE và cửa vào của bản nhiều vùng chưa có giới hạn số request; monolith cũng chưa, đông thì người mua phải chờ chung với đám đông và 10.000 kết nối là chết (hướng sửa: đếm request theo hai nhóm ngay trong app);
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.

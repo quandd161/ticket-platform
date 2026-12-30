@@ -829,4 +829,4 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 | [CLAUDE.md](../CLAUDE.md) | Quy ước code và các bẫy đã gặp |
 | [design/](design) | Mô hình dữ liệu, API, sơ đồ trình tự |
 | [adr/](adr/README.md) | 27 quyết định kiến trúc, kèm phương án đã loại và lý do |
-| [benchmarks/](benchmarks) | 32 báo cáo đo |
+| [benchmarks/](benchmarks) | 33 báo cáo đo |

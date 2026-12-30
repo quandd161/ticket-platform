@@ -89,7 +89,7 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 - `inventory_crowd` 200 (giữ vé, xem số vé còn), `inventory` 100 (hold của mình, lời gọi nội bộ). `core_crowd` 200 (xem sự kiện, giá, đăng nhập...), `core` 300 (checkout, trả tiền, đơn, vé, soát vé, admin, nội bộ).
 - API mới mặc định rơi vào cửa đám đông của `core`. API mà người đã có vé hay đơn phải gọi thì thêm vào cửa riêng trong `nginx.conf`.
 - Đổi lại: đông vừa phải (500 kết nối) cũng đã có người bị bảo quay lại sau vài giây.
-- SSE chưa có giới hạn, và monolith không có gateway che nên vẫn có thể chết kiểu này.
+- SSE chưa có giới hạn. Monolith không có gateway che: chịu được 5.000 kết nối nhưng người mua chờ 12–20 giây, và chết ở 10.000 ([đo](../benchmarks/2026-12-30-monolith-crowd.md)).
 
 ## Phương án đã cân nhắc
 
