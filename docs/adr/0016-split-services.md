@@ -84,6 +84,13 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 - `inventory` hỏi danh sách phòng chờ của `queue` qua cổng nội bộ 8083 của gateway. Hỏi thẳng qua DNS thì có thể trúng instance cũng đang khởi động, và `inventory` từ chối giữ vé tới 12 giây. Vậy là **mọi lời gọi HTTP giữa các service đều qua gateway**.
 - Mua trọn vẹn thì nghẽn ở CPU của `core`, nên chọn v3 không làm nó nhanh hơn.
 
+**11. Giới hạn số request cùng lúc, và tách cửa cho người đang mua** (2026-12-30): không có giới hạn thì 2.000 kết nối đủ làm JVM của `inventory` hay `core` hết heap và chết ([đo](../benchmarks/2026-12-30-many-connections.md)).
+- Gateway đặt `max_conns` cho mỗi instance, quá thì trả 503 ngay. Tổng hai cửa không quá 500, mức đã đo là chịu được với heap 320 MB.
+- `inventory_crowd` 200 (giữ vé, xem số vé còn), `inventory` 100 (hold của mình, lời gọi nội bộ). `core_crowd` 200 (xem sự kiện, giá, đăng nhập...), `core` 300 (checkout, trả tiền, đơn, vé, soát vé, admin, nội bộ).
+- API mới mặc định rơi vào cửa đám đông của `core`. API mà người đã có vé hay đơn phải gọi thì thêm vào cửa riêng trong `nginx.conf`.
+- Đổi lại: đông vừa phải (500 kết nối) cũng đã có người bị bảo quay lại sau vài giây.
+- SSE chưa có giới hạn, và monolith không có gateway che nên vẫn có thể chết kiểu này.
+
 ## Phương án đã cân nhắc
 
 | Phương án | Lý do không chọn |

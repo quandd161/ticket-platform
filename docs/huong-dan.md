@@ -475,6 +475,7 @@ flowchart LR
 - **App hẹn giờ hỏi lại** theo chỗ đứng trong hàng, để 500.000 người không cùng hỏi vào đúng giây mở bán.
 - **Đông quá sức thì từ chối sớm.** Gateway chỉ giao cho mỗi instance 300 request cùng lúc, phần dư được bảo hỏi lại sau. Hai phần ba số chỗ dành cho người đã ở trong hàng, để người tới lượt lấy được pass. Để tất cả chen vào thì ai cũng quá giờ, và số người vào được hàng chỉ còn khoảng 1/5 tới 1/10
   ([đo quá tải](benchmarks/2026-12-30-queue-overload.md), [đo giữ chỗ](benchmarks/2026-12-30-queue-reserve.md)).
+  `inventory` và `core` cũng có giới hạn như vậy: không có nó thì 2.000 người cùng bấm đủ làm service hết bộ nhớ và chết ([đo](benchmarks/2026-12-30-many-connections.md)).
 - Pass có chữ ký nên kiểm tra không cần Redis. Redis chết thì người đã vào vẫn mua tiếp được.
 
 Phòng chờ không làm khách mua xong sớm hơn. Nó đổi việc chờ mù lấy việc chờ có số thứ tự, và giữ cho Postgres không bị dồn.
@@ -744,6 +745,7 @@ Quy ước đầy đủ nằm ở [CLAUDE.md](../CLAUDE.md). Những điều d�
 | Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V21. `db/migration` đã đóng |
 | Thêm module | Tạo package dưới `com.ticketing`, khai báo trong `DeploymentFilter`. Quên thì app không khởi động |
 | Thêm API cho `inventory` hoặc `queue` | Thêm đường dẫn vào [nginx.conf](../infra/gateway/nginx.conf) để bản tách service gửi đúng nơi |
+| Thêm API cho người đã có đơn hay vé | Thêm vào cửa riêng của `core` trong cùng file, để đám đông đang xem sự kiện không chen mất chỗ ([lý do](benchmarks/2026-12-30-many-connections.md)) |
 | Thêm chiến lược trừ kho | Cài `GaReservationStrategy`, thêm vào enum và vào các test tranh chấp |
 | Ra quyết định kiến trúc | Viết ADR theo mẫu trong [docs/adr](adr/README.md) |
 | Tối ưu một chỗ | Đo trước, sửa, đo lại, ghi báo cáo vào `docs/benchmarks` |
@@ -827,4 +829,4 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 | [CLAUDE.md](../CLAUDE.md) | Quy ước code và các bẫy đã gặp |
 | [design/](design) | Mô hình dữ liệu, API, sơ đồ trình tự |
 | [adr/](adr/README.md) | 27 quyết định kiến trúc, kèm phương án đã loại và lý do |
-| [benchmarks/](benchmarks) | 31 báo cáo đo |
+| [benchmarks/](benchmarks) | 32 báo cáo đo |

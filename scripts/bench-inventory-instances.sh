@@ -3,6 +3,7 @@
 #   PART=scale    bão giữ vé với từng số instance trong REPLICAS="3 2 1" (~1 phút mỗi mức, cộng ~3 phút dựng)
 #   PART=faults   dừng hẳn hoi, giết, treo lần lượt từng instance trong lúc có người giữ vé, mua trọn vẹn và xem trực tiếp; rồi đối chiếu tiền ↔ đơn ↔ vé (~6 phút)
 #   PART=overload như faults nhưng không gây sự cố: xem hệ thống ra sao khi HOLDS vượt quá sức nó
+#   PART=crowd   CROWDS="500 2000 5000" người, mỗi người một kết nối, cùng giữ vé (SERVICE=core: cùng xem sự kiện), trong lúc 30 người mỗi giây mua trọn vẹn (~1,5 phút mỗi mức)
 #   SERVICE=core  gây sự cố ở core, inventory giữ một instance; tải mặc định là 80 người mua và 200 lượt xem mỗi giây. PART=scale thì đo số người mua xong mỗi giây
 #   SERVICE=all   core, inventory, queue đều có REPLICAS instance; instance số i của cả ba coi như nằm trên máy i, và sự cố là mất cả máy. Mọi người mua qua phòng chờ
 #   STRATEGY=V3_REDIS_KAFKA (mặc định) hoặc V2B_LOCK_LATE_PRECHECK, V2B_COMMIT_TOGETHER (tên file kết quả đều là V2B, phân biệt bằng LABEL); LABEL= tên trong kết quả
@@ -28,7 +29,7 @@ redis() { docker compose exec -T redis redis-cli -n 1 "$@" | tr -d '\r'; }
 sql() { local db=$1; shift; docker compose exec -T postgres psql -U ticketing -d "$db" -v ON_ERROR_STOP=1 -Atq "$@"; }
 k6() { # $1 = script, còn lại là các -e
   local s=$1; shift
-  docker run --rm --network ticketing-instances_default --cpus 2.5 -u "$(id -u):$(id -g)" -v "$PWD/k6:/scripts:ro" -v "$PWD/docs/benchmarks/raw:/results" \
+  docker run --rm --network ticketing-instances_default --cpus 2.5 --memory 7g -u "$(id -u):$(id -g)" -v "$PWD/k6:/scripts:ro" -v "$PWD/docs/benchmarks/raw:/results" \
     grafana/k6:latest run -q -e BASE_URL=http://gateway:8080 "$@" "/scripts/$s" 2>"$OUT_DIR/.k6.log" || { tail -20 "$OUT_DIR/.k6.log" >&2; exit 1; }
 }
 cpu_s() { cat "/sys/fs/cgroup/system.slice/docker-$(docker inspect -f '{{.Id}}' "$1").scope/cpu.stat" 2>/dev/null | awk '/^usage_usec/ {printf "%.2f", $2 / 1e6; f = 1} END {if (!f) printf "0"}'; }
@@ -160,6 +161,30 @@ print(f"invariant {r['invariantsOk']}, truy vấn tiền ↔ đơn sai {r['sqlVi
 print(f"từ lúc mở thanh toán tới lúc có vé (giây): {r['paymentToTicketS']}")
 print("lỗi mẫu:\n" + open(f"{out}/{name}-errors.txt").read())
 PY
+}
+crowd() { # hàng nghìn kết nối cùng lúc: hệ thống còn làm được bao nhiêu, và người đã giữ được vé có trả tiền được không
+  local n ids perf f names c0 c1 i0 i1 fsync target=hold; [ "$SERVICE" = core ] && target=browse
+  names="$(boxes "$most") $other ticketing-instances-gateway-1 ticketing-instances-postgres-1"
+  for n in ${CROWDS:-500 2000 5000}; do
+    ids=$(k6 ga-setup.js | grep '^{'); perf=$(field performanceId "$ids"); f=$LABEL-$target-$n.json
+    python3 scripts/bench_fsync.py wait; python3 scripts/bench_fsync.py > "$OUT_DIR/.fsync.json" & fsync=$!
+    c0=$(for c in $names; do cpu_s $c; echo; done); i0=$(idle)
+    k6 crowd.js -e TARGET=$target -e CROWD="$n" -e BUYS="${CROWD_BUYS:-30}" -e SECONDS="${CROWD_SECONDS:-30}" -e PERF="$perf" -e GA="$(field gaInventoryId "$ids")" -e LABEL="crowd-$n-$(date +%s)" -e OUT="$BATCH/$f"
+    c1=$(for c in $names; do cpu_s $c; echo; done); i1=$(idle); kill $fsync; wait $fsync || true
+    python3 - "$OUT_DIR/$f" "$names" "$c0" "$c1" "$(settled "$perf")" "$i0 $i1" "$OUT_DIR/.fsync.json" "$(docker inspect -f '{{.State.OOMKilled}}/{{.RestartCount}}' $(boxes "$most") $other | xargs)" \
+      "$(for c in $names; do awk '{printf "%.0f ", $1 / 1048576}' "/sys/fs/cgroup/system.slice/docker-$(docker inspect -f '{{.Id}}' "$c").scope/memory.peak"; done)" <<'PY'
+import json, sys
+f, names, c0, c1, wait, idle, fsync, died, mem = sys.argv[1:]; a = list(map(float, idle.split())); r = json.load(open(f))
+short = [k.replace("ticketing-instances-", "") for k in names.split()]
+r["cpuS"] = {k: round(float(y) - float(x), 1) for k, x, y in zip(short, c0.split(), c1.split())}
+r.update(memPeakMb=dict(zip(short, map(int, mem.split()))), oomOrRestarts=died, ledgerWaitS=json.loads(wait), hostIdle=round((a[2] - a[0]) / (a[3] - a[1]), 2), fsyncMs=json.load(open(fsync))); json.dump(r, open(f, "w"), indent=1)
+t = lambda s: f"{s['med'] / 1000:.1f}/{s['p(99)'] / 1000:.1f}" if s else "-"
+print(f"{f.split('/')[-1][:-5]}: xong mỗi giây {[round(b['ok'] / r['step']) for b in r['timeline']]}, lỗi mỗi giây {[round(b['failed'] / r['step']) for b in r['timeline']]}\n"
+      f"   chờ tới lúc xong p50/p99 (giây): đám đông {t(r['doneMs']['crowd'])}, giữ vé {t(r['doneMs']['hold'])}, checkout {t(r['doneMs']['checkout'])}, trả tiền {t(r['doneMs']['pay'])}, cả lượt mua {t(r['buyMs'])}\n"
+      f"   mua xong {r['paid']}/{r['buyers']} (k6 bỏ {r['dropped']}), lỗi {r['failed']}\n"
+      f"   CPU-giây {r['cpuS']} | RAM cao nhất MB {r['memPeakMb']} | chết/khởi động lại {died} | sổ cái sau {wait}s | máy còn rảnh {r['hostIdle']:.0%} | fsync {r['fsyncMs']}", flush=True)
+PY
+  done
 }
 overload() { faults overload; }   # chỉ có tải HOLDS, không gây sự cố
 for p in $PART; do echo "== $LABEL $p ${STRATEGY%%_*}"; warm; "$p"; done

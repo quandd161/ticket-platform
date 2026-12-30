@@ -1,0 +1,3 @@
+      4 pay 503 {\"type\":\"https://ticketing.local/problems/service-unavailable\",\"title\":\"service-unavailable\",\"status\":503,\"detail\":\"This part of the system is not available, re" source
+      1 pay 503 {\"detail\":\"The payment gateway did not answer, retry shortly\",\"status\":503,\"title\":\"gateway-unavailable\",\"type\":\"https://ticketing.local/problems/gateway-unavai" source
+      1 checkout 0 request timeout" source

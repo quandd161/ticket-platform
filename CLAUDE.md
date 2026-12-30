@@ -35,6 +35,7 @@ scripts/bench-waiting-room.sh     # phòng chờ, 500.000 người vào hàng, b
 scripts/bench-queue-crowd.sh      # 500.000 người trong phòng chờ cùng hỏi tiến độ (~4,5 phút; ARRIVE="-60:0" = tự vào hàng trong 60 giây trước giờ mở;
                                   # REPLICAS="3 2" = nhiều instance, FAULTS=1 = giết và treo từng instance)
 scripts/bench-inventory-instances.sh   # nhiều instance inventory, SERVICE=core, hoặc SERVICE=all (mất cả máy, mọi người qua phòng chờ): dừng, giết, treo từng cái (PART=faults ~4 phút, PART=scale ~4 phút; STRATEGY=, INVENTORY_DB_POOL=7)
+                                  # PART=crowd CROWDS="2000 5000" = hàng nghìn kết nối cùng lúc trong khi có người mua (~1,5 phút mỗi mức)
 scripts/dashboard.sh up|status|down [db]   # Debezium + service dashboard
 scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
 scripts/bench-cost.sh             # CPU/RAM/commit mỗi đơn và lúc yên (~2 phút mỗi cấu hình; JFR=1 ghi hồ sơ CPU)
@@ -96,7 +97,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   hay tài khoản ra Kafka. Đơn thành `PAID` phải đặt `paid_at`.
 - Kết nối tới thứ có thể biến mất (ADR-0021) phải có giới hạn chờ. Câu SQL dài hơn 30 giây sẽ bị cắt (`DB_SOCKET_TIMEOUT`);
   transaction ngừng gửi lệnh quá 3 giây sẽ bị Postgres huỷ (`DB_IDLE_TRANSACTION_TIMEOUT`).
-- Nhiều instance (ADR-0016 mục 8–10): service gọi nhau bằng HTTP thì qua cổng nội bộ của gateway (8081 `inventory`, 8082 `core`, 8083 `queue`), không qua DNS. `core` thì giảm `CORE_DB_POOL` khi tăng `CORE_REPLICAS`, và chia `NOTIFICATION_RATE` cho số instance. `inventory` chỉ khi chạy v3 hoặc v2b mặc định (`V2B_COMMIT_TOGETHER`), và giữ tổng kết nối Postgres khoảng 20 (`INVENTORY_DB_POOL`). API mới của `inventory` phải thêm vào `infra/gateway/nginx.conf`; chỉ cho gửi lại sang
+- Nhiều instance (ADR-0016 mục 8–10): service gọi nhau bằng HTTP thì qua cổng nội bộ của gateway (8081 `inventory`, 8082 `core`, 8083 `queue`), không qua DNS. `core` thì giảm `CORE_DB_POOL` khi tăng `CORE_REPLICAS`, và chia `NOTIFICATION_RATE` cho số instance. `inventory` chỉ khi chạy v3 hoặc v2b mặc định (`V2B_COMMIT_TOGETHER`), và giữ tổng kết nối Postgres khoảng 20 (`INVENTORY_DB_POOL`). API mới của `inventory` phải thêm vào `infra/gateway/nginx.conf`; API mới của `core` mà người đã có vé hay đơn phải gọi thì thêm vào cửa `core`, không thì nó tranh chỗ với đám đông ở `core_crowd`; chỉ cho gửi lại sang
   instance khác khi gửi hai lần cũng ra cùng kết quả (`POST` mới của `core` như vậy thì thêm vào regex ở cùng file). Job mới phải chịu được nhiều instance chạy cùng lúc.
 - Nhiều vùng (ADR-0024, module `region`): COMMIT mặc định không chờ vùng kia. Việc không rút lại được (nhận tiền, cho xem QR, chuyển tiền ra) phải gọi `Standby.awaitCopied()`
   ngoài transaction, hoặc `commitWhenCopied()` trong transaction **không giữ dòng nóng**. Job mới tự động chỉ chạy ở vùng chủ; job làm mới bộ nhớ cho người xem thì gắn `@RunsOnStandby`.
@@ -141,7 +142,8 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   Số file cũng theo từng worker, mặc định 1.024: đặt `worker_rlimit_nofile`. Chia đều theo lượt thì một instance JVM nguội kéo chậm tất cả: dùng `least_conn`.
   Lúc quá tải, `max_fails=1` gạch oan mọi instance, còn `max_fails=0` để request dồn tới quá giờ: phải giới hạn bằng `max_conns` (xem `queue`). k6 500 VU không đủ để thấy, cần hơn 1.000 kết nối mỗi instance.
   Một VU đóng vai nhiều người thì người này phải chờ lượt của người kia: xem số đo có phải do k6 tự xếp hàng không trước khi kết luận. `bench-queue-crowd.sh` với 0,25 CPU phải kèm `QUEUE_ASKS_PER_SECOND=750`.
-- Log của gateway: dòng `upstream_failure queue...` (từ chối vì hết chỗ) chỉ là 1/1000 số lượt thật, `error_log` của `/queue` chỉ ghi từ mức `crit`. Dòng có IP instance là lỗi thật, ghi đủ.
+- Virtual thread không tự giới hạn số request: vài nghìn kết nối là JVM 320 MB heap chết vì hết heap. Giới hạn nằm ở `max_conns` của gateway, tổng các cửa ≤ 500 mỗi instance; tăng heap thì mới tăng nó.
+- Log của gateway: dòng `upstream_failure <tên upstream>` (từ chối vì hết chỗ) chỉ là 1/1000 số lượt thật, `error_log` của các đường có đám đông chỉ ghi từ mức `crit`. Dòng có IP instance là lỗi thật, ghi đủ.
 - Đo sự cố thì phải làm nóng JVM trước và cho lịch sự cố chạy độc lập với hệ thống (đừng chờ instance sống lại rồi mới gây lỗi tiếp), nếu không hai bản không so được với nhau.
 - Script đọc HTTP tới khi đứt (SSE) phải gửi `Connection: close`: không thì một câu trả lời lỗi làm nó ngồi chờ 75 giây (`keepalive_timeout` của nginx).
 - `scripts/bench_fsync.py` chạy tới khi bị dừng: dùng `timeout 15 python3 scripts/bench_fsync.py`. `bench_fsync.py wait` đợi ổ khoẻ rồi tự thoát.

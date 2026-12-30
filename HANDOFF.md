@@ -387,13 +387,20 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Log của gateway: quá tải ~80 giây từng ghi 1,32 triệu dòng (327 MB), giờ 1.841 dòng (0,26 MB), trần 100 MB. Lượt từ chối của `queue` chỉ ghi 1/1000, lỗi thật ghi đủ (báo cáo quá tải, mục 5). Container khác vẫn chưa có trần.
 - **Máy khác sau khi pull:** đang chạy bản tách thì tạo lại gateway và queue.
 
+### Đã xong (phiên 2026-12-30 — `inventory` và `core` với hàng nghìn kết nối)
+
+- 2.000 kết nối làm cả hai service hết heap và chết giữa lúc bán. Đã sửa ở gateway (ADR-0016 mục 11): `max_conns` cho mỗi instance, và cửa riêng cho người đã giữ được vé. Code Java không đổi.
+- Kết quả (`docs/benchmarks/2026-12-30-many-connections.md`): 5.000 kết nối thì không service nào chết, mọi người mua đều mua xong (trước: 0/600 và 181/599).
+- Chưa rõ: mất một instance `core` lúc hết CPU thì số lượt phải gửi lại nhảy từ 5 tới 518 giữa các lần đo, nên chưa kết luận được giới hạn mới có làm nó kém đi không.
+- Bài đo mới: `PART=crowd scripts/bench-inventory-instances.sh` (`SERVICE=core` cho đám đông xem sự kiện). `PART=scale` giữ vé với 400 kết nối nên một instance giờ có lượt bị từ chối: không so với số cũ.
+
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
-4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; `inventory` và `core` chưa có giới hạn số request như `queue` (`max_conns`), chưa thử với hàng nghìn kết nối;
+4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; SSE, monolith và cửa vào của bản nhiều vùng chưa có giới hạn số request, hàng nghìn kết nối có thể làm JVM hết heap;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.
