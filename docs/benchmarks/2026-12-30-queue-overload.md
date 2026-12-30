@@ -81,9 +81,26 @@ Nguyên nhân thật và cách sửa: [giữ chỗ cho người lấy pass](2026
 - `max_fails=0` thử cả instance đang bật dở (100.000–174.000 lần bị từ chối kết nối), nên chậm và lỗi hơn.
 - Mức 200 nhanh hơn chút lúc quá tải nhưng từ chối oan khi còn hai instance: 2 × 200 < 500 kết nối của bài đo. **Mức 300 qua được bài này một phần vì 2 × 300 > 500**; với nhiều kết nối hơn thì nó cũng sẽ từ chối bớt.
 
+## 5. Log của gateway lúc quá tải
+
+Mỗi lượt từ chối là một dòng lỗi giống hệt nhau, nên quá tải làm log phình rất nhanh, mà Docker mặc định không giới hạn dung lượng. Đã sửa hai chỗ (batch `raw/20261230-gateway-log/`, 1 instance, 1 lượt mỗi bản):
+
+| Trong ~80 giây của bài quá tải | Cũ | Mới |
+|---|---|---|
+| Số dòng log | 1.319.786 | **1.841** |
+| Dung lượng (chưa tính phần Docker thêm vào) | 327 MB | **0,26 MB** |
+| Lượt bị từ chối | 1.319.350 | 1.465.697 |
+| CPU của gateway | 0,64 | 0,69 |
+
+- **Từ chối vì hết chỗ chỉ ghi 1/1000** (`$log_failure` trong `nginx.conf`). Muốn biết số lượt thật thì nhân với 1.000.
+- **Lỗi thật vẫn ghi đủ**, kể cả lượt hỏng được instance khác cứu. Bài dừng / giết / treo từng instance vẫn thấy rõ: ví dụ 146 dòng `504, 200` là instance đầu quá giờ, instance sau trả lời được.
+- **Trần 5 file × 20 MB** cho container gateway (`compose.yaml`), phòng khi thứ khác ghi nhiều, ví dụ `inventory` và `core` quá tải: lỗi của hai service này vẫn ghi đủ từng dòng. Thử ghi 2,5 triệu dòng thì chỉ giữ 450.000 dòng cuối.
+
+Không vì lý do CPU: ghi ít đi không làm gateway nhẹ hơn thấy được. Chỉ đặt trần mà không giảm số dòng thì log cũng vô dụng, vì 100 MB chỉ giữ được khoảng 20 giây cuối của đợt quá tải.
+
 ## Còn hở
 
-- **Quá tải làm gateway ghi hơn một triệu dòng lỗi trong chưa đầy một phút** (trước và sau khi sửa đều vậy). Log của container không có giới hạn dung lượng, nên đợt quá tải dài có thể làm đầy ổ đĩa. Chưa sửa.
+- Log của gateway đã được giới hạn (mục 5). Container khác, kể cả `edge` của bản nhiều vùng, vẫn dùng mặc định của Docker là không giới hạn.
 - Từ chối ~30.000 lượt mỗi giây tốn 0,5–0,7 CPU của gateway (trần 1). Đông hơn khoảng 1,5–2 lần nữa thì gateway thành chỗ nghẽn.
 - `inventory` và `core` đang để `max_fails=0` mà không có `max_conns`, tức có thể sụp theo kiểu thứ hai. Chưa đo với nhiều kết nối như ở đây.
 - Mức 300 chỉ thử với 0,25 và 1 CPU.

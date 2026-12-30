@@ -100,5 +100,6 @@ for n in $REPLICAS; do
   if [ -z "$ARRIVE" ]; then window="" LEAD=45; measure "$LABEL$suffix"; fi
   for window in $ARRIVE; do LEAD=$((5 - ${window%:*})); measure "$LABEL-arrive${window/:/to}$suffix"; done
 done
-docker compose logs --no-log-prefix gateway 2>&1 | grep -E '\[(error|crit|alert)\]' | sed -E 's/^.*#[0-9]+: (\*[0-9]+ )?//; s/, (client|request):.*//' | sort | uniq -c | sort -rn | head -5 || true
+# Dòng "upstream_failure queue" (từ chối vì hết chỗ) chỉ là 1/1000 số lượt thật
+docker compose logs --no-log-prefix gateway 2>&1 | grep -E '\[(error|crit|alert)\]|upstream_failure' | sed -E 's/^.*#[0-9]+: (\*[0-9]+ )?//; s/, (client|request):.*//; s/^.*(upstream_failure)/\1/; s/[0-9.]+:8080/instance/g; s/ \| [^|]* s \|/ |/' | sort | uniq -c | sort -rn | head -5 || true
 rm -f "$OUT_DIR"/.[a-z]*

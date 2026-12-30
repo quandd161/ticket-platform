@@ -44,9 +44,9 @@ Hẹn quá sức thì phần lớn bị từ chối, ai cũng thử lại sau 2 
 |---|---|---|---|
 | Chung 300 (cũ) | 0 | 0 | 36.752 |
 | 200 / 200 | 571 | 84 | 36.780 |
-| **100 / 200** | 50.250 | 222 | 36.931 |
+| **100 / 200** | 50.250 · 69.725 | 222 · 31 | 36.931 · 36.861 |
 
-  Hơn 99% xảy ra trước giờ mở, lúc vào trước hay sau không đổi chỗ đứng (thứ tự xếp ngẫu nhiên), và cả 500.000 người đều vào được hàng. Chọn 100 / 200 vì với 1 instance nó hơn 200 / 200 rõ rệt.
+  Lượt thứ hai của 100 / 200 đo cùng ngày, sau khi sửa log của gateway (`raw/20261230-gateway-log/`). Hơn 99% xảy ra trước giờ mở, lúc vào trước hay sau không đổi chỗ đứng (thứ tự xếp ngẫu nhiên), và cả 500.000 người đều vào được hàng. Chọn 100 / 200 vì với 1 instance nó hơn 200 / 200 rõ rệt.
   Chạy `queue` với nhiều CPU thì nên nâng mức 100 này lên.
 
 ## Còn hở

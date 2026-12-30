@@ -141,6 +141,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   Số file cũng theo từng worker, mặc định 1.024: đặt `worker_rlimit_nofile`. Chia đều theo lượt thì một instance JVM nguội kéo chậm tất cả: dùng `least_conn`.
   Lúc quá tải, `max_fails=1` gạch oan mọi instance, còn `max_fails=0` để request dồn tới quá giờ: phải giới hạn bằng `max_conns` (xem `queue`). k6 500 VU không đủ để thấy, cần hơn 1.000 kết nối mỗi instance.
   Một VU đóng vai nhiều người thì người này phải chờ lượt của người kia: xem số đo có phải do k6 tự xếp hàng không trước khi kết luận. `bench-queue-crowd.sh` với 0,25 CPU phải kèm `QUEUE_ASKS_PER_SECOND=750`.
+- Log của gateway: dòng `upstream_failure queue...` (từ chối vì hết chỗ) chỉ là 1/1000 số lượt thật, `error_log` của `/queue` chỉ ghi từ mức `crit`. Dòng có IP instance là lỗi thật, ghi đủ.
 - Đo sự cố thì phải làm nóng JVM trước và cho lịch sự cố chạy độc lập với hệ thống (đừng chờ instance sống lại rồi mới gây lỗi tiếp), nếu không hai bản không so được với nhau.
 - Script đọc HTTP tới khi đứt (SSE) phải gửi `Connection: close`: không thì một câu trả lời lỗi làm nó ngồi chờ 75 giây (`keepalive_timeout` của nginx).
 - `scripts/bench_fsync.py` chạy tới khi bị dừng: dùng `timeout 15 python3 scripts/bench_fsync.py`. `bench_fsync.py wait` đợi ổ khoẻ rồi tự thoát.
