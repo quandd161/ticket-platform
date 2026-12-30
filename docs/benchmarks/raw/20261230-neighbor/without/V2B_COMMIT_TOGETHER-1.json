@@ -1,0 +1,107 @@
+{
+  "strategy": "V2B_COMMIT_TOGETHER",
+  "tickets": 60000,
+  "requests": 50000,
+  "vus": 200,
+  "performanceId": 1000000000050,
+  "holdsCreated": 50000,
+  "soldOut": 0,
+  "overloaded": 0,
+  "errors": 0,
+  "oversold": 0,
+  "finishedAt": "2026-12-30T02:21:16.432Z",
+  "http": {
+    "rps": 848.3,
+    "p50_ms": 157.1,
+    "p95_ms": 720.7,
+    "p99_ms": 1130.8,
+    "max_ms": 3966.9,
+    "duration_s": 59
+  },
+  "invariants": {
+    "performanceId": 1000000000050,
+    "ok": true,
+    "ga": [
+      {
+        "gaInventoryId": 1000000000050,
+        "total": 60000,
+        "available": 10000,
+        "held": 50000,
+        "sold": 0,
+        "oversold": 0,
+        "ok": true
+      }
+    ],
+    "seats": {
+      "total": 0,
+      "available": 0,
+      "held": 0,
+      "sold": 0,
+      "mismatches": 0
+    },
+    "overdueActiveHolds": 0,
+    "quotaViolations": 0,
+    "orderMismatches": 0,
+    "paymentMismatches": 0,
+    "ticketMismatches": 0,
+    "voucherMismatches": 0,
+    "resaleMismatches": 0,
+    "priceMismatches": 0,
+    "changeMismatches": 0,
+    "redis": []
+  },
+  "pg_stat_statements": [
+    {
+      "calls": 50000,
+      "mean_ms": 11.64,
+      "max_ms": 220.3,
+      "query": "UPDATE ga_inventory SET available = available - $1, version = version + $3 WHERE id = $2"
+    },
+    {
+      "calls": 50000,
+      "mean_ms": 0.27,
+      "max_ms": 55.5,
+      "query": "INSERT INTO hold_item (hold_id, seat_id, ga_inventory_id, quantity, bucket_no) VALUES ($1, $2, $3, $"
+    },
+    {
+      "calls": 50000,
+      "mean_ms": 0.07,
+      "max_ms": 56.8,
+      "query": "SELECT available FROM ga_inventory WHERE id = $1"
+    },
+    {
+      "calls": 50000,
+      "mean_ms": 0.07,
+      "max_ms": 57.5,
+      "query": "SELECT performance_id FROM ga_inventory WHERE id = $1"
+    }
+  ],
+  "db": {
+    "calls": 451341,
+    "exec_ms": 640306,
+    "calls_per_request": 9.03,
+    "exec_ms_per_request": 12.806
+  },
+  "ledger_drain_s": 0.4,
+  "postgres_checkpoints_during_run": 1,
+  "host": {
+    "samples": 1172,
+    "p50": 0.69,
+    "p99": 2.1,
+    "max": 3.7,
+    "idleCores": {
+      "avg": 3.5,
+      "min": 2.4
+    }
+  },
+  "prometheus": {
+    "app_cpu_avg": 0.733,
+    "hikari_pending_max": 183.0,
+    "hikari_acquire_avg_s": 0.051,
+    "pg_commits_per_s": 3475.164,
+    "pg_rollbacks_per_s": 0.0,
+    "retries_bucket_empty": null,
+    "retries_deadlock": null,
+    "bucket_lock_all": null
+  }
+}

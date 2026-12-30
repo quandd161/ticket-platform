@@ -113,7 +113,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Sửa `infra/prometheus/*.yml` thì phải `docker compose restart prometheus`: file được mount riêng lẻ, và Prometheus chỉ đọc lúc khởi động.
 - **Benchmark chỉ so trong cùng một batch, trên cùng một máy.** Số đo dao động ±20–30% giữa các phiên; mỗi batch có
   `machine.json`. Lần chạy < 15s thì số Prometheus (scrape 5s) không tin được.
-- **SSD máy chính tự chậm từng đợt**: fsync 0,6 → 10–29 ms, cả khi không tải; máy còn hay chạy dự án khác. Số ghi xấu bất thường thì chạy `scripts/bench_fsync.py` trước khi đi tìm lỗi trong code.
+- **SSD máy chính ghi vài GB là sụp** (fsync 0,7 → 5–40 ms, chập chờn vài phút, `docs/benchmarks/2026-12-30-slow-disk.md`). Đo ghi đĩa thì chạy nhiều lượt và xem `slowPct` của từng lượt; lượt chậm bất thường thì xem nó trước khi đi tìm lỗi trong code.
 - **Trước khi đo, xem `docker stats` có container của dự án khác đang ăn CPU không**, nhất là loại khởi động lại vô tận (`docker inspect -f '{{.RestartCount}}'`). Ngày 29/12 hai container như vậy làm số lỗi tăng từ 48 lên 781. Hỏi user trước khi dừng chúng.
 - **Idempotency-Key phải khác nhau giữa các lần chạy / lượt test**, nếu không server trả lại hold cũ (replay) và kết quả sai.
 - Heap của JVM trong container: chừa ~280 MB ngoài heap. Container bị giết vì hết RAM thì `docker inspect` có `OOMKilled=true`, log app không ghi gì.
@@ -141,7 +141,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   Số file cũng theo từng worker, mặc định 1.024: đặt `worker_rlimit_nofile`. Chia đều theo lượt thì một instance JVM nguội kéo chậm tất cả: dùng `least_conn`.
 - Đo sự cố thì phải làm nóng JVM trước và cho lịch sự cố chạy độc lập với hệ thống (đừng chờ instance sống lại rồi mới gây lỗi tiếp), nếu không hai bản không so được với nhau.
 - Script đọc HTTP tới khi đứt (SSE) phải gửi `Connection: close`: không thì một câu trả lời lỗi làm nó ngồi chờ 75 giây (`keepalive_timeout` của nginx).
-- `scripts/bench_fsync.py` chạy tới khi bị dừng: dùng `timeout 15 python3 scripts/bench_fsync.py`.
+- `scripts/bench_fsync.py` chạy tới khi bị dừng: dùng `timeout 15 python3 scripts/bench_fsync.py`. `bench_fsync.py wait` đợi ổ khoẻ rồi tự thoát.
 - Docker cấp lại IP vừa trả: container thay thế nhận đúng IP cũ thì kết nối cũ bị từ chối ngay, không mô phỏng được "máy biến mất".
 - Đừng stub `@MockitoSpyBean` khi job nền có thể gọi cùng bean lúc đang stub: stub rơi nhầm vào lời gọi của job. Gây lỗi bằng trigger trong DB (xem `PostgresShowChangeTests.broken`).
 - Cột mới gửi qua Debezium: message cũ trong Kafka không có nó, nên field ở `dashboard/internal/Rows` phải nhận null (kiểu `Long`, không phải `long`).

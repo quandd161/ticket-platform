@@ -77,10 +77,13 @@ for spec in $STRATEGIES; do
 
   for run in $(seq 1 "$RUNS"); do
     file="$s-$run.json"
+    python3 scripts/bench_fsync.py wait
     psql -c "select pg_stat_statements_reset()" >/dev/null
     ckpt_before=$(psql -c "select num_timed + num_requested from pg_stat_checkpointer")
     t0=$(date +%s)
+    python3 scripts/bench_fsync.py > "$OUT_DIR/.host.json" & probe=$!
     k6run "$s" "$file" -e TICKETS="$TICKETS" -e REQUESTS="$REQUESTS" -e VUS="$VUS"
+    kill $probe; wait $probe || true
     t1=$(date +%s); t1_exact=$(date +%s.%N)
     # v3 trả 201 trước khi ghi DB: chờ DB bắt kịp rồi mới kiểm tra invariant (chiến lược khác: xong ngay)
     perf=$(python3 -c "import json;print(json.load(open('$OUT_DIR/$file'))['performanceId'])")
@@ -99,8 +102,8 @@ for spec in $STRATEGIES; do
                from pg_stat_statements where query ilike '%ga_inventory%' and calls > 100
                order by total_exec_time desc limit 5) t" > "$OUT_DIR/.pgss.json"
     python3 scripts/bench_enrich.py "$OUT_DIR/$file" "$OUT_DIR/.inv.json" "$OUT_DIR/.pgss.json" \
-      "$((ckpt_after - ckpt_before))" "$t0" "$t1" "$OUT_DIR/.db.json" "$drain_s"
+      "$((ckpt_after - ckpt_before))" "$t0" "$t1" "$OUT_DIR/.db.json" "$drain_s" "$OUT_DIR/.host.json"
   done
 done
-rm -f "$OUT_DIR"/.inv.json "$OUT_DIR"/.pgss.json "$OUT_DIR"/.db.json
+rm -f "$OUT_DIR"/.inv.json "$OUT_DIR"/.pgss.json "$OUT_DIR"/.db.json "$OUT_DIR"/.host.json
 python3 scripts/bench_summary.py "$OUT_DIR"
