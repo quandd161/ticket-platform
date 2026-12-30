@@ -104,5 +104,5 @@ Script giờ ghi số nhân máy còn rảnh ở từng giây.
 - Mỗi tình huống một hoặc hai lượt.
 - Gateway, Postgres, Redis, Redpanda vẫn chỉ có một, nên máy chứa chúng mà chết thì vẫn dừng bán.
 - Ở lượt v2b sau khi sửa, gateway ghi 11.933 lần "no live upstreams" (các lượt khác: 0–173). Các bước đo được không có lỗi tương ứng nên có thể nằm ở phần làm nóng, nhưng chưa xác nhận. `queue` vẫn bị gạch tên sau một lần lỗi
-  (`max_fails=1`), điều `inventory` đã phải bỏ vì lúc quá tải thì cả ba cùng bị gạch: nghi phạm đầu tiên.
+  (`max_fails=1`), điều `inventory` đã phải bỏ vì lúc quá tải thì cả ba cùng bị gạch: nghi phạm đầu tiên. *(30/12: đúng là quá tải gây ra kiểu lỗi này, đã sửa, xem [báo cáo](2026-12-30-queue-overload.md); riêng lượt nói trên thì không kiểm tra lại được.)*
 - Chưa thử ghế ngồi, bán lại, soát vé.

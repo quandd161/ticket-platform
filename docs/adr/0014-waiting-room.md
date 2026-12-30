@@ -22,6 +22,8 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
 8. **Gateway cache `/queue/progress` 1 giây** (thêm 2026-12-28), và trả bản cũ khi service `queue` chết.
 9. **`queue` chạy được nhiều instance** (thêm 2026-12-29, `QUEUE_REPLICAS`): trạng thái nằm ở Redis nên không cần instance chính. Gateway chia cho instance ít việc nhất; instance không trả lời trong 5 giây
    thì hỏi instance khác đúng một lần. Chỉ các đường của hàng đợi được gửi lại, vì gửi hai lần vẫn cho cùng kết quả. Tăng số instance thì tăng cả `asks-per-second`.
+10. **Quá tải thì từ chối sớm** (thêm 2026-12-30): gateway chỉ giao cho mỗi instance `queue` 300 request cùng lúc (`max_conns`), phần dư nhận 503 ngay và client hẹn lại. Để request xếp hàng thì chúng quá giờ hết, và phòng chờ
+    chỉ nhận được 1/10 sức của nó ([đo](../benchmarks/2026-12-30-queue-overload.md)). Giữ `max_fails=1` để né instance chết; có `max_conns` thì quá tải không còn làm nó gạch oan.
 
 ## Phương án đã cân nhắc
 
@@ -47,4 +49,4 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
 - `WaitingRoomTests`: xáo trộn trước giờ mở, FIFO sau đó, số thứ tự không đổi, 8 luồng cùng cho vào mà không vượt tốc độ và sức chứa, pass giả/của
   người khác/hết hạn.
 - Đo: [báo cáo phòng chờ](../benchmarks/2026-12-22-p4-waiting-room.md), [500.000 người cùng hỏi](../benchmarks/2026-12-28-queue-crowd.md),
-  [nhiều instance](../benchmarks/2026-12-29-queue-instances.md).
+  [nhiều instance](../benchmarks/2026-12-29-queue-instances.md), [quá tải](../benchmarks/2026-12-30-queue-overload.md).

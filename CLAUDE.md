@@ -139,6 +139,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - k6 `--console-output` ghi nối tiếp vào file cũ. toxiproxy: toxic `latency` vẫn giao nốt dữ liệu sau khi server chết; đổi upstream lúc đang tải thì trả 503.
 - nginx trong container: `worker_processes auto` đếm CPU của máy, không đếm `cpus`; đặt bằng số CPU được cấp. `keepalive` của upstream tính theo từng worker: ít hơn số request cùng lúc thì hết cổng.
   Số file cũng theo từng worker, mặc định 1.024: đặt `worker_rlimit_nofile`. Chia đều theo lượt thì một instance JVM nguội kéo chậm tất cả: dùng `least_conn`.
+  Lúc quá tải, `max_fails=1` gạch oan mọi instance, còn `max_fails=0` để request dồn tới quá giờ: phải giới hạn bằng `max_conns` (xem `queue`). k6 500 VU không đủ để thấy, cần hơn 1.000 kết nối mỗi instance.
 - Đo sự cố thì phải làm nóng JVM trước và cho lịch sự cố chạy độc lập với hệ thống (đừng chờ instance sống lại rồi mới gây lỗi tiếp), nếu không hai bản không so được với nhau.
 - Script đọc HTTP tới khi đứt (SSE) phải gửi `Connection: close`: không thì một câu trả lời lỗi làm nó ngồi chờ 75 giây (`keepalive_timeout` của nginx).
 - `scripts/bench_fsync.py` chạy tới khi bị dừng: dùng `timeout 15 python3 scripts/bench_fsync.py`. `bench_fsync.py wait` đợi ổ khoẻ rồi tự thoát.

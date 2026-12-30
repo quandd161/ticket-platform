@@ -4,6 +4,7 @@
 #   LABEL=after scripts/bench-queue-crowd.sh            mọi người đã ở trong hàng từ trước (~4,5 phút)
 #   ARRIVE="-60:0 -30:0 -30:30" scripts/bench-queue-crowd.sh   mọi người vào hàng trong khoảng đó, tính bằng giây so với giờ mở (~3 phút mỗi khoảng)
 #   REPLICAS="3 2 1" QUEUE_CPUS=1 ...                   lặp lại mỗi khoảng với từng số instance queue
+#   VUS=3000 QUEUE_CPUS=0.25 ...                       bấy nhiêu request cùng lúc (mặc định 500): hơn 1.000 mỗi instance là quá tải
 #   FAULTS=1 REPLICAS=3 ARRIVE="-60:0" ...              dừng hẳn hoi, giết, rồi treo từng instance trong lúc đo
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -43,7 +44,7 @@ seed() { # điểm rải đều trong [0, 1) như lúc vào trước giờ mở
 crowd() { # $1 = file kết quả, $2 = số giây sau giờ mở
   docker run --rm --name ticketing-crowd-k6 --network ticketing-crowd_default --cpus "$K6_CPUS" -u "$(id -u):$(id -g)" \
     -v "$PWD/k6:/scripts:ro" -v "$PWD/docs/benchmarks/raw:/results" grafana/k6:latest run -q -e BASE_URL=http://gateway:8080 -e USERS="$USERS" -e PERF=$PERF \
-    -e OPENS_AT="${opens}000" -e LEAD=$LEAD -e SECONDS="$2" -e OUT="$BATCH/$1" ${window:+-e ARRIVE_FROM="${window%:*}" -e ARRIVE_TO="${window#*:}"} /scripts/queue-crowd.js >"$OUT_DIR/.k6.log" 2>&1 || { tail -20 "$OUT_DIR/.k6.log" >&2; exit 1; }
+    -e OPENS_AT="${opens}000" -e LEAD=$LEAD -e SECONDS="$2" -e VUS="${VUS:-500}" -e OUT="$BATCH/$1" ${window:+-e ARRIVE_FROM="${window%:*}" -e ARRIVE_TO="${window#*:}"} /scripts/queue-crowd.js >"$OUT_DIR/.k6.log" 2>&1 || { tail -20 "$OUT_DIR/.k6.log" >&2; exit 1; }
 }
 trap 'docker rm -f ticketing-crowd-k6 >/dev/null 2>&1; docker compose --profile split down -v >/dev/null 2>&1' EXIT
 
@@ -91,7 +92,8 @@ measure() { # $1 = nhãn
   grep -o 'msg="mất[^"]*' "$OUT_DIR/.k6.log" | cut -c6- | sed -n '1,50p' > "$OUT_DIR/$1-late.txt" || rm -f "$OUT_DIR/$1-late.txt"
   report "$1"
 }
-window=""; start; crowd .warmup.json 15   # chạy nóng JVM
+hot() { for c in $(docker compose ps -q queue); do docker update --cpus "$1" "$c" >/dev/null; done; }
+hot 2; window=""; start; VUS=500 crowd .warmup.json 15; hot "$QUEUE_CPUS"   # chạy nóng JVM, với nhiều CPU: 0,25 CPU thì vài phút mới biên dịch xong
 for n in $REPLICAS; do
   suffix=""; [ "$REPLICAS" = 1 ] || { suffix="-x$n"; docker compose --profile split up -d --no-deps --no-recreate --scale queue="$n" queue >/dev/null 2>&1; sleep 6; }   # gateway hỏi lại DNS mỗi 5 giây
   if [ -z "$ARRIVE" ]; then window="" LEAD=45; measure "$LABEL$suffix"; fi

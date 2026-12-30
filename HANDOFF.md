@@ -376,13 +376,21 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - `bench-ga.sh` đánh dấu lượt trúng lúc ổ chậm và bỏ khỏi median; `bench-inventory-instances.sh` đợi ổ khoẻ rồi mới đo. Các script khác chưa có, trừ `bench-cancel.sh`. `scripts/bench_disk.py` đo riêng ổ đĩa.
 - Batch cũ không ghi fsync nên không biết lượt nào đã dính.
 
+### Đã xong (phiên 2026-12-30 — `queue` lúc quá tải)
+
+- Quá tải làm phòng chờ gần như đứng: gateway gạch tên mọi instance `queue` trong khi chúng ngồi không. Đã thêm `max_conns=300` cho `queue` ở `infra/gateway/nginx.conf` (ADR-0014 mục 10).
+- Kết quả (`docs/benchmarks/2026-12-30-queue-overload.md`): số người vào được hàng mỗi giây 358 → 3.498 với 2 instance, 355 → 1.748 với 1 instance. Mất từng instance vẫn 0 lỗi. Code Java không đổi.
+- **Chưa xong:** lúc quá tải chỉ khoảng 30% số người đã tới lượt cầm được pass trong 30 giây đầu (2 instance; 1 instance: 10%), vì họ tranh chỗ với người đang xin vào hàng. Hướng thử: dành riêng chỗ cho request lấy pass.
+- `bench-queue-crowd.sh` có thêm `VUS=` (số kết nối cùng lúc) và làm nóng JVM với 2 CPU, nên số của nó không so được với các batch trước.
+- **Máy khác sau khi pull:** đang chạy bản tách thì tạo lại gateway.
+
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
-4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; `queue` vẫn bị gateway gạch tên sau một lần lỗi (`max_fails=1`), chưa thử lúc quá tải;
+4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; `inventory` và `core` chưa có giới hạn số request như `queue` (`max_conns`), chưa thử với hàng nghìn kết nối; log của gateway không giới hạn dung lượng, quá tải một phút là hơn một triệu dòng;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.
