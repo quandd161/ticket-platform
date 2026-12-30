@@ -353,7 +353,7 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Chiến lược mới `V2B_COMMIT_TOGETHER` (ADR-0006, phần bổ sung), **từ nay là mặc định**; các script đo dùng nó thay cho `V2B_LOCK_LATE_PRECHECK`. Không cần migration. Tổng 410 test pass.
 - Kết quả (`docs/benchmarks/2026-12-29-v2b-commit-together.md`), 3 instance, dừng/giết/treo từng cái: 10.486 và 34.738 lần giữ vé lỗi → 4 và 4. Database cách app 1 ms: ~390–460 → ~1.400 vé/giây; cùng máy thì ngang nhau.
 - `DB_RTT_MS=1 scripts/bench-ga.sh` đo với database ở xa.
-- Chưa rõ: 5/12 lượt cùng máy chậm hẳn, ở cả hai bản.
+- 5/12 lượt cùng máy chậm hẳn, ở cả hai bản: rất có thể do SSD (xem phiên 30/12).
 
 ### Đã xong (phiên 2026-12-29 — nhiều instance cho `core`)
 
@@ -367,8 +367,14 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - `CORE_REPLICAS=3 INVENTORY_REPLICAS=3 QUEUE_REPLICAS=3 CORE_DB_POOL=7 INVENTORY_DB_POOL=7 docker compose --profile split up -d` (ADR-0016 mục 10). Code Java không đổi.
 - Kết quả (`docs/benchmarks/2026-12-29-all-instances.md`), dừng/giết/treo cả máy, v2b và v3: 7–80 lần gọi lỗi mỗi lượt, không ai bỏ cuộc, tiền, đơn, vé khớp. 3 máy bán nhanh gấp ~3 lần 1 máy (151–186 so với 47–70 đơn/giây); v3 không nhanh hơn v2b.
 - Đã sửa: `inventory` vừa bật lại có lúc từ chối giữ vé tới 12 giây vì hỏi trúng `queue` cũng đang bật. Giờ đi qua cổng 8083 của gateway.
-- **Mọi batch đo ngày 29/12 trước 17:03 bị nhiễu** vì hai container `pixel-canvas` khởi động lại vô tận (781 lỗi so với 48 khi đã dừng chúng). Các lượt "chưa rõ vì sao" của ngày hôm đó nên đo lại trước khi đi tìm nguyên nhân khác.
+- Hai container `pixel-canvas` khởi động lại vô tận ngày 29/12 (tới 17:03) làm sai bài đo dùng gần hết CPU (781 lỗi so với 48 khi đã dừng chúng). Chúng không phải lý do của các lượt chậm khác, xem phiên 30/12.
 - **Máy khác sau khi pull:** đang chạy bản tách thì tạo lại `inventory` và gateway.
+
+### Đã xong (phiên 2026-12-30 — vì sao có lượt đo chậm hẳn)
+
+- **SSD của máy chính ghi nhanh được vài GB rồi sụp** (~4.200 → ~80 lần ghi/giây, không cần Postgres), rồi chập chờn vài phút. Báo cáo: `docs/benchmarks/2026-12-30-slow-disk.md`. `pixel-canvas` không phải thủ phạm: dừng nó rồi vẫn 2/6 lượt chậm.
+- `bench-ga.sh` đánh dấu lượt trúng lúc ổ chậm và bỏ khỏi median; `bench-inventory-instances.sh` đợi ổ khoẻ rồi mới đo. Các script khác chưa có, trừ `bench-cancel.sh`. `scripts/bench_disk.py` đo riêng ổ đĩa.
+- Batch cũ không ghi fsync nên không biết lượt nào đã dính.
 
 ### Việc tiếp theo
 
@@ -393,4 +399,4 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
    cảnh báo cho `ticketing.payment.issues`.
 11. Còn hở từ huỷ/dời/trả vé: phòng chờ của suất đã huỷ không tự đóng; dời giờ không dời đợt bán; thư báo hoàn tiền có thể đến sau tiền nhiều phút (200 thư/giây); vé trả lại làm giá động thấy bán chậm đi;
    chưa đo huỷ ở bản tách, v3 hay nhiều suất cùng lúc.
-12. Chưa biết vì sao SSD máy chính chậm từng đợt, và nó đã làm lệch các benchmark cũ bao nhiêu.
+12. SSD máy chính sụp sau vài GB ghi (đã biết, phiên 30/12). Chưa biết nó đã làm lệch các benchmark cũ bao nhiêu; kết luận nào dựa trên một lượt duy nhất thì đo lại trước khi tin.

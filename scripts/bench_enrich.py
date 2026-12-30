@@ -17,7 +17,7 @@ def prom(expr, at):
         return None
 
 
-result_file, inv_file, pgss_file, checkpoints, t0, t1, db_file, drain_s = sys.argv[1:9]
+result_file, inv_file, pgss_file, checkpoints, t0, t1, db_file, drain_s, host_file = sys.argv[1:10]
 t0, t1 = int(t0), int(t1)
 r = json.load(open(result_file))
 m = r.pop("metrics")
@@ -40,6 +40,7 @@ r["db"]["calls_per_request"] = round(r["db"]["calls"] / r["requests"], 2)
 r["db"]["exec_ms_per_request"] = round(r["db"]["exec_ms"] / r["requests"], 3)
 r["ledger_drain_s"] = float(drain_s)
 r["postgres_checkpoints_during_run"] = int(checkpoints)
+r["host"] = json.load(open(host_file))  # fsync của ổ đĩa (ms) và số nhân máy còn rảnh trong lúc chạy: lượt chậm thì xem ở đây trước
 r["prometheus"] = {
     "app_cpu_avg": prom(f'avg_over_time(process_cpu_usage{{job="ticketing-app"}}[{window}])', at),
     "hikari_pending_max": prom(f'max_over_time(hikaricp_connections_pending[{window}])', at),
@@ -55,4 +56,4 @@ r["prometheus"] = {
 json.dump(r, open(result_file, "w"), indent=2, ensure_ascii=False)
 inv = r["invariants"]
 print(f"  run → rps={r['http']['rps']} p99={r['http']['p99_ms']}ms oversold={r['oversold']} "
-      f"invariants_ok={inv.get('ok')} drain={drain_s}s db_calls/req={r['db']['calls_per_request']} checkpoints={checkpoints}")
+      f"invariants_ok={inv.get('ok')} drain={drain_s}s db_calls/req={r['db']['calls_per_request']} checkpoints={checkpoints} host={r['host']}")

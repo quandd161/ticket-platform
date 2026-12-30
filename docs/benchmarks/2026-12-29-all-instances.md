@@ -12,7 +12,7 @@
 - **3 máy bán nhanh gấp khoảng 3 lần 1 máy.** v3 không nhanh hơn v2b khi tính trọn một lượt mua.
 - **Tìm ra và đã sửa một lỗi** chỉ gặp khi `inventory` và `queue` cùng khởi động: `inventory` từ chối giữ vé, lâu nhất 12,4 giây.
 - Lúc một máy **bị treo**, có người chờ tới 13–18 giây để mua xong. Đây là chỗ yếu nhất còn lại.
-- **Một dự án khác chạy trên cùng máy đã làm sai lệch số đo**, và có thể đã ảnh hưởng tới các báo cáo cùng ngày (mục 5).
+- **Một dự án khác chạy trên cùng máy đã làm sai lệch số đo**, vì bài đo này cần gần hết CPU (mục 5).
 
 ## Cách đo
 
@@ -91,8 +91,8 @@ Cùng bản code, cùng đủ tải v2b:
 | Đơn trả tiền | 8.318 | 9.270 |
 | Checkout p99 | 7,8 giây | 2,7 giây |
 
-Mỗi bên chỉ một lượt. Chúng bắt đầu khoảng 17:45 ngày 28/12, nên **mọi batch đo ngày 29/12 trước 17:03 đều chạy trong tình trạng này**. Đây là một nghi phạm mới cho các lượt chậm chưa rõ nguyên nhân ở những báo cáo đó, nhưng chưa
-kiểm chứng. Fsync không đổi giữa hai lượt, nên nó không giải thích được những đợt SSD chậm.
+Mỗi bên chỉ một lượt. Chúng bắt đầu khoảng 17:45 ngày 28/12, nên **mọi batch đo ngày 29/12 trước 17:03 đều chạy trong tình trạng này**. Chúng chỉ đáng ngại với bài dùng gần hết CPU như bài này.
+Các lượt chậm chưa rõ nguyên nhân ở những báo cáo khác cùng ngày thì **không phải do chúng** mà rất có thể do ổ đĩa ([đo ngày 30/12](2026-12-30-slow-disk.md)).
 
 Script giờ ghi số nhân máy còn rảnh ở từng giây.
 

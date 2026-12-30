@@ -49,7 +49,7 @@ Chạy xen kẽ mới, cũ, mới, cũ.
 | Mạng tới database 1 ms (2 lượt) | 388 (325, 452)<br>459 (465, 453) | 1.391 (1.134, 1.648)<br>1.408 (1.154, 1.661) |
 
 - **Cùng máy:** một lượt gửi chỉ tốn khoảng 0,01 ms còn ghi đĩa khoảng 0,6 ms, nên bớt một lượt gửi không đáng kể. Median 380 của batch đầu không phải là lợi thế của bản mới: các lượt tốt của hai bên ngang nhau.
-- **5 trong 12 lượt cùng máy chỉ đạt một nửa hoặc ít hơn, ở cả hai bên, chưa rõ vì sao.** Script này chưa ghi fsync nên không kiểm tra được nghi vấn ổ đĩa.
+- **5 trong 12 lượt cùng máy chỉ đạt một nửa hoặc ít hơn, ở cả hai bên, chưa rõ vì sao.** Script này chưa ghi fsync nên không kiểm tra được nghi vấn ổ đĩa. *(30/12: đo lại thì lượt nào sụp cũng trùng lúc SSD chậm, xem [báo cáo](2026-12-30-slow-disk.md).)*
 - **Mạng 1 ms:** thời gian giữ khoá của bản cũ tăng thêm đúng 1 lượt gửi-nhận cho mỗi vé, nên trần còn khoảng 450. Bản mới không có đoạn đó.
 
 Khi phần lớn request đến sau lúc hết vé (5.000 vé, 50.000 request, database cùng máy): cũ 2.383 / 5.080 / 5.702 request/giây, mới 2.247 / 4.442 / 5.086. Mới thấp hơn 6–13% ở cả ba lượt, nhưng chỉ có một thứ tự chạy (cũ trước), nên chưa biết là thật hay
@@ -67,7 +67,7 @@ Ba instance không nhanh hơn một ở cả hai bản: trần nằm ở Postgre
 ## Giới hạn
 
 - **Máy không yên lúc đo.** Hai container của dự án khác (`pixel-canvas-app-*`) tự khởi động lại liên tục, khoảng 45 giây một lần, và một phiên làm việc khác có dựng một stack tạm, có thể trùng với batch hết vé hay lượt sự cố đầu tiên. Cả hai
-  bản cùng chịu, nhưng nhiễu này có thể là một lý do của những lượt chậm (chưa kiểm chứng). Khác biệt ở mục 1 và ở mạng 1 ms lặp lại qua các lượt xen kẽ nên không đến từ đây.
+  bản cùng chịu, nhiễu này không phải lý do của những lượt chậm ([đo ngày 30/12](2026-12-30-slow-disk.md)). Khác biệt ở mục 1 và ở mạng 1 ms lặp lại qua các lượt xen kẽ nên không đến từ đây.
 - Monolith: huỷ đơn và trả vé đã bán gọi vào kho từ transaction của đơn, nên ở đó **vẫn giữ khoá theo cách cũ**; `COMMIT` sớm sẽ chốt luôn việc dở dang của đơn. Giữ vé, user tự bỏ và hết hạn thì đi cách mới.
 - Chưa áp dụng cho v2c (bucket) và ghế ngồi. Ghế vẫn chờ client, nhưng chỉ chặn người tranh cùng ghế.
 - Mạng 1 ms là giả lập bằng toxiproxy, chỉ đo với monolith.

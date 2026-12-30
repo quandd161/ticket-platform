@@ -66,7 +66,7 @@ scale_core() { # BUYERS người mua liên tục, từ giữ vé tới trả ti�
     names="$(boxes "$n") $other ticketing-instances-gateway-1 ticketing-instances-postgres-1 ticketing-instances-redpanda-1"
     for r in $(seq "$ROUNDS"); do
       ids=$(k6 ga-setup.js | grep '^{'); perf=$(field performanceId "$ids"); f=$LABEL-$tag-x$n-$r.json
-      python3 scripts/bench_fsync.py > "$OUT_DIR/.fsync.json" & fsync=$!
+      python3 scripts/bench_fsync.py wait; python3 scripts/bench_fsync.py > "$OUT_DIR/.fsync.json" & fsync=$!
       c0=$(for c in $names; do cpu_s $c; echo; done); i0=$(idle)
       k6 inventory-instances.js -e PERF="$perf" -e GA="$(field gaInventoryId "$ids")" -e START="$(date +%s)000" -e LABEL="scale-$n-$r-$(date +%s)" -e HOLDS=1 -e BUYERS="${BUYERS:-150}" -e BROWSE="$BROWSE" \
         -e TRACK=buy -e SECONDS=20 -e OUT="$BATCH/$f"
@@ -114,6 +114,7 @@ say() { echo "$(($(date +%s) - T0)) $*"; }
 until_s() { while [ "$(date +%s)" -lt $((T0 + $1)) ]; do sleep 0.2; done; }
 faults() {
   local ids perf ga plan=${1:-faults} name="$LABEL-${1:-faults}-$tag" watch viewers k wait fsync
+  python3 scripts/bench_fsync.py wait
   ids=$(k6 ga-setup.js | grep '^{'); perf=$(field performanceId "$ids"); ga=$(field gaInventoryId "$ids"); room "$perf"
   ulimit -n 8192; python3 scripts/sse_viewers.py $GATEWAY_PORT "$perf" "$VIEWERS" "$OUT_DIR/$name-viewers.json" & viewers=$!
   python3 scripts/bench_fsync.py > "$OUT_DIR/.fsync.json" & fsync=$!
