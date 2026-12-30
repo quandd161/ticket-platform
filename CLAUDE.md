@@ -36,7 +36,7 @@ scripts/bench-queue-crowd.sh      # 500.000 người trong phòng chờ cùng h�
                                   # REPLICAS="3 2" = nhiều instance, FAULTS=1 = giết và treo từng instance)
 scripts/bench-inventory-instances.sh   # nhiều instance inventory, SERVICE=core, hoặc SERVICE=all (mất cả máy, mọi người qua phòng chờ): dừng, giết, treo từng cái (PART=faults ~4 phút, PART=scale ~4 phút; STRATEGY=, INVENTORY_DB_POOL=7)
                                   # PART=crowd CROWDS="2000 5000" = hàng nghìn kết nối cùng lúc trong khi có người mua (~1,5 phút mỗi mức)
-scripts/bench-monolith-crowd.sh   # monolith với 500–5.000 kết nối trong khi có người mua (~12 phút; RUNS="hold:2000 browse:10000")
+scripts/bench-monolith-crowd.sh   # monolith với 500–5.000 kết nối trong khi có người mua (~12 phút; RUNS="hold:2000 browse:10000", thêm ":CROWD_LIMIT=0,MEMBERS_LIMIT=0" để bỏ giới hạn)
 scripts/dashboard.sh up|status|down [db]   # Debezium + service dashboard
 scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
 scripts/bench-cost.sh             # CPU/RAM/commit mỗi đơn và lúc yên (~2 phút mỗi cấu hình; JFR=1 ghi hồ sơ CPU)
@@ -98,7 +98,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   hay tài khoản ra Kafka. Đơn thành `PAID` phải đặt `paid_at`.
 - Kết nối tới thứ có thể biến mất (ADR-0021) phải có giới hạn chờ. Câu SQL dài hơn 30 giây sẽ bị cắt (`DB_SOCKET_TIMEOUT`);
   transaction ngừng gửi lệnh quá 3 giây sẽ bị Postgres huỷ (`DB_IDLE_TRANSACTION_TIMEOUT`).
-- Nhiều instance (ADR-0016 mục 8–10): service gọi nhau bằng HTTP thì qua cổng nội bộ của gateway (8081 `inventory`, 8082 `core`, 8083 `queue`), không qua DNS. `core` thì giảm `CORE_DB_POOL` khi tăng `CORE_REPLICAS`, và chia `NOTIFICATION_RATE` cho số instance. `inventory` chỉ khi chạy v3 hoặc v2b mặc định (`V2B_COMMIT_TOGETHER`), và giữ tổng kết nối Postgres khoảng 20 (`INVENTORY_DB_POOL`). API mới của `inventory` phải thêm vào `infra/gateway/nginx.conf`; API mới của `core` mà người đã có vé hay đơn phải gọi thì thêm vào cửa `core`, không thì nó tranh chỗ với đám đông ở `core_crowd`; chỉ cho gửi lại sang
+- Nhiều instance (ADR-0016 mục 8–10): service gọi nhau bằng HTTP thì qua cổng nội bộ của gateway (8081 `inventory`, 8082 `core`, 8083 `queue`), không qua DNS. `core` thì giảm `CORE_DB_POOL` khi tăng `CORE_REPLICAS`, và chia `NOTIFICATION_RATE` cho số instance. `inventory` chỉ khi chạy v3 hoặc v2b mặc định (`V2B_COMMIT_TOGETHER`), và giữ tổng kết nối Postgres khoảng 20 (`INVENTORY_DB_POOL`). API mới của `inventory` phải thêm vào `infra/gateway/nginx.conf`; API mới của `core` mà người đã có vé hay đơn phải gọi thì thêm vào cửa `core`, không thì nó tranh chỗ với đám đông ở `core_crowd` (và vào `shared/InFlightLimit` cho monolith, `InFlightLimitTests` so hai nơi); chỉ cho gửi lại sang
   instance khác khi gửi hai lần cũng ra cùng kết quả (`POST` mới của `core` như vậy thì thêm vào regex ở cùng file). Job mới phải chịu được nhiều instance chạy cùng lúc.
 - Nhiều vùng (ADR-0024, module `region`): COMMIT mặc định không chờ vùng kia. Việc không rút lại được (nhận tiền, cho xem QR, chuyển tiền ra) phải gọi `Standby.awaitCopied()`
   ngoài transaction, hoặc `commitWhenCopied()` trong transaction **không giữ dòng nóng**. Job mới tự động chỉ chạy ở vùng chủ; job làm mới bộ nhớ cho người xem thì gắn `@RunsOnStandby`.
@@ -118,7 +118,9 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - **SSD máy chính ghi vài GB là sụp** (fsync 0,7 → 5–40 ms, chập chờn vài phút, `docs/benchmarks/2026-12-30-slow-disk.md`). Đo ghi đĩa thì chạy nhiều lượt và xem `slowPct` của từng lượt; lượt chậm bất thường thì xem nó trước khi đi tìm lỗi trong code.
 - **Trước khi đo, xem `docker stats` có container của dự án khác đang ăn CPU không**, nhất là loại khởi động lại vô tận (`docker inspect -f '{{.RestartCount}}'`). Ngày 29/12 hai container như vậy làm số lỗi tăng từ 48 lên 781. Hỏi user trước khi dừng chúng.
 - **Idempotency-Key phải khác nhau giữa các lần chạy / lượt test**, nếu không server trả lại hold cũ (replay) và kết quả sai.
-- Heap của JVM trong container: chừa ~280 MB ngoài heap. Container bị giết vì hết RAM thì `docker inspect` có `OOMKilled=true`, log app không ghi gì.
+- Monolith tự giới hạn số request cùng lúc (`shared/InFlightLimit`, ADR-0016 mục 12): đám đông 200, người đã giữ được vé 300, quá thì 503 `too-busy`. Bài đo monolith với hơn 200 kết nối mà không gửi lại khi bị từ chối thì chạy với `CROWD_LIMIT=0`.
+- Script dựng project riêng thì dùng cổng dưới 32768: từ đó trở lên hệ điều hành cấp cho kết nối tạm, lâu lâu container không mở được cổng.
+- Heap của JVM trong container: chừa ~280 MB ngoài heap, thêm ~50 MB nếu nhận 10.000 kết nối (kernel tính RAM của socket vào container; monolith để heap 60%). Container bị giết vì hết RAM thì `docker inspect` có `OOMKilled=true`, log app không ghi gì.
 - Mỗi Redpanda giành ~11.000 AIO của máy (trần 65.536): nhiều container test chạy cùng lúc thì chết với mã 139. `RedisKafkaContainers.newRedpanda()` đã hạ mức này.
 - `docker compose stop` không kèm tên service là dừng cả hạ tầng lẫn Prometheus/Grafana: luôn ghi tên service cần dừng.
 - Monolith và bản tách service dùng chung Redis/Kafka: phải khác `REDIS_DB` và `TOPIC_PREFIX`, nếu không hai bên ghi đè kho của nhau.

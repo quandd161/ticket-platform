@@ -15,7 +15,8 @@ python3 scripts/bench_machine.py > "$OUT_DIR/machine.json"
 docker compose up -d --wait postgres redis redpanda >/dev/null 2>&1
 ./gradlew bootJar -q && docker compose --profile app build -q app
 t_start=$(date +%s)
-SWEEPER_INTERVAL=1h RATE_LIMIT_ENABLED=false docker compose --profile app up -d --force-recreate app >/dev/null 2>&1
+# CROWD_LIMIT=0: k6 không gửi lại khi bị từ chối, và số cũ được đo khi chưa có giới hạn
+CROWD_LIMIT=${CROWD_LIMIT:-0} SWEEPER_INTERVAL=1h RATE_LIMIT_ENABLED=false docker compose --profile app up -d --force-recreate app >/dev/null 2>&1
 for i in $(seq 1 60); do curl -sf "localhost:$APP_PORT/actuator/health" >/dev/null && break; sleep 1; done
 
 psql() { docker compose exec -T postgres psql -U ticketing -d ticketing -Atq "$@"; }

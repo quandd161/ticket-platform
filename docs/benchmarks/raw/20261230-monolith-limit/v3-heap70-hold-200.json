@@ -1,0 +1,141 @@
+{
+ "target": "hold",
+ "crowd": 200,
+ "buysPerSecond": 30,
+ "seconds": 30,
+ "step": 5,
+ "buyers": 901,
+ "paid": 901,
+ "dropped": 0,
+ "buyMs": {
+  "p(95)": 530,
+  "p(99)": 2081,
+  "max": 2656,
+  "count": 901,
+  "med": 220
+ },
+ "doneMs": {
+  "crowd": {
+   "count": 187046,
+   "med": 21,
+   "p(95)": 80,
+   "p(99)": 101,
+   "max": 4138
+  },
+  "hold": {
+   "p(99)": 1943,
+   "max": 2240,
+   "count": 901,
+   "med": 35,
+   "p(95)": 93
+  },
+  "checkout": {
+   "p(95)": 206,
+   "p(99)": 280,
+   "max": 369,
+   "count": 901,
+   "med": 72
+  },
+  "pay": {
+   "p(99)": 296.99,
+   "max": 411,
+   "count": 1802,
+   "med": 38,
+   "p(95)": 203
+  }
+ },
+ "httpMs": {
+  "crowd": {
+   "count": 187046,
+   "med": 20.8816245,
+   "p(95)": 79.92332025,
+   "p(99)": 99.90609649999986,
+   "max": 225.329045
+  },
+  "hold": {
+   "p(95)": 85.610018,
+   "p(99)": 111.097018,
+   "max": 209.346528,
+   "count": 901,
+   "med": 33.240858
+  },
+  "checkout": {
+   "count": 901,
+   "med": 72.028114,
+   "p(95)": 206.331921,
+   "p(99)": 279.763561,
+   "max": 368.554376
+  },
+  "pay": {
+   "count": 1802,
+   "med": 37.7031245,
+   "p(95)": 202.75293114999997,
+   "p(99)": 297.08640763,
+   "max": 408.924006
+  }
+ },
+ "failed": {
+  "crowd": {
+   "503": 30
+  },
+  "hold": {
+   "503": 12
+  },
+  "checkout": {},
+  "pay": {}
+ },
+ "timeline": [
+  {
+   "from": 0,
+   "ok": 22168,
+   "failed": 6
+  },
+  {
+   "from": 5,
+   "ok": 25250,
+   "failed": 5
+  },
+  {
+   "from": 10,
+   "ok": 36015,
+   "failed": 4
+  },
+  {
+   "from": 15,
+   "ok": 28577,
+   "failed": 6
+  },
+  {
+   "from": 20,
+   "ok": 31412,
+   "failed": 5
+  },
+  {
+   "from": 25,
+   "ok": 43425,
+   "failed": 4
+  }
+ ],
+ "appAlive": true,
+ "appState": "true 0 false",
+ "heapOom": 0,
+ "restarts": 0,
+ "containerOom": 0,
+ "memPeakMb": 868,
+ "invariantsOk": true,
+ "cpuS": {
+  "app": 59.7,
+  "postgres": 23.5
+ },
+ "fsyncMs": {
+  "samples": 635,
+  "p50": 0.67,
+  "p99": 4.6,
+  "max": 11.9,
+  "slowPct": 0.8,
+  "idleCores": {
+   "avg": 2.7,
+   "min": 1.5
+  }
+ }
+}

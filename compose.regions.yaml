@@ -33,6 +33,8 @@ x-app-env: &app-env
   SPRING_DATA_REDIS_PORT: 6379
   RATE_LIMIT_ENABLED: "false"
   TRUST_USER_HEADER: "true"
+  # edge coi 503 của app là vùng này hỏng và đẩy người xem sang vùng kia: từ chối bớt đám đông ở đây sẽ dồn họ sang đó (ADR-0016 mục 12)
+  CROWD_LIMIT: 0
   TICKETING_PAYMENT_GATEWAY_URL: http://gateway:8080
   TICKETING_INVENTORY_HOLD_TTL: ${HOLD_TTL:-10m}
   # Rút ngắn để đối soát kịp chạy trong lúc đo

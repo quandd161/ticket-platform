@@ -10,7 +10,7 @@
 - **Ở 10.000 thì chết**, cũng vì JVM hết heap. `compose.yaml` không đặt tự khởi động lại cho `app`, nên nó nằm luôn.
 - **Vấn đề đến sớm hơn: người mua phải xếp hàng cùng đám đông.** Với 2.000 người cùng giữ vé, một lượt mua trọn vẹn mất 12,6 giây (p50); ở 500 người là 3,8 giây.
 - Giới hạn số kết nối của Tomcat không giải quyết được: app khoẻ, nhưng người mua không vào được.
-- Chưa sửa gì. Muốn sửa phải thêm code (xem cuối trang).
+- Đợt đo này chưa sửa gì. **Đã sửa ngay sau đó**, xem [báo cáo tiếp theo](2026-12-30-monolith-limit.md).
 
 ## Kết quả
 

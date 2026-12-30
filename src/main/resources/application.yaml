@@ -138,6 +138,11 @@ ticketing:
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/registration", by: IP, burst: 100, per-second: 5 }
       - { endpoint: "POST /api/auth/register", by: IP, burst: 20, per-second: 0.2 }
       - { endpoint: "POST /api/auth/login", by: IP, burst: 30, per-second: 1 }
+  in-flight:
+    # Chỉ monolith (bản tách có max_conns ở gateway): số request xử lý cùng lúc, quá thì trả 503 ngay. 0 = không giới hạn. Database chỉ có 20 kết nối nên
+    # cho vào nhiều hơn không nhanh hơn, chỉ xếp hàng lâu hơn (docs/benchmarks/2026-12-30-monolith-limit.md)
+    crowd: ${CROWD_LIMIT:200}       # xem sự kiện, giữ vé, hàng đợi
+    members: ${MEMBERS_LIMIT:300}   # người đã giữ được vé: checkout, trả tiền, đơn, vé; và soát vé, admin
   waiting-room:
     # Hàng đợi ở Redis; chỉ dùng tới Redis khi có suất diễn bật phòng chờ
     tick: 500ms

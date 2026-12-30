@@ -31,6 +31,7 @@ class DeploymentFilter implements TypeFilter, EnvironmentAware {
 
     private static final Map<String, Set<Service>> RUNS_IN = Map.ofEntries(
             Map.entry("shared.", EVERYWHERE),
+            Map.entry("shared.InFlightLimit", EnumSet.of(Service.MONOLITH)), // bản tách có gateway làm việc này
             Map.entry("region.", EVERYWHERE),
             Map.entry("identity.", EVERYWHERE),
             Map.entry("identity.internal.AuthController", CORE),

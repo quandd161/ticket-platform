@@ -89,7 +89,15 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 - `inventory_crowd` 200 (giữ vé, xem số vé còn), `inventory` 100 (hold của mình, lời gọi nội bộ). `core_crowd` 200 (xem sự kiện, giá, đăng nhập...), `core` 300 (checkout, trả tiền, đơn, vé, soát vé, admin, nội bộ).
 - API mới mặc định rơi vào cửa đám đông của `core`. API mà người đã có vé hay đơn phải gọi thì thêm vào cửa riêng trong `nginx.conf`.
 - Đổi lại: đông vừa phải (500 kết nối) cũng đã có người bị bảo quay lại sau vài giây.
-- SSE chưa có giới hạn. Monolith không có gateway che: chịu được 5.000 kết nối nhưng người mua chờ 12–20 giây, và chết ở 10.000 ([đo](../benchmarks/2026-12-30-monolith-crowd.md)).
+- SSE không bị giới hạn ở gateway; app tự chặn ở 5.000 người xem mỗi instance, mức này chưa đo với heap 320 MB.
+
+**12. Monolith tự làm việc đó trong app** (2026-12-30): nó không có gateway đứng trước, nên 5.000 kết nối làm người mua chờ hơn 20 giây và 10.000 thì app chết ([đo](../benchmarks/2026-12-30-monolith-crowd.md)).
+- `shared/InFlightLimit` đếm request đang xử lý theo hai nhóm như gateway: đám đông 200 (`CROWD_LIMIT`), người đã giữ được vé 300 (`MEMBERS_LIMIT`). Quá thì trả `503 too-busy` ngay. `DeploymentFilter` chỉ bật nó ở monolith.
+- Cách chia nhóm phải giống `nginx.conf`; `InFlightLimitTests` so hai nơi. Riêng hàng đợi phòng chờ ở monolith tính là đám đông.
+- Heap 60% thay vì 70%: 10.000 kết nối và v3 cần thêm RAM ngoài heap, để 70% thì container bị giết.
+- Kết quả ([đo](../benchmarks/2026-12-30-monolith-limit.md)): 10.000 kết nối app vẫn sống, một lượt mua khi có 5.000 người cùng giữ vé từ 22,5 giây còn 3,6 giây (p50).
+- Không dùng `max-connections` của Tomcat: nó không phân biệt được ai đang trả tiền, và người đến sau chờ mà không được báo.
+- Bản nhiều vùng tắt giới hạn đám đông: cửa vào ở đó coi 503 là vùng hỏng và dồn người xem sang vùng kia.
 
 ## Phương án đã cân nhắc
 
