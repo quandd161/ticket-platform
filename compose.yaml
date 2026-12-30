@@ -225,13 +225,14 @@ services:
       <<: *service-env
       SPRING_PROFILES_ACTIVE: queue
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: 20
-      # Một CPU chịu được ~7.000–10.000 lượt hỏi mỗi giây. Tăng QUEUE_CPUS thì tăng theo
-      QUEUE_ASKS_PER_SECOND: ${QUEUE_ASKS_PER_SECOND:-1500}
+      # Số người trong hàng được hẹn hỏi lại mỗi giây sau giờ mở, tính cho mọi instance. Tăng khi queue có thêm CPU; cao quá thì người tới lượt không lấy được
+      # pass (docs/benchmarks/2026-12-30-queue-reserve.md)
+      QUEUE_ASKS_PER_SECOND: ${QUEUE_ASKS_PER_SECOND:-750}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=${QUEUE_JVM_CPUS:-1} -XX:+ExitOnOutOfMemoryError
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_PREFIX:-}queue
     cpus: ${QUEUE_CPUS:-0.25}
     mem_limit: 640m
-    deploy: { replicas: "${QUEUE_REPLICAS:-1}" }   # gateway tự thấy instance mới trong 5 giây; tăng thì tăng cả QUEUE_ASKS_PER_SECOND
+    deploy: { replicas: "${QUEUE_REPLICAS:-1}" }   # gateway tự thấy instance mới trong 5 giây
     restart: unless-stopped
     stop_grace_period: 20s
     healthcheck: *service-health

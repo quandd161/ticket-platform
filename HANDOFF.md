@@ -380,9 +380,11 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 
 - Quá tải làm phòng chờ gần như đứng: gateway gạch tên mọi instance `queue` trong khi chúng ngồi không. Đã thêm `max_conns=300` cho `queue` ở `infra/gateway/nginx.conf` (ADR-0014 mục 10).
 - Kết quả (`docs/benchmarks/2026-12-30-queue-overload.md`): số người vào được hàng mỗi giây 358 → 3.498 với 2 instance, 355 → 1.748 với 1 instance. Mất từng instance vẫn 0 lỗi. Code Java không đổi.
-- **Chưa xong:** lúc quá tải chỉ khoảng 30% số người đã tới lượt cầm được pass trong 30 giây đầu (2 instance; 1 instance: 10%), vì họ tranh chỗ với người đang xin vào hàng. Hướng thử: dành riêng chỗ cho request lấy pass.
+- Giữ chỗ cho người lấy pass (`docs/benchmarks/2026-12-30-queue-reserve.md`): `max_conns` chia thành 100 cho người xin vào hàng và 200 cho người đã ở trong hàng, `QUEUE_ASKS_PER_SECOND` mặc định 1.500 → 750. Số người cầm pass trong
+  30 giây đầu (~16.000 lượt): 7.159 → 12.843–14.393 với 1 instance, ~10.600 → ~14.400 với 2 instance. Đổi lại, người cuối hàng biết số thứ tự muộn gấp đôi, và lúc mất một instance có ~2,5% lượt bị bảo quay lại.
+- Đã đính chính báo cáo quá tải: con số "chỉ 30% cầm được pass" là do k6 bắt người tới lượt chờ người khác, đo đúng thì ~63%.
 - `bench-queue-crowd.sh` có thêm `VUS=` (số kết nối cùng lúc) và làm nóng JVM với 2 CPU, nên số của nó không so được với các batch trước.
-- **Máy khác sau khi pull:** đang chạy bản tách thì tạo lại gateway.
+- **Máy khác sau khi pull:** đang chạy bản tách thì tạo lại gateway và queue.
 
 ### Việc tiếp theo
 

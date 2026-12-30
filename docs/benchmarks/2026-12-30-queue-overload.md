@@ -9,7 +9,7 @@
 
 - **Trước khi sửa, quá tải làm phòng chờ gần như đứng.** Hai instance có sức cho ~3.500 người vào hàng mỗi giây mà chỉ nhận được ~360.
 - **Sửa một dòng ở gateway:** mỗi instance chỉ nhận 300 request cùng lúc (`max_conns=300`), phần dư bị từ chối ngay. Số người vào được hàng tăng **gấp ~10 lần** với 2 instance, **gấp ~5 lần** với 1 instance (cấu hình mặc định).
-- **Vẫn chưa đủ tốt:** trong 30 giây đầu sau giờ mở có khoảng 15.000 lượt, mà chỉ 4.227 người cầm được pass (bản cũ: 416). Xem mục 3.
+- **Lấy pass vẫn chậm** ở bài đo này (mục 3). Số ở mục đó quá xấu vì lỗi của bài đo; đã đo lại và cải thiện ở [báo cáo sau](2026-12-30-queue-reserve.md), cấu hình 300 ở đây cũng đã đổi thành 100 + 200.
 - Dừng, giết, treo từng instance: vẫn 0 lỗi như trước.
 - `max_fails=0`, cách đã dùng cho `inventory`, **không phải lời giải** ở đây.
 
@@ -61,8 +61,10 @@ Phòng chờ cho vào 500 người mỗi giây, nên 30 giây đầu sau giờ m
 | `max_fails=1 max_conns=200` | 5.507 | – |
 | **`max_fails=1 max_conns=300` (mới)** | **4.227** | **1.443** |
 
-Tốt hơn trước nhiều, nhưng **vẫn khoảng 70% số lượt chưa có người dùng** (90% với 1 instance). Khả năng cao là vì gateway từ chối không phân biệt: người đã tới lượt phải tranh chỗ với hàng trăm nghìn người đang xin vào hàng.
-Chưa thử cách sửa; hướng rõ nhất là dành riêng một phần chỗ cho request lấy pass. Họ không mất lượt, chỉ lấy pass muộn hơn, nhưng vé được bán chậm hơn mức đã đặt.
+Tốt hơn trước nhiều, nhưng phần lớn số lượt vẫn chưa có người dùng.
+
+**Đính chính (cùng ngày):** số tuyệt đối trong bảng này thấp hơn thực tế, vì k6 bắt người đã tới lượt chờ sau lượt hỏi của người khác và script hẹn hỏi lại quá dày. So các dòng với nhau thì vẫn được.
+Nguyên nhân thật và cách sửa: [giữ chỗ cho người lấy pass](2026-12-30-queue-reserve.md).
 
 ## 4. Mất từng instance có tệ đi không?
 

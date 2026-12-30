@@ -2,6 +2,7 @@
 // có ARRIVE_FROM và ARRIVE_TO (giây so với giờ mở) thì họ tự vào hàng, rải đều trong khoảng đó.
 // Mỗi VU đóng vai USERS / VUS người: tới giờ ai phải hỏi thì hỏi hộ người đó. Server chậm thì lượt hỏi trễ dần, và độ trễ đó
 // (delay_*: từ lúc phải hỏi tới lúc có câu trả lời) chính là thứ người dùng phải chịu.
+// VU đang trễ thì hỏi hộ người đã ở trong hàng trước: ngoài đời họ không phải chờ kết nối của người đang xin vào.
 import http from 'k6/http';
 import { sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
@@ -34,6 +35,7 @@ const join = perBucket('join');
 const personal = perBucket('personal');
 const progress = perBucket('progress');
 const failed = perBucket('failed');
+const refused = perBucket('refused'); // phần của failed thuộc về người đã ở trong hàng
 const delayAt = buckets.map((i) => new Trend(`delay_at_${i}`, true));
 
 export const options = {
@@ -49,11 +51,12 @@ export default function () {
   const ticket = new Array(size).fill(0);
   const due = new Array(size);
   const outside = new Array(size).fill(!!ARRIVE); // chưa vào hàng
-  const wheel = new Map();
+  const wheels = [new Map(), new Map()]; // người đã ở trong hàng, người còn ở ngoài
   let slot = Math.floor(Date.now() / TICK);
   const at = (i, when) => {
-    const s = Math.max(slot + 1, Math.floor(when / TICK));
+    const s = Math.max(slot, Math.floor(when / TICK));
     due[i] = s * TICK; // lúc thật sự định gửi: tính từ `when` thì ra số âm, vì gửi sớm hơn tới một nhịp
+    const wheel = wheels[outside[i] ? 1 : 0];
     if (wheel.has(s)) wheel.get(s).push(i);
     else wheel.set(s, [i]);
   };
@@ -66,6 +69,7 @@ export default function () {
     httpMs[phase].add(res.timings.duration);
     const b = Math.min(buckets.length - 1, Math.max(0, Math.floor(((now - OPENS_AT) / 1000 + LEAD) / STEP)));
     (res.status === 200 ? counters : failed)[b].add(1);
+    if (res.status !== 200 && counters !== join) refused[b].add(1);
     delayAt[b].add(now - due[i]);
     return res.status === 200 ? res.json() : null;
   };
@@ -96,16 +100,22 @@ export default function () {
   // Mỗi người đã vào hàng trong 30 giây vừa rồi, nên lượt hỏi đầu tiên rải đều trong 30 giây tới.
   if (ARRIVE) for (let i = 0; i < size; i++) at(i, ARRIVE[0] + Math.random() * (ARRIVE[1] - ARRIVE[0]));
   else for (let i = 0; i < size; i++) at(i, Math.min(Date.now() + Math.random() * 30000, OPENS_AT + Math.random() * 5000));
+  const ready = [[], []], next = [0, 0]; // đã tới giờ hỏi, và đã hỏi tới đâu
   while (Date.now() < end) {
-    if (slot * TICK > Date.now()) sleep((slot * TICK - Date.now()) / 1000);
-    const people = wheel.get(slot) || [];
-    wheel.delete(slot);
-    for (const i of people) {
-      if (Date.now() >= end) return;
-      if (ticket[i]) askProgress(i);
-      else askPersonal(i);
+    for (; slot * TICK <= Date.now(); slot++) {
+      wheels.forEach((wheel, lane) => {
+        for (const i of wheel.get(slot) || []) ready[lane].push(i);
+        wheel.delete(slot);
+      });
     }
-    slot++;
+    const lane = next[0] < ready[0].length ? 0 : 1;
+    if (next[lane] === ready[lane].length) {
+      sleep(Math.max(1, slot * TICK - Date.now()) / 1000);
+      continue;
+    }
+    const i = ready[lane][next[lane]++];
+    if (ticket[i]) askProgress(i);
+    else askPersonal(i);
   }
 }
 
@@ -118,7 +128,7 @@ export function handleSummary(data) {
     http_ms: Object.fromEntries(phases.map((p) => [p, v(`http_${p}`)])),
     arrive: ARRIVE && ARRIVE.map((t) => (t - OPENS_AT) / 1000), join_delay_ms: v('delay_join'),
     ticket_after_s: v('ticket_after_s'), pass_lost_s: v('pass_lost_s'),
-    timeline: buckets.map((i) => ({ from: i * STEP - LEAD, join: n(`join_${i}`), personal: n(`personal_${i}`), progress: n(`progress_${i}`), failed: n(`failed_${i}`), delay_ms: v(`delay_at_${i}`) })),
+    timeline: buckets.map((i) => ({ from: i * STEP - LEAD, join: n(`join_${i}`), personal: n(`personal_${i}`), progress: n(`progress_${i}`), failed: n(`failed_${i}`), refused: n(`refused_${i}`), delay_ms: v(`delay_at_${i}`) })),
   };
   return { [`/results/${__ENV.OUT}`]: JSON.stringify(result, null, 1) };
 }

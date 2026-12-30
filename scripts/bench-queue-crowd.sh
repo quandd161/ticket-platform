@@ -4,7 +4,8 @@
 #   LABEL=after scripts/bench-queue-crowd.sh            mọi người đã ở trong hàng từ trước (~4,5 phút)
 #   ARRIVE="-60:0 -30:0 -30:30" scripts/bench-queue-crowd.sh   mọi người vào hàng trong khoảng đó, tính bằng giây so với giờ mở (~3 phút mỗi khoảng)
 #   REPLICAS="3 2 1" QUEUE_CPUS=1 ...                   lặp lại mỗi khoảng với từng số instance queue
-#   VUS=3000 QUEUE_CPUS=0.25 ...                       bấy nhiêu request cùng lúc (mặc định 500): hơn 1.000 mỗi instance là quá tải
+#   VUS=3000 QUEUE_CPUS=0.25 QUEUE_ASKS_PER_SECOND=750 ...   bấy nhiêu request cùng lúc (mặc định 500): hơn 1.000 mỗi instance là quá tải.
+#                                                      Ít CPU thì phải hạ QUEUE_ASKS_PER_SECOND theo compose.yaml, mặc định ở đây là cho 2 CPU
 #   FAULTS=1 REPLICAS=3 ARRIVE="-60:0" ...              dừng hẳn hoi, giết, rồi treo từng instance trong lúc đo
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -67,12 +68,12 @@ import json, sys
 out, label = sys.argv[1:]
 r = json.load(open(f"{out}/{label}.json"))
 cpu = {int(l.split()[0]): list(map(float, l.split()[1:])) for l in open(f"{out}/{label}-cpu.txt") if len(l.split()) == 4}
-print("  giây | vào/s  riêng/s  tiến độ/s  lỗi/s  chờ p99/max ms | CPU queue gateway redis")
+print("  giây | vào/s  riêng/s  tiến độ/s  lỗi/s (đã ở trong hàng)  chờ p99/max ms | CPU queue gateway redis")
 for b in r["timeline"]:
     t, n = b["from"], r["step"]
     a, z = cpu.get(t), cpu.get(t + n)
     used = "  ".join(f"{(y - x) / n:5.2f}" for x, y in zip(a, z)) if a and z else ""
-    print(f"{t:6} | {b['join'] / n:5.0f} {b['personal'] / n:7.0f} {b['progress'] / n:9.0f} {b['failed'] / n:6.0f} {(b['delay_ms'] or {}).get('p(99)', 0):8.0f}/{(b['delay_ms'] or {}).get('max', 0):<6.0f} | {used}")
+    print(f"{t:6} | {b['join'] / n:5.0f} {b['personal'] / n:7.0f} {b['progress'] / n:9.0f} {b['failed'] / n:6.0f} ({b['refused'] / n:.0f}) {(b['delay_ms'] or {}).get('p(99)', 0):8.0f}/{(b['delay_ms'] or {}).get('max', 0):<6.0f} | {used}")
 fmt = lambda s: "-" if not s else f"p50 {s['med']:.0f} p99 {s['p(99)']:.0f} max {s['max']:.0f}"
 for p in r["delay_ms"]:
     print(f"{p}: chờ câu trả lời (ms) {fmt(r['delay_ms'][p])} | riêng HTTP {fmt(r['http_ms'][p])}")

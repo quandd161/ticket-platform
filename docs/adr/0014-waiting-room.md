@@ -21,9 +21,11 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
    càng dài hỏi càng thưa. `asks-per-second` là sức chịu của mọi instance cộng lại; nếu tốc độ cho vào cao hơn thì dùng tốc độ cho vào, để không ai tới lượt mà chưa biết.
 8. **Gateway cache `/queue/progress` 1 giây** (thêm 2026-12-28), và trả bản cũ khi service `queue` chết.
 9. **`queue` chạy được nhiều instance** (thêm 2026-12-29, `QUEUE_REPLICAS`): trạng thái nằm ở Redis nên không cần instance chính. Gateway chia cho instance ít việc nhất; instance không trả lời trong 5 giây
-   thì hỏi instance khác đúng một lần. Chỉ các đường của hàng đợi được gửi lại, vì gửi hai lần vẫn cho cùng kết quả. Tăng số instance thì tăng cả `asks-per-second`.
-10. **Quá tải thì từ chối sớm** (thêm 2026-12-30): gateway chỉ giao cho mỗi instance `queue` 300 request cùng lúc (`max_conns`), phần dư nhận 503 ngay và client hẹn lại. Để request xếp hàng thì chúng quá giờ hết, và phòng chờ
+   thì hỏi instance khác đúng một lần. Chỉ các đường của hàng đợi được gửi lại, vì gửi hai lần vẫn cho cùng kết quả. Thêm CPU cho `queue` thì mới tăng `asks-per-second`.
+10. **Quá tải thì từ chối sớm** (thêm 2026-12-30): gateway giới hạn số request cùng lúc của mỗi instance `queue` (`max_conns`), phần dư nhận 503 ngay và client hẹn lại. Để request xếp hàng thì chúng quá giờ hết, và phòng chờ
     chỉ nhận được 1/10 sức của nó ([đo](../benchmarks/2026-12-30-queue-overload.md)). Giữ `max_fails=1` để né instance chết; có `max_conns` thì quá tải không còn làm nó gạch oan.
+    Chỗ được chia hai: 100 cho người xin vào hàng (`POST`), 200 cho người đã ở trong hàng. Cùng với việc hạ `asks-per-second` xuống 750, số người lấy được pass ngay sau giờ mở tăng gần gấp đôi với 1 instance
+    ([đo](../benchmarks/2026-12-30-queue-reserve.md)).
 
 ## Phương án đã cân nhắc
 
@@ -40,6 +42,7 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
 - Chỉ chặn việc giữ vé. Xem sơ đồ ghế, checkout và trả tiền không cần pass.
 - 500.000 người thì người cuối hàng biết số thứ tự sau giờ mở tới 100 giây (5.000 lượt/giây). `pollAfterMs` trong lần hỏi cuối trước giờ mở để lộ gần đúng chỗ đứng.
 - `asks-per-second` là mức nhắm tới, không phải trần: hàng còn dài ra nhanh ngay trước giờ mở thì những giây đầu đông hơn tới ~3 lần (đã đo). Đặt nó bằng khoảng 1/3 sức chịu thật.
+  Lúc quá tải thì 1/3 vẫn là nhiều: `queue` 0,25 CPU dùng 750, và 500.000 người thì người cuối hàng biết số thứ tự sau ~11 phút.
 - Pass hết hạn thì gửi lại request giữ vé cũ (cùng Idempotency-Key) cũng bị `403`.
 - Redis mất dữ liệu thì mất hàng đợi, mọi người phải xếp lại. Bật/tắt phòng chờ có hiệu lực ở instance khác sau tối đa 2 giây.
 - Phòng chờ không kiểm tra quyền mua: ở đợt presale, người không có mã vẫn xếp hàng được rồi mới bị từ chối.
@@ -49,4 +52,4 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
 - `WaitingRoomTests`: xáo trộn trước giờ mở, FIFO sau đó, số thứ tự không đổi, 8 luồng cùng cho vào mà không vượt tốc độ và sức chứa, pass giả/của
   người khác/hết hạn.
 - Đo: [báo cáo phòng chờ](../benchmarks/2026-12-22-p4-waiting-room.md), [500.000 người cùng hỏi](../benchmarks/2026-12-28-queue-crowd.md),
-  [nhiều instance](../benchmarks/2026-12-29-queue-instances.md), [quá tải](../benchmarks/2026-12-30-queue-overload.md).
+  [nhiều instance](../benchmarks/2026-12-29-queue-instances.md), [quá tải](../benchmarks/2026-12-30-queue-overload.md), [giữ chỗ lấy pass](../benchmarks/2026-12-30-queue-reserve.md).

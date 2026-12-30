@@ -1,0 +1,221 @@
+{
+ "users": 300000,
+ "seconds": 30,
+ "lead": 25,
+ "step": 5,
+ "admitted": 10416,
+ "delay_ms": {
+  "before": null,
+  "opening": {
+   "max": 1794,
+   "count": 303812,
+   "med": 186,
+   "p(95)": 504,
+   "p(99)": 695
+  },
+  "later": null
+ },
+ "http_ms": {
+  "before": {
+   "count": 567702,
+   "med": 57.94661,
+   "p(95)": 235.70784049999986,
+   "p(99)": 348.89231803999985,
+   "max": 1202.360869
+  },
+  "opening": {
+   "count": 884863,
+   "med": 59.095582,
+   "p(95)": 255.39159479999967,
+   "p(99)": 378.50012142,
+   "max": 1011.661482
+  },
+  "later": null
+ },
+ "arrive": [
+  -20,
+  0
+ ],
+ "join_delay_ms": {
+  "p(95)": 9857,
+  "p(99)": 12273.479999999981,
+  "max": 22247,
+  "count": 1148753,
+  "med": 4460
+ },
+ "ticket_after_s": {
+  "p(95)": 28.793999999999997,
+  "p(99)": 29.81829999999999,
+  "max": 30.071,
+  "count": 146271,
+  "med": 15.052
+ },
+ "pass_lost_s": {
+  "p(95)": 19.24825,
+  "p(99)": 25.088099999999994,
+  "max": 29.798999999999978,
+  "count": 10416,
+  "med": 5.401999999999987
+ },
+ "timeline": [
+  {
+   "from": -25,
+   "join": 0,
+   "personal": 0,
+   "progress": 0,
+   "failed": 0,
+   "refused": 0,
+   "delay_ms": null
+  },
+  {
+   "from": -20,
+   "join": 6317,
+   "personal": 0,
+   "progress": 0,
+   "failed": 105597,
+   "refused": 0,
+   "delay_ms": {
+    "count": 111914,
+    "med": 113,
+    "p(95)": 588,
+    "p(99)": 801,
+    "max": 1293
+   }
+  },
+  {
+   "from": -15,
+   "join": 15780,
+   "personal": 0,
+   "progress": 0,
+   "failed": 131321,
+   "refused": 0,
+   "delay_ms": {
+    "count": 147101,
+    "med": 728,
+    "p(95)": 1698,
+    "p(99)": 2044,
+    "max": 3291
+   }
+  },
+  {
+   "from": -10,
+   "join": 23148,
+   "personal": 0,
+   "progress": 0,
+   "failed": 139616,
+   "refused": 0,
+   "delay_ms": {
+    "med": 2309,
+    "p(95)": 3633,
+    "p(99)": 4127,
+    "max": 5599,
+    "count": 162764
+   }
+  },
+  {
+   "from": -5,
+   "join": 24174,
+   "personal": 0,
+   "progress": 0,
+   "failed": 121749,
+   "refused": 0,
+   "delay_ms": {
+    "count": 145923,
+    "med": 3793,
+    "p(95)": 4861,
+    "p(99)": 5376,
+    "max": 6586
+   }
+  },
+  {
+   "from": 0,
+   "join": 23218,
+   "personal": 4560,
+   "progress": 1649,
+   "failed": 125539,
+   "refused": 18269,
+   "delay_ms": {
+    "max": 8270,
+    "count": 154966,
+    "med": 5039,
+    "p(95)": 6362,
+    "p(99)": 6983
+   }
+  },
+  {
+   "from": 5,
+   "join": 18517,
+   "personal": 7149,
+   "progress": 6914,
+   "failed": 116613,
+   "refused": 30244,
+   "delay_ms": {
+    "p(95)": 8424,
+    "p(99)": 9269.159999999974,
+    "max": 11266,
+    "count": 149193,
+    "med": 6395
+   }
+  },
+  {
+   "from": 10,
+   "join": 17715,
+   "personal": 7243,
+   "progress": 12302,
+   "failed": 106756,
+   "refused": 30318,
+   "delay_ms": {
+    "count": 144016,
+    "med": 7136,
+    "p(95)": 10212,
+    "p(99)": 11299,
+    "max": 15091
+   }
+  },
+  {
+   "from": 15,
+   "join": 19494,
+   "personal": 8305,
+   "progress": 18017,
+   "failed": 94484,
+   "refused": 29787,
+   "delay_ms": {
+    "count": 140300,
+    "med": 6671,
+    "p(95)": 11099,
+    "p(99)": 12896.020000000019,
+    "max": 17182
+   }
+  },
+  {
+   "from": 20,
+   "join": 16362,
+   "personal": 8952,
+   "progress": 23382,
+   "failed": 98402,
+   "refused": 31453,
+   "delay_ms": {
+    "p(95)": 11523,
+    "p(99)": 14058,
+    "max": 19274,
+    "count": 147098,
+    "med": 5332
+   }
+  },
+  {
+   "from": 25,
+   "join": 18516,
+   "personal": 8723,
+   "progress": 27217,
+   "failed": 94834,
+   "refused": 29328,
+   "delay_ms": {
+    "p(99)": 14064.109999999986,
+    "max": 22247,
+    "count": 149290,
+    "med": 4530,
+    "p(95)": 11148
+   }
+  }
+ ]
+}

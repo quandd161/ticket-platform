@@ -473,8 +473,8 @@ flowchart LR
 - **Mỗi người chỉ nhận số thứ tự một lần.** Sau đó họ hỏi một con số chung: "đã gọi tới số mấy". Con số này giống nhau với mọi người nên gateway cache
   được; 500.000 người hỏi mà app chỉ nhận vài request mỗi giây.
 - **App hẹn giờ hỏi lại** theo chỗ đứng trong hàng, để 500.000 người không cùng hỏi vào đúng giây mở bán.
-- **Đông quá sức thì từ chối sớm.** Gateway chỉ giao cho mỗi instance 300 request cùng lúc, phần dư được bảo hỏi lại sau. Để tất cả chen vào thì ai cũng quá giờ, và số người vào được hàng chỉ còn khoảng 1/5 tới 1/10
-  ([đo](benchmarks/2026-12-30-queue-overload.md)).
+- **Đông quá sức thì từ chối sớm.** Gateway chỉ giao cho mỗi instance 300 request cùng lúc, phần dư được bảo hỏi lại sau. Hai phần ba số chỗ dành cho người đã ở trong hàng, để người tới lượt lấy được pass. Để tất cả chen vào thì ai cũng quá giờ, và số người vào được hàng chỉ còn khoảng 1/5 tới 1/10
+  ([đo quá tải](benchmarks/2026-12-30-queue-overload.md), [đo giữ chỗ](benchmarks/2026-12-30-queue-reserve.md)).
 - Pass có chữ ký nên kiểm tra không cần Redis. Redis chết thì người đã vào vẫn mua tiếp được.
 
 Phòng chờ không làm khách mua xong sớm hơn. Nó đổi việc chờ mù lấy việc chờ có số thứ tự, và giữ cho Postgres không bị dồn.
@@ -827,4 +827,4 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 | [CLAUDE.md](../CLAUDE.md) | Quy ước code và các bẫy đã gặp |
 | [design/](design) | Mô hình dữ liệu, API, sơ đồ trình tự |
 | [adr/](adr/README.md) | 27 quyết định kiến trúc, kèm phương án đã loại và lý do |
-| [benchmarks/](benchmarks) | 30 báo cáo đo |
+| [benchmarks/](benchmarks) | 31 báo cáo đo |
