@@ -73,6 +73,8 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
   Suất diễn phải có đợt bán đang mở mới giữ được vé; test dùng `SaleFixtures.openSale`.
 - Mọi đường giữ vé hỏi `CampaignApi.openPhase(performanceId, userId, at)`: đợt bán hạn chế cần có quyền trong `sale_phase_access` (ADR-0013).
+- Sửa, xoá đợt bán (ADR-0009 mục 8) chỉ khi còn hơn 10 giây mới mở, vì `OpenPhases` nhớ lịch 5 giây. Việc gì dựa vào giờ mở (như lời nhắc) thì nghe `SaleOpeningChanged`, và đọc đợt bằng `SalePhaseLookup.phase` trong
+  transaction để không ghi lại giờ cũ.
 - Controller đọc `X-User-Id`, do `IdentityFilter` gắn từ JWT; không tự đọc token. Chặn theo hàng đợi (`QueueGate`) và rate limit là interceptor,
   không đưa vào service (ADR-0014, 0015). Rate limit tắt trong test (`src/test/resources/config`).
 - Job `@Scheduled` mỗi cái một luồng (`shared/SchedulingConfig`), nên các job chạy đồng thời với nhau.
@@ -166,5 +168,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Image nginx chỉ điền file template khi lệnh chạy là `nginx`; `localhost` trong container là IPv6 còn nginx chỉ nghe IPv4: healthcheck dùng `127.0.0.1`.
 - `now()` trong Postgres đứng yên suốt transaction: đo thời gian một câu SQL thì dùng `pg_stat_statements`.
 - Postgres cùng máy thì một lượt gửi-nhận gần như miễn phí, nên benchmark che mất chi phí mạng. Thay đổi số lượt gửi tới DB thì đo thêm với `DB_RTT_MS=1`.
+- Trong một transaction, `pg_stat_activity` đứng yên từ lần đọc đầu: test chờ "ai đang bị khoá" thì hỏi `pg_locks`.
+- `INSERT` trùng khoá chính cũng chờ khoá: dòng cũ đang bị transaction khác sửa thì nó đợi, nên vẫn tính vào thứ tự khoá.
 - Kiểm tra invariant (`/api/admin/invariants/{perfId}`, `scripts/check-invariants.sql`) sau mọi load test; số hold
   không vượt số vé chưa chắc đã đúng (v0 làm kho "phình").

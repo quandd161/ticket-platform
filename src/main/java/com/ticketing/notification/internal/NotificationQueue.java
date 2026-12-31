@@ -54,6 +54,12 @@ class NotificationQueue implements Notifications {
         }
     }
 
+    /** Lấy mọi lời nhắc của đợt này ra khỏi hàng, cả cái đã gửi, để đặt lại theo giờ khác. @return người đã đặt nhắc */
+    List<Long> takeSaleReminders(long salePhaseId) {
+        return jdbc.sql("DELETE FROM notification WHERE starts_with(dedup_key, ?) RETURNING user_id").param(ReminderService.remindersOf(salePhaseId))
+                .query(Long.class).list();
+    }
+
     private static SqlArrayValue array(String type, java.util.stream.Stream<?> values) {
         return new SqlArrayValue(type, values.toArray());
     }

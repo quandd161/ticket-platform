@@ -29,7 +29,7 @@ export class ApiError extends Error {
 }
 
 // Gửi lại cũng ra đúng kết quả cũ: GET, và POST có cùng Idempotency-Key hoặc vốn idempotent. Mọi POST ở trang này đều thuộc loại đó, trừ đăng ký.
-const again = new Set(['too-busy', 'service-unavailable', 'request-in-progress', 'quota-not-settled', 'region-unavailable']);
+const again = new Set(['too-busy', 'service-unavailable', 'request-in-progress', 'quota-not-settled', 'hold-not-settled', 'region-unavailable']);
 
 export async function api(method, path, body, { headers = {}, key, blob, tries = 4 } = {}) {
   const idempotencyKey = key || newKey();
@@ -67,6 +67,7 @@ export async function api(method, path, body, { headers = {}, key, blob, tries =
 const messages = {
   'too-busy': 'Đang quá đông, thử lại sau vài giây',
   'service-unavailable': 'Hệ thống đang bận, thử lại sau vài giây',
+  'hold-not-settled': 'Vé đang được ghi nhận, thử lại sau vài giây',
   'rate-limited': 'Bạn thao tác hơi nhanh, chờ một chút rồi thử lại',
   unauthenticated: 'Bạn cần đăng nhập lại',
   'email-taken': 'Email này đã có tài khoản',
@@ -112,6 +113,9 @@ const messages = {
   'admin-only': 'Tài khoản này không có quyền của ban tổ chức',
   'own-account': 'Không tự đổi quyền hay khoá tài khoản của mình được',
   'sale-phase-overlap': 'Đợt này chồng giờ với một đợt khác',
+  'sale-phase-started': 'Đợt này đã mở hoặc sắp mở trong vài giây nữa, không sửa hay xoá được',
+  'sale-phase-registered': 'Đã có người đăng ký bốc thăm nên không xoá được, hãy dời giờ thay vì xoá',
+  'lottery-drawn': 'Đã bốc thăm xong, không đổi được hạn đăng ký và số người trúng',
   'sale-closed': 'Suất này không bán nữa',
   'price-out-of-range': 'Giá đang nằm ngoài khoảng cho phép: sửa khoảng giá động hoặc đổi giá trước',
   'price-change-too-slow': 'Chưa đổi được giá vì hệ thống đang bận, thử lại nhé',

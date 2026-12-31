@@ -37,8 +37,11 @@ class SaleAccessRepository {
         return t == null ? null : t.toInstant();
     }
 
+    /** Đợt vừa bị xoá thì không ghi gì. */
     void grant(long phaseId, long userId) {
-        jdbc.sql("INSERT INTO sale_phase_access (sale_phase_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING")
+        jdbc.sql("""
+                WITH phase AS (SELECT id FROM sale_phase WHERE id = ? FOR KEY SHARE)
+                INSERT INTO sale_phase_access (sale_phase_id, user_id) SELECT id, ? FROM phase ON CONFLICT DO NOTHING""")
                 .params(phaseId, userId).update();
     }
 

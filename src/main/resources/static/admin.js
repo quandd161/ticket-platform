@@ -131,16 +131,36 @@ async function show(id, page) {
     const f = fields('phase');
     const state = (p) => (new Date(p.endsAt) <= now() ? 'Đã đóng' : new Date(p.startsAt) <= now() ? 'Đang mở' : 'Chưa tới giờ');
     const extra = h('div');
+    // 10 giây: server không cho đổi sát giờ mở hơn thế
+    const waiting = await Promise.all(salePhases.filter((p) => new Date(p.startsAt) - now() > 10e3).map(async (p) => [p, p.kind === 'VERIFIED_FAN' ? await api('GET', `/api/sale-phases/${p.id}/lottery`) : null]));
     const kind = f.choice('Ai được mua', 'kind', Object.entries(phaseName), { onchange: (e) => drawExtra(e.target.value) });
     const drawExtra = (k) => put(extra, k === 'PRESALE' && grid(f.text('Mã mời', 'accessCode')),
       k === 'VERIFIED_FAN' && grid(f.time('Hạn đăng ký', 'registrationEndsAt'), f.number('Số người trúng', 'winnerCount')));
     return [salePhases.length ? table(['Đợt', 'Từ', 'Tới', 'Mỗi người', ''], salePhases.map((p) => [phaseName[p.kind], when(p.startsAt), when(p.endsAt), `${p.perUserLimit} vé`, state(p)])) : h('p', {}, 'Chưa có đợt bán nào nên chưa ai mua được vé.'),
-      adding('Thêm đợt bán', h('p', { class: 'muted' }, 'Các đợt không được chồng giờ nhau. Đợt đã tạo thì không sửa được.'),
+      waiting.map(([p, lottery]) => editPhase(p, lottery, load)),
+      adding('Thêm đợt bán', h('p', { class: 'muted' }, 'Các đợt không được chồng giờ nhau. Sửa hay xoá được cho tới khi đợt mở.'),
         form([grid(kind, f.time('Mở bán', 'startsAt', later(1 / 24)), f.time('Đóng bán', 'endsAt', new Date(perf.startsAt) - 36e5), f.number('Số vé mỗi người', 'perUserLimit', { value: '4' })), extra], 'Tạo đợt bán', async (v) => {
           await api('POST', `${root}/sale-phases`, { kind: v.kind, startsAt: instant(v.startsAt), endsAt: instant(v.endsAt), perUserLimit: Number(v.perUserLimit), accessCode: v.accessCode,
             registrationEndsAt: instant(v.registrationEndsAt), winnerCount: number(v.winnerCount) }, { tries: 1 });
           toast('Đã tạo đợt bán'); await load();
         }))];
+  }
+
+  function editPhase(p, lottery, load) {
+    const f = fields(`phase-${p.id}`), path = `${root}/sale-phases/${p.id}`;
+    const same = (typed, was) => (typed === local(was) ? was : instant(typed));   // ô nhập chỉ có tới phút: không đụng vào thì giữ nguyên cả giây
+    return adding(`Sửa hoặc xoá đợt ${phaseName[p.kind].toLowerCase()}, mở ${when(p.startsAt)}`,
+      h('p', { class: 'muted' }, 'Ai đã đặt nhắc sẽ được nhắc theo giờ mới. Phòng chờ có giờ mở riêng, nhớ sửa cho khớp.'),
+      form(grid(f.time('Mở bán', 'startsAt', p.startsAt), f.time('Đóng bán', 'endsAt', p.endsAt), f.number('Số vé mỗi người', 'perUserLimit', { value: String(p.perUserLimit) }),
+        p.kind === 'PRESALE' && f.text('Mã mời mới', 'accessCode', { required: false, placeholder: 'để trống là giữ mã cũ' }),
+        lottery && !lottery.drawnAt && [f.time('Hạn đăng ký', 'registrationEndsAt', lottery.registrationEndsAt), f.number('Số người trúng', 'winnerCount', { value: String(lottery.winnerCount) })]),
+      'Lưu đợt bán', async (v) => {
+        await api('PUT', path, { startsAt: same(v.startsAt, p.startsAt), endsAt: same(v.endsAt, p.endsAt), perUserLimit: Number(v.perUserLimit), accessCode: v.accessCode || null,
+          registrationEndsAt: v.registrationEndsAt ? same(v.registrationEndsAt, lottery.registrationEndsAt) : null, winnerCount: number(v.winnerCount) });
+        toast('Đã lưu đợt bán'); await load();
+      }),
+      lottery?.registrations ? h('p', { class: 'muted' }, `Đã có ${count(lottery.registrations)} người đăng ký bốc thăm nên không xoá được.`)
+        : button('Xoá đợt bán này', async () => { await api('DELETE', path); toast('Đã xoá đợt bán'); await load(); }));
   }
 
   async function room(load) {

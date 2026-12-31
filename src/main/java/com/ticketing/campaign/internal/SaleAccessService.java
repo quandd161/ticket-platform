@@ -59,12 +59,36 @@ class SaleAccessService {
     }
 
     static CampaignRepository.Access lottery(Instant registrationEndsAt, Instant startsAt, Integer winnerCount) {
-        if (registrationEndsAt == null || !registrationEndsAt.isBefore(startsAt) || winnerCount == null || winnerCount <= 0) {
-            throw BusinessException.invalid("VERIFIED_FAN needs registrationEndsAt before startsAt and winnerCount > 0");
-        }
+        requireLottery(registrationEndsAt, startsAt, winnerCount);
         byte[] seed = new byte[32];
         RANDOM.nextBytes(seed);
         return new CampaignRepository.Access(null, registrationEndsAt, winnerCount, seed);
+    }
+
+    /**
+     * Điều kiện mua sau khi sửa đợt. Bỏ trống trường nào thì giữ trường đó. Seed đã cam kết thì không bao giờ đổi, và người đã nhập mã cũ vẫn giữ quyền mua.
+     */
+    static CampaignRepository.Access edited(CampaignRepository.Locked old, Instant startsAt, String code, Instant registrationEndsAt, Integer winnerCount) {
+        var a = old.access();
+        return switch (old.phase().kind()) {
+            case GENERAL -> a;
+            case PRESALE -> code == null || code.isBlank() ? a : presale(code);
+            case VERIFIED_FAN -> {
+                Instant ends = registrationEndsAt == null ? a.registrationEndsAt() : registrationEndsAt;
+                Integer winners = winnerCount == null ? a.winnerCount() : winnerCount;
+                if (old.drawn() && !(ends.equals(a.registrationEndsAt()) && winners.equals(a.winnerCount()))) {
+                    throw new BusinessException(HttpStatus.CONFLICT, "lottery-drawn", "The winners are already drawn");
+                }
+                requireLottery(ends, startsAt, winners);
+                yield new CampaignRepository.Access(null, ends, winners, a.seed());
+            }
+        };
+    }
+
+    private static void requireLottery(Instant registrationEndsAt, Instant startsAt, Integer winnerCount) {
+        if (registrationEndsAt == null || !registrationEndsAt.isBefore(startsAt) || winnerCount == null || winnerCount <= 0) {
+            throw BusinessException.invalid("VERIFIED_FAN needs registrationEndsAt before startsAt and winnerCount > 0");
+        }
     }
 
     /** Nhập mã một lần, trước hoặc trong giờ bán. */

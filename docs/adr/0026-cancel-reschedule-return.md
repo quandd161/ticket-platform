@@ -47,7 +47,7 @@ Chợ bán lại: người mua lại nhận đúng số tiền họ trả, kho�
 
 ### Hoàn từng phần
 
-19. Bảng `refund` ghi từng lệnh; `payment` giữ hai tổng: phải hoàn và đã hoàn. Ràng buộc `refunded ≤ refund_requested ≤ amount` nằm trong database. Khoản hoàn một phần vẫn là `SUCCEEDED`.
+19. Khoá dòng `payment` trước, dòng `refund` sau, kể cả job ghi nhận lệnh đã gửi xong (`RefundLockTests`). Bảng `refund` ghi từng lệnh; `payment` giữ hai tổng: phải hoàn và đã hoàn. Ràng buộc `refunded ≤ refund_requested ≤ amount` nằm trong database. Khoản hoàn một phần vẫn là `SUCCEEDED`.
 20. Tiền đi sau, do job gửi, chờ vùng kia xác nhận trước (ADR-0024). Cổng khử trùng theo mã lệnh. Đường cũ cho tiền không được nhận (`REFUND_PENDING`) giữ nguyên.
 21. Đối chiếu sao kê so **số tiền** đã hoàn: cổng hoàn ít hơn ta ghi, hoặc lệnh kẹt quá một giờ, là `REFUND_NOT_DONE`. Người trực duyệt thì gửi lại đúng các lệnh đã ghi, không tạo lệnh mới.
 

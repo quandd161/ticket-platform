@@ -82,8 +82,14 @@ abstract class ShowChangeFlowTests extends SaleFlowTest {
         return uuid(ok(post("/api/holds/" + holdId + "/checkout", user, voucher == null ? null : Map.of("voucherCode", voucher))).get("orderId"));
     }
 
+    /** Đơn 0 đồng chốt ngay lúc này, mà ở v3 hold có thể chưa kịp vào Postgres: gửi lại, như trang mua vé vẫn làm. */
     Map startPayment(UUID orderId, long user) {
-        return ok(post("/api/orders/" + orderId + "/payments", user, null));
+        var last = new ResponseEntity[1];
+        await("hold settled", () -> {
+            last[0] = post("/api/orders/" + orderId + "/payments", user, null);
+            return !(last[0].getBody() instanceof Map<?, ?> body && "hold-not-settled".equals(body.get("title")));
+        });
+        return ok(last[0]);
     }
 
     void pay(Map payment) {

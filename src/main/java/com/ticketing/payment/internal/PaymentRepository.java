@@ -130,6 +130,8 @@ class PaymentRepository {
 
     /** PENDING → DONE; hoàn đủ thì payment thành REFUNDED. @return false nếu lệnh này đã được ghi nhận trước đó */
     boolean refundSent(Refund r) {
+        // Khoản tiền trước, lệnh hoàn sau, như lúc ghi lệnh: ngược lại thì deadlock với bản trả vé gửi trùng, đang giữ khoản tiền và chờ dòng lệnh này.
+        jdbc.sql("SELECT id FROM payment WHERE id = ? FOR UPDATE").param(r.paymentId()).query(UUID.class).single();
         if (jdbc.sql("UPDATE refund SET status = 'DONE', done_at = now() WHERE id = ? AND status = 'PENDING'").param(r.id()).update() == 0) {
             return false;
         }

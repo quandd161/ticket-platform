@@ -58,6 +58,8 @@ cache được mãi; availability nhỏ và đổi liên tục.
 | POST | `/api/admin/events` | Tạo event |
 | POST | `/api/admin/performances` | Tạo suất, khu giá, gán ghế/khu GA vào khu giá, **khởi tạo inventory** |
 | POST | `/api/admin/performances/{perfId}/sale-phases` | Tạo đợt bán `{kind, startsAt, endsAt, perUserLimit}`. `kind`: `GENERAL` (mặc định), `PRESALE` (thêm `accessCode`), `VERIFIED_FAN` (thêm `registrationEndsAt`, `winnerCount`). `409 sale-phase-overlap` nếu chồng giờ với đợt khác |
+| PUT | `/api/admin/performances/{perfId}/sale-phases/{id}` | Sửa đợt chưa mở, cùng các trường trên trừ `kind`; `accessCode`, `registrationEndsAt`, `winnerCount` bỏ trống là giữ nguyên. `409 sale-phase-started` (từ 10 giây trước giờ mở), `409 lottery-drawn` |
+| DELETE | `/api/admin/performances/{perfId}/sale-phases/{id}` | Xoá đợt chưa mở → `204`, gọi lại cũng `204`. `409 sale-phase-started`, `409 sale-phase-registered` nếu đã có người đăng ký bốc thăm |
 | PUT | `/api/admin/price-zones/{zoneId}/price` | Đặt giá `{ "price" }` → `{ "price", "effectiveAt" }`, có hiệu lực sau 2 giây; `effectiveAt` null nếu giá vốn đã vậy. `409 price-out-of-range` nếu ngoài khoảng của luật, `503 price-change-too-slow` thì gọi lại |
 | PUT, DELETE | `/api/admin/price-zones/{zoneId}/pricing-rule` | Bật/sửa giá động `{minPrice, maxPrice, sellOutBy, maxStepPercent = 10, intervalSeconds = 60}`, hoặc bỏ nó (giá đứng yên ở mức hiện tại). Giá hiện tại phải nằm trong khoảng, nếu không `409 price-out-of-range` |
 | GET | `/api/admin/performances/{perfId}/pricing` | Các luật và 1.000 lần đổi giá gần nhất, kèm lý do |

@@ -196,6 +196,7 @@ async function show(id, p) {
       go(`#/hold/${held.holdId}`);
     } catch (e) {
       key = newKey();
+      if (e.type === 'sale-not-open') { perf.salePhases = (await api('GET', `/api/performances/${id}`)).salePhases; drawGate(); }   // đợt bán vừa bị dời
       if (e.type === 'queue-required') { pass = null; sessionStorage.removeItem(passKey); drawGate(); }
       if (e.type === 'seat-unavailable') for (const s of e.body.seatIds) { picked.delete(s); taken.add(s); }
       if (e.type === 'orphan-seat') { warned.clear(); e.body.seatIds.forEach((s) => warned.add(s)); }

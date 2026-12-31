@@ -7,6 +7,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.campaign.CampaignApi;
+import com.ticketing.campaign.SaleOpeningChanged;
 import com.ticketing.campaign.SalePhaseLookup;
 import com.ticketing.catalog.CatalogApi;
 import com.ticketing.inventory.InventoryApi;
@@ -58,16 +60,37 @@ class ReminderService {
 
     /** Lời nhắc là một thông báo hẹn giờ, nằm sẵn trong hàng đợi: tới giờ không phải tạo hàng loạt nữa. */
     void remindBeforeOpening(long salePhaseId, long userId) {
-        var found = phases.phase(salePhaseId).orElseThrow(() -> BusinessException.notFound("sale phase", salePhaseId));
-        Instant opens = found.phase().startsAt();
-        if (!opens.isAfter(clock.instant())) {
-            throw new BusinessException(HttpStatus.CONFLICT, "sale-already-open", "This sale phase opened at " + opens);
+        tx.executeWithoutResult(status -> {
+            var found = phases.phase(salePhaseId).orElseThrow(() -> BusinessException.notFound("sale phase", salePhaseId));
+            Instant opens = found.phase().startsAt();
+            if (!opens.isAfter(clock.instant())) {
+                throw new BusinessException(HttpStatus.CONFLICT, "sale-already-open", "This sale phase opened at " + opens);
+            }
+            queue.enqueue(reminders(salePhaseId, found.performanceId(), opens, opens, List.of(userId)));
+        });
+    }
+
+    /**
+     * Đợt bán bị dời thì người đã đặt nhắc được nhắc theo giờ mới, kể cả ai đã nhận thư ghi giờ cũ. Đợt bị xoá thì bỏ lời nhắc. Chạy trong transaction của
+     * {@code campaign}. Thư mới mang id mới, nên bản cũ đang gửi dở không làm nó bị coi là gửi trùng.
+     */
+    @EventListener
+    void openingChanged(SaleOpeningChanged e) {
+        if (e.opensAt() == null) {
+            queue.dropSaleReminders(List.of(e.salePhaseId()));
+            return;
         }
-        var show = catalog.performanceInfo(found.performanceId()).orElseThrow();
-        var message = new Message(userId, Priority.BULK, reminderKey(salePhaseId, userId), "Sắp mở bán: " + show.eventName(),
+        // Mở sớm hơn, có khi mở ngay: vẫn báo trong chừng này, thay vì bỏ thư vì đã quá giờ mở.
+        Instant atLeast = clock.instant().plus(props.reminderLead());
+        queue.enqueue(reminders(e.salePhaseId(), e.performanceId(), e.opensAt(), e.opensAt().isAfter(atLeast) ? e.opensAt() : atLeast,
+                queue.takeSaleReminders(e.salePhaseId())));
+    }
+
+    private List<Message> reminders(long salePhaseId, long performanceId, Instant opens, Instant expiresAt, List<Long> users) {
+        var show = catalog.performanceInfo(performanceId).orElseThrow();
+        return users.stream().map(user -> new Message(user, Priority.BULK, reminderKey(salePhaseId, user), "Sắp mở bán: " + show.eventName(),
                 "%s tại %s mở bán lúc %s.".formatted(show.eventName(), show.venueName(), LocalTimes.format(opens)),
-                opens.minus(props.reminderLead()), opens);
-        tx.executeWithoutResult(status -> queue.enqueue(List.of(message)));
+                opens.minus(props.reminderLead()), expiresAt)).toList();
     }
 
     void cancelReminder(long salePhaseId, long userId) {

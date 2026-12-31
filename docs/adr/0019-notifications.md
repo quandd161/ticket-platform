@@ -14,6 +14,7 @@ cấp email giới hạn tốc độ và thỉnh thoảng lỗi.
 3. **Không gửi trùng**: id thông báo là khoá idempotency phía nhà cung cấp, `dedup_key` chặn tạo hai thông báo cho cùng một việc.
 4. **Hai mức ưu tiên.** Mỗi vòng chỉ lấy số thư gửi được ngay, thư gấp trước. Một đợt nhắc lớn không chắn đường thư báo vé.
 5. **Nhắc giờ mở bán là thư hẹn giờ**, ghi sẵn vào hàng lúc user đăng ký. Tới giờ không phải tạo hàng loạt. Quá giờ mở bán mà chưa gửi được thì bỏ.
+   Đợt bị dời thì mọi lời nhắc của nó được đặt lại với id mới, kể cả thư đã gửi, để ai đã đọc giờ cũ cũng biết giờ mới. Đợt bị xoá thì lời nhắc chưa gửi bị bỏ, không có thư báo.
 6. **Có vé trả lại thì báo từng nhóm 100 người**, ai đăng ký trước được báo trước. Vài vé trả lại không đáng để hàng nghìn người cùng quay lại.
 7. **Nhà cung cấp giả lập nằm trong app** (`/mock-mail`): không thư nào ra ngoài.
 

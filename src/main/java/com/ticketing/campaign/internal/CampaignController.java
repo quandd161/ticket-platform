@@ -3,8 +3,10 @@ package com.ticketing.campaign.internal;
 import java.time.Instant;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,5 +47,20 @@ class CampaignController {
                     case PRESALE -> SaleAccessService.presale(req.accessCode());
                     case VERIFIED_FAN -> SaleAccessService.lottery(req.registrationEndsAt(), req.startsAt(), req.winnerCount());
                 });
+    }
+
+    /** Loại đợt không đổi được: xoá đi rồi tạo lại. */
+    @PutMapping("/api/admin/performances/{performanceId}/sale-phases/{salePhaseId}")
+    SalePhase update(@PathVariable long performanceId, @PathVariable long salePhaseId, @RequestBody CampaignService.Edit req) {
+        if (req.startsAt() == null || req.endsAt() == null) {
+            throw BusinessException.invalid("startsAt and endsAt are required");
+        }
+        return campaign.updatePhase(performanceId, salePhaseId, req);
+    }
+
+    @DeleteMapping("/api/admin/performances/{performanceId}/sale-phases/{salePhaseId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(@PathVariable long performanceId, @PathVariable long salePhaseId) {
+        campaign.deletePhase(performanceId, salePhaseId);
     }
 }

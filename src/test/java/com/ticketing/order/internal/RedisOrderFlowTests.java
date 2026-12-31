@@ -4,12 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpMethod;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.test.context.TestPropertySource;
 
@@ -52,6 +56,25 @@ class RedisOrderFlowTests extends OrderFlowTests {
         });
         awaitConsistent(99);
         assertThat(orders.paymentSucceeded(id[0])).isEqualTo(PaymentOutcome.PAID);
+        awaitConsistent(99);
+    }
+
+    /** Đơn 0 đồng chốt ngay lúc mở thanh toán, không có webhook gửi lại hộ: người mua gửi lại, và chỉ có một giao dịch. */
+    @Test
+    void aFreeOrderIsConfirmedOnceTheHoldIsInPostgres() {
+        String code = "FREE-" + perf;
+        admin("/api/admin/vouchers", Map.of("code", code, "percentOff", 100, "total", 1, "startsAt", Instant.now().minusSeconds(60).toString(),
+                "endsAt", Instant.now().plusSeconds(600).toString()));
+        String[] path = new String[1];
+        withLedgerPaused(() -> {
+            var order = call(HttpMethod.POST, "/api/holds/" + hold(1, 1) + "/checkout", 1, UUID.randomUUID().toString(), Map.of("voucherCode", code));
+            path[0] = "/api/orders/" + order.getBody().get("orderId") + "/payments";
+            assertProblem(call(HttpMethod.POST, path[0], 1, "-", null), 503, "hold-not-settled");
+        });
+        await("paid", () -> call(HttpMethod.POST, path[0], 1, "-", null).getStatusCode().value() != 503);
+        UUID id = UUID.fromString(path[0].split("/")[3]);
+        await("order paid", () -> Set.of("PAID", "TICKET_ISSUED").contains(orderStatus(id)));
+        assertThat(jdbc.sql("SELECT status FROM payment WHERE order_id = ?").param(id).query(String.class).list()).containsExactly("SUCCEEDED");
         awaitConsistent(99);
     }
 

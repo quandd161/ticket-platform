@@ -1,5 +1,7 @@
 package com.ticketing.campaign.internal;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -9,6 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import com.ticketing.campaign.SalePhase;
+import com.ticketing.campaign.SalePhaseLookup.PhaseOf;
 
 @Repository
 class CampaignRepository {
@@ -40,8 +43,57 @@ class CampaignRepository {
                 .params(phaseId, userId).query(Long.class).single() > 0;
     }
 
-    Optional<Long> performanceOf(long phaseId) {
-        return jdbc.sql("SELECT performance_id FROM sale_phase WHERE id = ?").param(phaseId).query(Long.class).optional();
+    /** FOR SHARE chặn {@link #lockPhase} và {@link #lockPhases}, không chặn lẫn nhau. */
+    Optional<PhaseOf> sharePhase(long phaseId) {
+        return jdbc.sql("""
+                SELECT id, kind, starts_at, ends_at, per_user_limit, performance_id FROM sale_phase WHERE id = ? FOR SHARE""")
+                .param(phaseId).query((rs, i) -> new PhaseOf(rs.getLong(6), phase(rs))).optional();
+    }
+
+    /** @param drawn đã bốc thăm */
+    record Locked(long performanceId, SalePhase phase, Access access, boolean drawn) {
+    }
+
+    /** Chờ các transaction đang đăng ký, nhập mã, đặt nhắc hoặc bốc thăm trên đợt này xong, rồi chặn cái mới. */
+    Optional<Locked> lockPhase(long phaseId) {
+        return jdbc.sql("""
+                SELECT id, kind, starts_at, ends_at, per_user_limit, performance_id, access_code_hash, registration_ends_at, winner_count,
+                       lottery_seed, drawn_at IS NOT NULL
+                FROM sale_phase WHERE id = ? FOR UPDATE""")
+                .param(phaseId)
+                .query((rs, i) -> new Locked(rs.getLong(6), phase(rs), new Access(rs.getString(7),
+                        rs.getTimestamp(8) == null ? null : rs.getTimestamp(8).toInstant(), rs.getObject(9, Integer.class), rs.getBytes(10)),
+                        rs.getBoolean(11)))
+                .optional();
+    }
+
+    /** Chờ người đang sửa hay đặt nhắc, không chờ người đang đăng ký bốc thăm. */
+    List<Long> lockPhases(long performanceId) {
+        return jdbc.sql("SELECT id FROM sale_phase WHERE performance_id = ? ORDER BY id FOR NO KEY UPDATE").param(performanceId).query(Long.class).list();
+    }
+
+    /** Loại đợt và seed bốc thăm không đổi được. */
+    void updatePhase(SalePhase p, Access a) {
+        jdbc.sql("""
+                UPDATE sale_phase SET starts_at = ?, ends_at = ?, per_user_limit = ?, access_code_hash = ?, registration_ends_at = ?, winner_count = ?
+                WHERE id = ?""")
+                .params(Timestamp.from(p.startsAt()), Timestamp.from(p.endsAt()), p.perUserLimit(), a.codeHash(),
+                        a.registrationEndsAt() == null ? null : Timestamp.from(a.registrationEndsAt()), a.winnerCount(), p.id())
+                .update();
+    }
+
+    boolean hasRegistrations(long phaseId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM sale_phase_registration WHERE sale_phase_id = ?)").param(phaseId).query(Boolean.class).single();
+    }
+
+    void deletePhase(long phaseId) {
+        jdbc.sql("DELETE FROM sale_phase_access WHERE sale_phase_id = ?").param(phaseId).update();
+        jdbc.sql("DELETE FROM sale_phase WHERE id = ?").param(phaseId).update();
+    }
+
+    private static SalePhase phase(ResultSet rs) throws SQLException {
+        return new SalePhase(rs.getLong(1), SalePhase.Kind.valueOf(rs.getString(2)), rs.getTimestamp(3).toInstant(), rs.getTimestamp(4).toInstant(),
+                rs.getInt(5));
     }
 
     void close(long performanceId) {
@@ -59,8 +111,6 @@ class CampaignRepository {
                 WHERE performance_id = ? AND NOT EXISTS (SELECT 1 FROM sale_closed c WHERE c.performance_id = s.performance_id)
                 ORDER BY starts_at, id""")
                 .param(performanceId)
-                .query((rs, i) -> new SalePhase(rs.getLong(1), SalePhase.Kind.valueOf(rs.getString(2)),
-                        rs.getTimestamp(3).toInstant(), rs.getTimestamp(4).toInstant(), rs.getInt(5)))
-                .list();
+                .query((rs, i) -> phase(rs)).list();
     }
 }

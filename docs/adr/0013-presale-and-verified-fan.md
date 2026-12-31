@@ -20,6 +20,9 @@ mỗi lần giữ vé, và kết quả bốc thăm phải chứng minh được 
 5. **Đăng ký và bốc thăm khoá cùng dòng đợt bán** (`FOR KEY SHARE` và `FOR UPDATE`). Không có ai được báo đăng ký thành công mà lại nằm ngoài
    danh sách bốc.
 6. **Thiết bị có hơn 3 tài khoản thì mọi tài khoản của nó bị loại.**
+7. **Sửa đợt bán không được phá lời hứa của việc bốc thăm** (thêm 2026-12-31). Seed không bao giờ đổi. Bốc xong thì hạn đăng ký và số người trúng cố định, chỉ còn dời được giờ bán.
+   Đã có người đăng ký thì không xoá được: xoá là mất cả danh sách lẫn seed đã cam kết. Loại đợt không đổi được, phải xoá rồi tạo lại.
+8. **Đổi mã presale không thu quyền của người đã nhập mã cũ**, vì quyền không ghi là nhờ mã nào (mục 1).
 
 ## Phương án đã cân nhắc
 

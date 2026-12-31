@@ -8,5 +8,6 @@ public interface SalePhaseLookup {
     record PhaseOf(long performanceId, SalePhase phase) {
     }
 
+    /** Trong transaction của bên gọi: tới khi nó xong thì không ai dời hay xoá được đợt này. */
     Optional<PhaseOf> phase(long salePhaseId);
 }

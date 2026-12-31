@@ -24,6 +24,10 @@ Giới hạn vé mỗi user (invariant #2) phải được kiểm tra ngay lúc 
    transaction với hold, và từ chối hold vượt giới hạn nếu Redis mất bộ đếm.
 7. **v3: key Kafka đổi từ `gaInventoryId` sang `performanceId`.** Quota trải trên nhiều khu của một suất. Nếu chia theo khu,
    event "huỷ ở khu A" có thể đến sau "giữ ở khu B", DB sẽ thấy user vượt giới hạn tạm thời và từ chối một hold hợp lệ.
+8. **Sửa và xoá được một đợt cho tới 10 giây trước giờ mở** (thêm 2026-12-31). Các instance nhớ lịch bán 5 giây (mục 3), nên đổi sát hơn thì có nơi vẫn mở bán theo
+   lịch cũ. Nhờ giới hạn này, đợt bị xoá chưa có hold, đơn hay bộ đếm quota nào trỏ tới. Đợt đã mở thì đứng yên; muốn dừng bán thì huỷ suất diễn (ADR-0026).
+9. **Người sửa, người đặt nhắc và việc huỷ suất cùng khoá dòng đợt bán**, nên không có lời nhắc nào còn mang giờ cũ. `campaign` phát `SaleOpeningChanged` trong transaction,
+   `notification` sửa lời nhắc theo ([ADR-0019](0019-notifications.md)).
 
 ## Phương án đã cân nhắc
 
@@ -35,6 +39,8 @@ Giới hạn vé mỗi user (invariant #2) phải được kiểm tra ngay lúc 
 
 ## Hệ quả
 
+- Bản tách: `core` chết ngay sau khi sửa, trước khi `inventory` đọc lại, thì `inventory` giữ lịch cũ tới khi `core` sống lại. Đây là cái giá của việc vẫn bán được khi `core` chết.
+- Đổi giờ đợt bán không đổi giờ mở của phòng chờ; ban tổ chức phải tự sửa cả hai.
 - Giới hạn tính theo **đợt bán**, không theo suất diễn: hai đợt `GENERAL` nối tiếp cho user hai lần hạn mức.
 - Hold tạo trước ADR này có `sale_phase_id = NULL`, không chiếm quota.
 - v3: thiếu bộ đếm được coi là 0. Khi Redis mất dữ liệu, hoặc khi chuyển sang v3 lúc user đang có hold từ chiến lược khác,
@@ -46,6 +52,7 @@ Giới hạn vé mỗi user (invariant #2) phải được kiểm tra ngay lúc 
 ## Kiểm chứng
 
 - `SalePhaseIntegrationTests`: giờ mở bán, giới hạn, trả quota khi huỷ/hết hạn, gửi lại request cũ sau giờ đóng.
+- `SalePhaseEditTests`: dời, đổi giới hạn, xoá, mở sớm; đặt nhắc hoặc sửa đúng lúc đợt đang bị dời, bị xoá hay suất đang bị huỷ.
 - `QuotaConcurrencyTests`, trên v1–v2c: một user gửi song song, double-click cùng key, giữ/huỷ xen kẽ. Đã thử đảo thứ tự
   khoá ở quyết định 5: cả năm chiến lược đều deadlock.
 - `RedisHoldServiceTests`: giới hạn ở Lua, chốt chặn ở DB, và mọi event của một suất nằm trên cùng partition.

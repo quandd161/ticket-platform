@@ -435,13 +435,24 @@ Không đo, theo yêu cầu của user. Migration `V25`. Tổng 449 test pass.
 - Đơn 0 đồng không qua cổng; huỷ suất thì đóng phòng chờ; thư cũ xoá sau 60 ngày; gateway bỏ `traceparent` của client; `PAYMENT_WEBHOOK_SECRET` vào được container.
 - **Máy khác sau khi pull:** `docker compose up -d` để có thêm hai container, rồi `docker compose restart prometheus`.
 
+### Đã xong (phiên 2026-12-31, phần 3 — sửa và xoá đợt bán)
+
+Không đo, không có migration. Tổng 459 test pass.
+
+- `PUT` và `DELETE /api/admin/performances/{id}/sale-phases/{id}`, chỉ khi còn hơn 10 giây mới mở (ADR-0009 mục 8–9). Bốc thăm: seed không đổi, đã có người đăng ký thì không xoá được (ADR-0013 mục 7).
+- Dời đợt thì lời nhắc theo giờ mới, xoá đợt thì bỏ lời nhắc. Trang mua vé đang mở mà đợt bị dời thì vẽ lại đồng hồ khi server báo chưa mở bán.
+- Sửa hai lỗi có từ trước, lộ ra vì test lúc đỏ lúc xanh:
+  - Trả vé bấm hai lần đúng lúc job ghi nhận lệnh hoàn thì deadlock và trả 500. Job khoá ngược thứ tự; giờ khoá `payment` trước (`RefundLockTests`). Tiền và vé không sai, vì bản kia vẫn xong.
+  - v3: đơn 0 đồng thanh toán ngay khi hold chưa vào Postgres thì nhận `503 hold-not-settled`; trang mua vé giờ tự gửi lại.
+- Đã thử bằng Chrome. Còn hở: đợt **đang mở** thì chưa kết thúc sớm hay kéo dài được; giờ mở của phòng chờ phải tự sửa theo; đợt bị xoá thì người đã đặt nhắc không được báo.
+
 ### Việc tiếp theo
 
 1. **Các phần chức năng ở §7 đã xong**, kể cả ba phần mở rộng và UI tối giản. Việc hoãn lại là đo: chi phí của tracing khi bật, của luật ghế lẻ và của `ticket_user_idx` lúc phát vé;
    cảnh báo và breaker lúc cổng chết giữa bão. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: Prometheus hoặc Alertmanager chết thì không ai biết; ở bản tách, một service chết mà service khác còn sống thì chưa có cảnh báo; đợt bán đã tạo không sửa hay xoá được; mọi admin thấy mọi sự kiện, chưa có đăng nhập hai lớp; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
+3. Còn hở, chưa làm: Prometheus hoặc Alertmanager chết thì không ai biết; ở bản tách, một service chết mà service khác còn sống thì chưa có cảnh báo; mọi admin thấy mọi sự kiện, chưa có đăng nhập hai lớp; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
 4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; bản nhiều vùng chưa đo đông đúng lúc chuyển vùng, và `app` ở đó chết thì không tự bật lại;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1

@@ -461,6 +461,8 @@ WHERE performance_id = :p AND seat_id = ANY(:ids) AND status = 'AVAILABLE';
 
 Không có đợt bán đang mở thì không ai giữ được vé. Mỗi thời điểm một suất diễn chỉ có một đợt mở, nên câu hỏi "áp dụng giới hạn nào" luôn có một đáp án.
 
+Đợt chưa mở thì sửa hoặc xoá được ở trang ban tổ chức. Từ 10 giây trước giờ mở thì không, vì các instance còn nhớ lịch cũ tới 5 giây.
+
 | Loại | Ai mua được |
 |---|---|
 | `GENERAL` | Mọi người |
@@ -796,7 +798,7 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 
 Đây là dự án học, chưa phải sản phẩm. Các điểm nên biết trước khi dựa vào nó:
 
-- **Bên ngoài chỉ là giả lập**: chưa nối cổng thanh toán hay nhà cung cấp email thật. Hai trang web chỉ đủ để thử: chưa sửa được đợt bán đã tạo, và mọi admin thấy mọi sự kiện.
+- **Bên ngoài chỉ là giả lập**: chưa nối cổng thanh toán hay nhà cung cấp email thật. Hai trang web chỉ đủ để thử: mọi admin thấy mọi sự kiện.
 - **v3 có thể mất hold** khi Redis chuyển sang máy dự phòng. Có một lượt chaos test và một lượt đo nhiều instance cho kết quả xấu mà chưa rõ nguyên nhân.
 - **Chuyển sang máy dự phòng là do script hoặc người trực**, chưa có Sentinel hay Patroni.
 - **Với v2b, thêm instance `inventory` chỉ để bền hơn, không nhanh hơn**: trần nằm ở Postgres.
