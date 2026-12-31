@@ -21,6 +21,7 @@ import com.ticketing.catalog.internal.CatalogDtos.CreatePerformance;
 import com.ticketing.catalog.internal.CatalogDtos.CreateVenue;
 import com.ticketing.catalog.internal.CatalogDtos.EventPage;
 import com.ticketing.catalog.internal.CatalogDtos.EventView;
+import com.ticketing.catalog.internal.CatalogDtos.GatePerformances;
 import com.ticketing.catalog.internal.CatalogDtos.ListedStatus;
 import com.ticketing.catalog.internal.CatalogDtos.PerformanceView;
 import com.ticketing.catalog.internal.CatalogDtos.PriceList;
@@ -68,6 +69,13 @@ class CatalogController {
     EventPage managedEvents(OrganizerScope scope, @RequestParam(defaultValue = "PUBLISHED") ListedStatus status,
             @RequestParam(required = false) Long after, @RequestParam(defaultValue = "20") int limit) {
         return catalog.events(status, scope.organizerId(), after, limit);
+    }
+
+    /** Suất diễn mà máy quét này soát được: từ hôm qua (suất diễn qua nửa đêm) tới 30 ngày nữa. */
+    @ForOrganizers
+    @GetMapping("/api/gate/performances")
+    GatePerformances atTheGate(OrganizerScope scope) {
+        return new GatePerformances(catalog.atTheGate(scope.organizerId()));
     }
 
     /** @param organizerId trống = chỉ admin quản lý */

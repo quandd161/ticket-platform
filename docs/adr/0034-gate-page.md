@@ -1,0 +1,56 @@
+# ADR-0034: Trang soát vé trên điện thoại
+
+- Trạng thái: Accepted — 2026-12-31
+- Liên quan: [ADR-0018](0018-qr-tickets-and-gate.md), [ADR-0033](0033-organizer-staff.md)
+
+## Bối cảnh
+
+Ban tổ chức đã tự thêm được máy quét và người soát vé, nhưng những người đó chỉ có API để gọi. Cần một thứ mở được ngay trên điện thoại họ đang có, và vẫn chạy khi cổng mất mạng.
+
+## Quyết định
+
+1. **Một trang web (`/gate.html`), không phải ứng dụng cài đặt.** Cùng cách viết với hai trang kia: JS thuần, không có bước build.
+2. **Service worker giữ cả trang trong máy**, nên mở lại được khi mất mạng. Nó luôn trả bản đã lưu rồi tải bản mới cho lần mở sau, để mọi file cùng một phiên bản.
+   Phạm vi là `/gate`, trang mua vé không đi qua nó. `GatePageTests` bắt lỗi quên thêm file vào danh sách.
+3. **Có mạng thì server quyết.** Trang chỉ tự từ chối những gì không bao giờ đổi lại: chữ ký sai, sai suất diễn, vé đã chết, vé máy này biết là đã dùng.
+4. **Chờ server quá 2,5 giây thì tự quyết**, vì mạng ở cổng hay treo hơn là đứt hẳn. Lượt gửi bù dùng lại `scanId` của lượt đang treo, nên server xử lý cả hai vẫn chỉ tính một.
+   Sau đó trang không hỏi server ở từng lượt nữa, mà cứ 5 giây thử lại một lần cho tới khi có mạng.
+5. **Ghi lượt quét xuống đĩa (IndexedDB) trước, hiện "MỜI VÀO" sau.** Lượt này là bằng chứng duy nhất vé đã dùng. Không ghi được thì không cho vào. Chỉ xoá khi server đã trả lời.
+6. **Hết phiên lúc mất mạng thì vẫn soát tiếp.** Có mạng lại mà server trả `401` thì trang dừng và bắt đăng nhập, để máy bị tắt ở trang Nhân sự không quét được nữa. Các lượt còn nợ vẫn nằm trong máy.
+7. **Đọc QR bằng jsQR 1.4.0**, để sẵn trong `static/vendor` (Apache-2.0, giữ nguyên file gốc). `BarcodeDetector` có sẵn của trình duyệt không có trên iPhone, và dùng cả hai thì phải thử hai đường.
+   Ảnh được làm mượt 3×3 trước khi đọc, xen kẽ với ảnh nguyên. Với ảnh giả lập có nhiễu hạt như chụp trong tối, ở 640×640:
+
+   | Ảnh | Để nguyên | Làm mượt |
+   |---|---|---|
+   | Nhiễu, thẳng, mã chiếm 65–70% khung | 1/10 | 10/10 |
+   | Nhiễu, nghiêng 9°, mã chiếm 65–70% khung | 0/10 | 10/10 |
+   | Không nhiễu (thẳng, nghiêng, nhoè) | 10/10 | 10/10 |
+
+8. **Vé hợp lệ thì tự quét tiếp sau 1,6 giây; vé bị từ chối thì phải bấm.** Kết quả có chữ, ký hiệu, tiếng và rung, không chỉ có màu. Mã còn nằm trước ống kính thì không bị quét lại.
+9. **Đăng nhập bằng tài khoản có sẵn** (`GATE`, `ORGANIZER`, `ADMIN`). Tài khoản `GATE` không bị hỏi xác minh email và vào thẳng trang này. `GET /api/gate/performances` liệt kê các suất được soát, từ hôm qua
+   tới 30 ngày nữa.
+
+## Phương án đã cân nhắc
+
+| Phương án | Lý do không chọn |
+|---|---|
+| Ứng dụng Android/iOS | Hai bộ code, phải qua cửa hàng ứng dụng; người soát vé thường chỉ làm một buổi |
+| Tải thư viện QR từ CDN | Mất mạng là không có, và CSP phải mở cho nơi khác |
+| Service worker hỏi mạng trước, không được mới dùng bản lưu | Mạng chập chờn thì trang mở rất chậm, và có thể ghép file của hai phiên bản |
+| Mất mạng thì chờ và hỏi lại server | Tắc cổng, xem ADR-0018 |
+
+## Hệ quả
+
+- **Camera và kiểm tra chữ ký chỉ chạy khi trang mở bằng HTTPS** (hoặc `localhost`). Repo chưa có HTTPS; cách thử trên điện thoại thật nằm ở [hướng dẫn](../huong-dan.md).
+- Trình duyệt phải có Ed25519 trong WebCrypto. Không có, hoặc đang ở chế độ ẩn danh không cho cất dữ liệu, thì trang nói trước rằng máy này chỉ soát được khi có mạng.
+- Phải mở suất diễn một lần lúc còn mạng. Vé bán sau lúc đó vẫn soát được, vì chữ ký là đủ.
+- **Hai máy cùng mất mạng vẫn cho cùng một vé vào hai lần**, và máy vừa mất mạng không biết vé đã dùng ở cổng khác (ADR-0018). Trang liệt kê các vé như vậy sau khi gửi bù.
+- Xoá dữ liệu trình duyệt khi còn lượt chưa gửi thì mất các lượt đó. Trang luôn hiện số lượt còn nợ.
+- Bản nhiều vùng: danh sách chỉ có suất diễn của cụm mặc định ở vùng đang mở.
+
+## Kiểm chứng
+
+- `OrganizerAccessTests`: máy quét chỉ thấy suất của ban mình. `GatePageTests`: đủ file để mở khi mất mạng.
+- Chrome ở chế độ thật, cỡ màn hình điện thoại, server tắt hẳn hoặc treo giữa chừng: vé hợp lệ, quét lại, đã vào ở cổng khác, sai suất, đã huỷ, giả; mở lại trang khi mất mạng; hết phiên rồi gửi bù.
+  Sau cùng số vé đã dùng và số sự cố trong DB khớp với những gì trang đã hiện.
+- **Chưa thử trên điện thoại thật**: camera, đèn pin, rung, giữ màn hình sáng, và toàn bộ Safari trên iPhone. Camera khi thử là hình giả lập.

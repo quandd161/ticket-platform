@@ -206,6 +206,7 @@ ngay) → áp kết quả vào payment và đơn → `200`. Lỗi tạm thời �
 
 | Method | Path | Mô tả |
 |---|---|---|
+| GET | `/api/gate/performances` | Các suất diễn tài khoản này được soát, từ hôm qua tới 30 ngày nữa, gần nhất trước → `{ "performances": [{ "id", "event", "venue", "startsAt", "status" }] }` |
 | GET | `/api/gate/performances/{perfId}/bundle` | Tải trước để soát vé khi mất mạng → `{ "keys": [{ "keyId", "publicKey" }], "revokedTicketIds", "asOf" }` |
 | POST | `/api/gate/check-ins` | 1–500 lượt quét, xem dưới. Idempotent theo `scanId` |
 

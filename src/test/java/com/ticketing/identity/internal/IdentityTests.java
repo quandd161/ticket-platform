@@ -83,7 +83,7 @@ class IdentityTests {
 
     @Test
     void theShopPageOpensWithoutLoggingIn() {
-        for (String path : new String[] { "/", "/app.js", "/api.js", "/ui.js", "/app.css", "/admin.html", "/admin.js" }) {
+        for (String path : new String[] { "/", "/app.js", "/api.js", "/ui.js", "/app.css", "/admin.html", "/admin.js", "/gate.html" }) {
             var res = http.get().uri(path).retrieve().toEntity(String.class);
             assertThat(res.getStatusCode().value()).as(path).isEqualTo(200);
             assertThat(res.getHeaders().getCacheControl()).as(path).isEqualTo("no-cache"); // bản mới có hiệu lực ngay

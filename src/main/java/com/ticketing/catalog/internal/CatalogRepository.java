@@ -3,6 +3,7 @@ package com.ticketing.catalog.internal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +20,7 @@ import com.ticketing.catalog.PriceChange;
 import com.ticketing.catalog.PriceZoneInfo;
 import com.ticketing.catalog.internal.CatalogDtos.EventSummary;
 import com.ticketing.catalog.internal.CatalogDtos.EventView;
+import com.ticketing.catalog.internal.CatalogDtos.GatePerformance;
 import com.ticketing.catalog.internal.CatalogDtos.ListedStatus;
 import com.ticketing.catalog.internal.CatalogDtos.PerformanceSummary;
 import com.ticketing.catalog.internal.CatalogDtos.ZoneName;
@@ -134,6 +136,15 @@ class CatalogRepository {
                             next == null ? null : next.toInstant());
                 })
                 .list();
+    }
+
+    /** @param organizerId null = của mọi ban tổ chức */
+    List<GatePerformance> performancesBetween(Instant from, Instant to, Long organizerId, int limit) {
+        return jdbc.sql("""
+                SELECT p.id, e.name, v.name, p.starts_at, p.status FROM performance p JOIN event e ON e.id = p.event_id JOIN venue v ON v.id = p.venue_id
+                WHERE p.starts_at BETWEEN ? AND ? AND (?::bigint IS NULL OR e.organizer_id = ?) ORDER BY p.starts_at, p.id LIMIT ?""")
+                .params(Arrays.asList(Timestamp.from(from), Timestamp.from(to), organizerId, organizerId, limit))
+                .query((rs, i) -> new GatePerformance(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant(), rs.getString(5))).list();
     }
 
     Optional<EventView> event(long id) {

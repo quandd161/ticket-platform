@@ -3,6 +3,7 @@ package com.ticketing.remote;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.net.BindException;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.time.Instant;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -124,9 +126,15 @@ abstract class SplitFlowTests {
         Stream.of(kafka, redis, postgres).filter(c -> c != null).forEach(GenericContainer::stop);
     }
 
+    /** Dưới 32768: từ đó trở lên hệ điều hành cấp cho kết nối tạm, nên cổng vừa thả ra có thể bị lấy mất trước khi service kịp mở. */
     private static int freePort() throws IOException {
-        try (var socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
+        while (true) {
+            int port = ThreadLocalRandom.current().nextInt(20_000, 32_000);
+            try (var socket = new ServerSocket(port)) {
+                return socket.getLocalPort();
+            } catch (BindException taken) {
+                // thử cổng khác
+            }
         }
     }
 

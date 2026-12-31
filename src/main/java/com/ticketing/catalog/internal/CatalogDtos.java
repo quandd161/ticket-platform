@@ -55,6 +55,13 @@ final class CatalogDtos {
     record EventPage(List<EventSummary> items, Long nextCursor) {
     }
 
+    /** Một dòng để người soát vé chọn đúng suất mình đang đứng cổng. */
+    record GatePerformance(long id, String event, String venue, Instant startsAt, String status) {
+    }
+
+    record GatePerformances(List<GatePerformance> performances) {
+    }
+
     record PerformanceSummary(long id, long venueId, Instant startsAt, String status) {
     }
 

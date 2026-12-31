@@ -245,9 +245,10 @@ async function show(id, page) {
 
   async function gate() {
     const r = await api('GET', `${root}/gate-report`), f = fields('revoke');
-    return [r.incidents.length ? table(['Lúc quét', 'Máy', 'Chuyện gì', 'Vé'], r.incidents.slice(0, 100).map((i) => [when(i.scannedAt), i.device, i.reason, i.ticketId || ''])) : h('p', {}, 'Không có lượt quét nào bất thường.'),
+    return [h('p', {}, h('a', { class: 'button', href: `/gate.html#/scan/${id}` }, 'Mở trang soát vé'), ' Dùng trên điện thoại. Người soát vé đăng nhập bằng tài khoản riêng, thêm ở trang Nhân sự.'),
+      r.incidents.length ? table(['Lúc quét', 'Máy', 'Chuyện gì', 'Vé'], r.incidents.slice(0, 100).map((i) => [when(i.scannedAt), i.device, i.reason === 'ALREADY_USED' ? 'Cho vào lúc mất mạng, vé đã dùng rồi' : 'Cho vào lúc mất mạng, vé đã huỷ hoặc đổi chủ', i.ticketId || ''])) : h('p', {}, 'Không có lượt quét nào bất thường.'),
       adding('Thu hồi một vé', h('p', { class: 'muted' }, 'Mã QR của vé chết ngay, không lấy lại được. Tiền không tự hoàn.'),
-        form(f.text('Mã vé', 'ticketId', { pattern: '\\s*[0-9a-fA-F-]{36}\\s*' }), 'Thu hồi vé', async (v) => { await api('POST', `/api/admin/tickets/${v.ticketId.trim()}/revoke`); toast('Đã thu hồi vé'); }))];
+        form(f.text('Mã vé', 'ticketId', { pattern: '\\s*[0-9a-fA-F\\-]{36}\\s*' }), 'Thu hồi vé', async (v) => { await api('POST', `/api/admin/tickets/${v.ticketId.trim()}/revoke`); toast('Đã thu hồi vé'); }))];
   }
 
   async function changes(load) {
@@ -387,7 +388,7 @@ async function staff(id) {
   const machines = part('Máy quét', async (load) => {
     const { scanners } = await api('GET', `${root}/staff`);
     return [scanners.length ? table(['Tên', 'Tên đăng nhập', ''], scanners.map((x) => [x.name, x.login, button('Tắt', async () => { await api('DELETE', `${root}/staff/${x.userId}`); put(key); toast(`Đã tắt ${x.name}, không bật lại được. Cần thì thêm máy mới`); await load(); })])) : h('p', {}, 'Chưa có máy nào.'), key,
-      adding('Thêm máy quét', h('p', {}, 'Mỗi máy một tài khoản riêng, chỉ quét được vé của ban này. Mất máy nào thì tắt máy đó.'),
+      adding('Thêm máy quét', h('p', {}, 'Mỗi máy một tài khoản riêng, chỉ quét được vé của ban này. Mất máy nào thì tắt máy đó. Trên máy đó, mở ', h('b', {}, `${location.host}/gate.html`), ' rồi đăng nhập bằng tên và khoá sắp hiện ra.'),
         form(g.text('Tên máy', 'name', { maxlength: '100', placeholder: 'Cổng A' }), 'Thêm máy', async (v) => { const s = await api('POST', `${root}/scanners`, v, { tries: 1 });
           put(key, h('div', { class: 'box' }, h('p', {}, h('b', {}, s.name), ' đăng nhập bằng:'), h('p', { class: 'codes' }, s.login, h('br'), h('b', {}, s.password)), h('p', {}, 'Khoá chỉ hiện lần này. Nhập vào máy rồi hãy rời trang.'))); await load(); }))];
   });

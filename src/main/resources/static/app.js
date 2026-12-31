@@ -4,11 +4,11 @@ import { band, button, clock, countdown, day, every, field, form, go, h, hero, m
 // ---------- tài khoản ----------
 function enter(s, email) {
   session.set({ ...s, email });
-  if (!s.emailVerified) return go('#/verify');
+  if (!s.emailVerified && s.role !== 'GATE') return go('#/verify');   // máy quét không có hộp thư
   goBack();
 }
 function goBack() {
-  const back = sessionStorage.getItem('back') || '/#/';
+  const back = sessionStorage.getItem('back') || (session.get()?.role === 'GATE' ? '/gate.html' : '/#/');
   sessionStorage.removeItem('back');
   if (back.startsWith('/#')) go(back.slice(1)); else location.href = back;
 }
@@ -68,7 +68,7 @@ function signOut() { session.set(null); go('#/'); }
 function account() {
   const s = signedIn();
   if (!s) return null;
-  return h('div', { class: 'band narrow' }, h('h1', {}, 'Tài khoản'), h('p', {}, s.email || '', !s.emailVerified && h('span', {}, ' (chưa xác minh, ', h('a', { href: '#/verify' }, 'nhập mã'), ')')),
+  return h('div', { class: 'band narrow' }, h('h1', {}, 'Tài khoản'), h('p', {}, s.email || '', !s.emailVerified && s.role !== 'GATE' && h('span', {}, ' (chưa xác minh, ', h('a', { href: '#/verify' }, 'nhập mã'), ')')),
     h('div', { class: 'row after' }, button('Đăng xuất', signOut),
       button('Đăng xuất mọi thiết bị', async () => { await api('POST', '/api/auth/logout-everywhere'); signOut(); toast('Đã đăng xuất ở mọi thiết bị'); })),
     invitations(s), h('h2', { class: 'after' }, 'Đổi mật khẩu'),
@@ -489,5 +489,5 @@ async function ticket(id, p) {
 }
 
 start({ '': home, event, show, hold, order, resale, tickets, ticket, login, forgot, verify, account, twofactor }, (s) => [h('a', { href: '#/' }, 'Sự kiện'), h('a', { href: '#/tickets' }, 'Vé của tôi'),
-  ['ADMIN', 'ORGANIZER'].includes(s?.role) && h('a', { href: '/admin.html' }, 'Quản lý'),
+  ['ADMIN', 'ORGANIZER'].includes(s?.role) && h('a', { href: '/admin.html' }, 'Quản lý'), s?.role === 'GATE' && h('a', { href: '/gate.html' }, 'Soát vé'),
   s ? h('a', { href: '#/account' }, 'Tài khoản') : h('a', { href: '#/login' }, 'Đăng nhập')]);

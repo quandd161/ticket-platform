@@ -123,7 +123,7 @@ src/main/java/com/ticketing/
   dashboard/   số liệu bán vé cho ban tổ chức: đọc thay đổi từ Kafka, cộng dồn bằng Kafka Streams
   region/      nhiều vùng: app là chủ hay bản sao, chờ vùng kia có dữ liệu, gọi sang cụm khác
   remote/      nối các service khi chạy tách: HTTP nội bộ, outbox, saga qua Kafka
-src/main/resources/static/   trang mua vé (/) và trang ban tổ chức (/admin.html): HTML, CSS, JS thuần, không có bước build
+src/main/resources/static/   trang mua vé (/), trang ban tổ chức (/admin.html) và trang soát vé (/gate.html, chạy được khi mất mạng): HTML, CSS, JS thuần, không có bước build
 src/main/resources/db/   Flyway: migration, core, inventory; baseline = schema ban đầu của từng service
 k6/            kịch bản load test
 infra/         cấu hình Postgres, Prometheus, Alertmanager, watchdog, Grafana, gateway nginx, Debezium, chaos test, nhiều vùng

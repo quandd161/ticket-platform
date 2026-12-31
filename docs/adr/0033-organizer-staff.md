@@ -41,7 +41,7 @@ Mỗi lần thêm một người soát vé, ban tổ chức phải nhờ admin t
 - **Người quản lý sự kiện có toàn quyền với ban**: huỷ suất, gỡ người khác, mời người mới. Người xấu trong ban thì phải nhờ admin. Mọi lần thêm, gỡ đều ghi log kèm id người làm.
 - Gỡ một người thì máy quét họ từng tạo vẫn chạy, vì có thể đang đứng ở cổng. Họ biết khoá của những máy đó, nên trang nhân sự nhắc xem lại danh sách.
 - Token của máy quét sống 12 giờ như mọi token, nên máy phải giữ khoá để đăng nhập lại. Mất mạng thì vẫn quét offline như ADR-0018.
-- Repo chưa có ứng dụng soát vé; máy quét ở đây là chương trình gọi API cổng.
+- Máy quét là điện thoại mở trang soát vé (ADR-0034), hoặc chương trình riêng gọi API cổng.
 - Tài khoản `GATE` do admin tạo từ trước mà không gắn ban thì vẫn quét mọi sự kiện, và không hiện ở trang nhân sự của ban nào.
 - Bản nhiều vùng: lời mời nằm ở cụm của ban, nên người được mời phải có tài khoản ở cùng cụm (ADR-0024).
 

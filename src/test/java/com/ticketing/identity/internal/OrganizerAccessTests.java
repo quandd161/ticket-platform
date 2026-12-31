@@ -272,6 +272,28 @@ class OrganizerAccessTests {
         refused(call(HttpMethod.POST, "/api/gate/check-ins", token("USER", null), scans(mine)), 403, "gate-only");
     }
 
+    /** Người soát vé chọn suất ở danh sách này: của ban mình, quanh hôm nay, suất gần nhất trước. */
+    @Test
+    void aScannerSeesOnlyTheShowsItCanScan() {
+        long later = id(ok(call(HttpMethod.POST, "/api/admin/performances", us, performance(mine.event()))));
+        long lastNight = id(ok(call(HttpMethod.POST, "/api/admin/performances", us, performance(mine.event()))));
+        long longGone = id(ok(call(HttpMethod.POST, "/api/admin/performances", us, performance(mine.event()))));
+        long farAway = id(ok(call(HttpMethod.POST, "/api/admin/performances", us, performance(mine.event()))));
+        Map.of(later, "11 days", lastNight, "-20 hours", longGone, "-2 days", farAway, "40 days").forEach((id, in) ->
+                jdbc.sql("UPDATE performance SET starts_at = now() + ?::interval WHERE id = ?").params(in, id).update());
+        for (String who : List.of(token("GATE", ours), us)) {
+            assertThat(atTheGate(who)).containsExactly(lastNight, mine.performance(), later);
+        }
+        assertThat(atTheGate(token("GATE", theirs))).containsExactly(others.performance());
+        assertThat(atTheGate(token("GATE", null))).contains(mine.performance(), others.performance());
+        refused(call(HttpMethod.GET, "/api/gate/performances", token("USER", null), null), 403, "gate-only");
+        refused(call(HttpMethod.GET, "/api/gate/performances", token("ORGANIZER", null), null), 403, "gate-only");
+    }
+
+    private List<Long> atTheGate(String who) {
+        return ((List<Map>) ok(call(HttpMethod.GET, "/api/gate/performances", who, null)).get("performances")).stream().map(OrganizerAccessTests::id).toList();
+    }
+
     private static Map<String, Object> scans(Show show) {
         return Map.of("performanceId", show.performance(), "device", "g1", "scans", List.of(Map.of("scanId", UUID.randomUUID(), "qr", "nonsense", "admitted", false)));
     }

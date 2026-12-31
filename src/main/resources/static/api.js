@@ -31,7 +31,7 @@ export class ApiError extends Error {
 // Gửi lại cũng ra đúng kết quả cũ: GET, và POST có cùng Idempotency-Key hoặc vốn idempotent. Mọi POST ở trang này đều thuộc loại đó, trừ đăng ký.
 const again = new Set(['too-busy', 'service-unavailable', 'request-in-progress', 'quota-not-settled', 'hold-not-settled', 'region-unavailable']);
 
-export async function api(method, path, body, { headers = {}, key, blob, tries = 4 } = {}) {
+export async function api(method, path, body, { headers = {}, key, blob, tries = 4, timeout } = {}) {
   const idempotencyKey = key || newKey();
   for (let attempt = 1; ; attempt++) {
     const h = { ...headers, 'X-Device-Id': device };
@@ -41,14 +41,15 @@ export async function api(method, path, body, { headers = {}, key, blob, tries =
     if (body !== undefined) h['Content-Type'] = 'application/json';
     let res, error;
     try {
-      res = await fetch(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+      res = await fetch(path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: timeout && AbortSignal.timeout(timeout) });
     } catch {
       error = new ApiError(0);
     }
     if (res?.ok) {
       if (blob) return res.blob();
       if (res.status === 204) return null;
-      const json = await res.json();
+      let json;
+      try { json = JSON.parse(await res.text() || 'null'); } catch { throw new ApiError(0); }   // đứt giữa chừng, hoặc trang đăng nhập của wifi trả lời thay
       // Câu trả lời lấy từ bộ nhớ đệm mang giờ cũ
       if (json?.serverTime && !res.headers.get('Age') && !path.endsWith('/prices')) skew = new Date(json.serverTime) - Date.now();
       return json;
@@ -114,6 +115,7 @@ const messages = {
   'recipient-not-found': 'Chưa có tài khoản nào đã xác minh với email này',
   'already-offered': 'Vé này đang được mời người khác, rút lại trước đã',
   'transfer-closed': 'Đã quá giờ đổi chủ vé của suất này',
+  'gate-only': 'Tài khoản này không được soát vé, hãy dùng tài khoản của máy quét',
   // trang ban tổ chức
   'admin-only': 'Việc này cần tài khoản quản trị viên',
   'two-factor-not-set-up': 'Quản trị viên phải bật đăng nhập hai lớp trước',

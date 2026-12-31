@@ -500,13 +500,24 @@ Không đo, theo yêu cầu của user. ADR-0033, migration `V29`. Tổng 495 te
 - Chưa giải thích được: một lần trong các lượt thử bằng Chrome, bấm "Thêm máy" mà không ra kết quả; log app không có dòng `ERROR`, script lúc đó không ghi mã trả về. Khoảng 30 lần tạo khác đều được.
 - Còn hở: ai quản lý được ban cũng gỡ được người khác, tranh chấp thì nhờ admin; gỡ người không tắt máy quét họ đã tạo.
 
+### Đã xong (phiên 2026-12-31, phần 9 — trang soát vé trên điện thoại)
+
+Không đo, theo yêu cầu của user. ADR-0034, không có migration. Tổng 497 test pass.
+
+- `/gate.html`: đăng nhập bằng tài khoản máy quét, chọn suất diễn, quét QR bằng camera, hiện kết quả thật to kèm chỗ ngồi. Trang quản lý có đường dẫn sang (mục Soát vé và Nhân sự).
+- Mất mạng vẫn mở được trang và soát tiếp; lượt quét nằm trong máy tới khi server nhận. Server treo quá 2,5 giây thì trang tự quyết, gửi bù không bị tính hai lần.
+- API mới `GET /api/gate/performances`. Thư viện jsQR 1.4.0 để sẵn trong `static/vendor`.
+- Đã thử bằng Chrome ở chế độ thật với camera giả lập, tắt và treo server giữa chừng; DB khớp với những gì trang hiện.
+- Sửa kèm: nút "Thu hồi vé" ở trang quản lý báo lỗi dù đã thu hồi xong (API trả thân rỗng); `SplitFlowTests` lấy cổng dưới 32768 vì có lượt cổng vừa chọn bị kết nối khác chiếm mất.
+- **Chưa thử trên điện thoại thật**, nhất là Safari trên iPhone. Chạy thật cần HTTPS, repo chưa có.
+
 ### Việc tiếp theo
 
 1. **Các phần chức năng ở §7 đã xong**, kể cả ba phần mở rộng và UI tối giản. Việc hoãn lại là đo: chi phí của tracing khi bật, của luật ghế lẻ và của `ticket_user_idx` lúc phát vé;
    cảnh báo và breaker lúc cổng chết giữa bão. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: hòm thư SMTP hỏng thì không cảnh báo nào tới (ADR-0030); chưa có ứng dụng soát vé, cổng chỉ có API; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
+3. Còn hở, chưa làm: hòm thư SMTP hỏng thì không cảnh báo nào tới (ADR-0030); trang soát vé chưa thử trên điện thoại thật và repo chưa có HTTPS (ADR-0034); chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
 4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; bản nhiều vùng chưa đo đông đúng lúc chuyển vùng, và `app` ở đó chết thì không tự bật lại;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1

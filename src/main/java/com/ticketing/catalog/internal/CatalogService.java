@@ -1,6 +1,7 @@
 package com.ticketing.catalog.internal;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -24,6 +25,7 @@ import com.ticketing.catalog.internal.CatalogDtos.CreatePerformance;
 import com.ticketing.catalog.internal.CatalogDtos.CreateVenue;
 import com.ticketing.catalog.internal.CatalogDtos.EventPage;
 import com.ticketing.catalog.internal.CatalogDtos.EventView;
+import com.ticketing.catalog.internal.CatalogDtos.GatePerformance;
 import com.ticketing.catalog.internal.CatalogDtos.ListedStatus;
 import com.ticketing.catalog.internal.CatalogDtos.PerformanceView;
 import com.ticketing.catalog.internal.CatalogDtos.PriceZoneSpec;
@@ -140,6 +142,12 @@ class CatalogService implements CatalogApi {
         }
         var items = found.subList(0, limit);
         return new EventPage(items, items.getLast().id());
+    }
+
+    /** @param organizerId null = của mọi ban tổ chức */
+    List<GatePerformance> atTheGate(Long organizerId) {
+        Instant now = clock.instant();
+        return repo.performancesBetween(now.minus(Duration.ofDays(1)), now.plus(Duration.ofDays(30)), organizerId, 200);
     }
 
     EventView event(long id) {

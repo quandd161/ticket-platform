@@ -106,7 +106,8 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Nhân sự của ban (ADR-0033): thêm người chỉ qua lời mời mà người đó tự nhận. Máy quét là dòng `user_account` có `scanner_name`: không có hộp thư, không xoá mà khoá; chỗ nào liệt kê người thì bỏ nó ra.
 - Theo vết (ADR-0029): URL gọi đi dùng tham số mẫu (`/holds/{id}`), không cộng chuỗi. Việc ghi vào DB để luồng khác làm tiếp thì cất `TraceLink.current()` rồi `resume`. Tắt khi benchmark.
 - Cảnh báo (ADR-0030): service mới thì thêm vào `prometheus.yml` với nhãn `service`, và vào luật `ServiceDown`. `Watchdog` luôn kêu, không phải sự cố: chỗ nào đếm cảnh báo thì bỏ nó ra.
-- Trang mua vé (`app.js`) và trang ban tổ chức (`admin.js`) trong `static/`, dùng chung `ui.js` và `api.js`: JS thuần, không có bước build. Dựng DOM bằng `h()`/`put()`, không dùng `innerHTML`; CSP cấm script và style viết thẳng trong HTML. Mã lỗi mới mà người mua gặp được thì thêm câu tiếng Việt vào `api.js`.
+- Trang mua vé (`app.js`), trang ban tổ chức (`admin.js`) và trang soát vé (`gate.js`) trong `static/`, dùng chung `ui.js` và `api.js`: JS thuần, không có bước build. Dựng DOM bằng `h()`/`put()`, không dùng `innerHTML`; CSP cấm script và style viết thẳng trong HTML. Mã lỗi mới mà người mua gặp được thì thêm câu tiếng Việt vào `api.js`.
+- Trang soát vé (ADR-0034) phải mở được khi mất mạng: file mới mà nó dùng thì thêm vào `FILES` trong `gate-sw.js` (`GatePageTests` kiểm tra). Sửa trang xong thì phải mở hai lần mới thấy bản mới, vì service worker trả bản đã lưu trước.
 - Giá (ADR-0023): giá của đơn tính theo **lúc giữ vé** (`HeldTickets.heldAt`), hỏi qua `CatalogApi.prices(zones, heldAt)`. Đổi giá chỉ qua `CatalogApi.changePrice`; không sửa
   `price_zone.price` khi đã mở bán và không ghi `price_change` có giờ ở quá khứ. Giá không được nằm trong thứ gì cache lâu hơn 1 giây.
 - Gửi thư (ADR-0019): gọi `Notifications` trong cùng transaction với việc chính, không gọi thẳng nhà cung cấp.

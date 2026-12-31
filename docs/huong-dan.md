@@ -577,6 +577,16 @@ máy quét cũng không ai in được vé giả ([ADR-0018](adr/0018-qr-tickets
 - **Cái giá:** ảnh chụp mã QR có thể lọt qua hai cổng nếu một cổng đang mất mạng. Server phát hiện sau và ghi thành sự cố, vì người đã vào rồi thì không từ chối
   được nữa.
 
+Người soát mở `/gate.html` trên điện thoại ([ADR-0034](adr/0034-gate-page.md)):
+
+1. Ở trang ban tổ chức, mục Nhân sự, thêm một máy quét. Mở `/gate.html` trên điện thoại, đăng nhập bằng tên và khoá vừa hiện ra.
+2. **Lúc còn mạng**, chọn suất diễn, đặt tên cổng, bấm "Bắt đầu soát vé" và cho phép dùng camera.
+3. Đưa mã vào khung. Xanh "MỜI VÀO" thì tự quét tiếp, đỏ thì đọc lý do rồi bấm "Quét tiếp".
+4. Mất mạng thì cứ soát tiếp, kể cả khi lỡ đóng trang. Nhãn phía trên cho biết còn bao nhiêu lượt chưa báo về; **đừng xoá dữ liệu trình duyệt khi số đó khác 0**.
+
+Trình duyệt chỉ cho dùng camera khi trang mở bằng HTTPS hoặc `localhost`. Muốn thử điện thoại Android với app đang chạy trên máy tính thì nối cáp USB, bật gỡ lỗi USB, chạy
+`adb reverse tcp:8080 tcp:8080`, rồi mở `http://localhost:8080/gate.html` trên điện thoại. iPhone thì cần một địa chỉ HTTPS thật.
+
 ### Gửi email
 
 Thư được ghi vào bảng `notification` **trong cùng transaction** với việc chính: đơn có vé thì chắc chắn có thư. Một job gửi dần, thư gấp (báo vé) đi trước thư hàng
@@ -811,7 +821,7 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 - **Với v2b, thêm instance `inventory` chỉ để bền hơn, không nhanh hơn**: trần nằm ở Postgres.
 - **Vết request bị đứt** ở đường ghi sổ của v3 và ở các job nền ([ADR-0029](adr/0029-tracing.md)).
 - **Hòm thư hỏng thì không có cảnh báo nào tới**: mọi thư đi chung một tài khoản SMTP. Cả máy chết thì chỉ được báo nếu đã đặt `HEARTBEAT_URL`.
-- **Chưa có ứng dụng soát vé**: cổng chỉ có API ([ADR-0018](adr/0018-qr-tickets-and-gate.md)).
+- **Trang soát vé chưa thử trên điện thoại thật**, chỉ mới thử bằng Chrome trên máy tính với camera giả lập ([ADR-0034](adr/0034-gate-page.md)).
 
 Danh sách đầy đủ ở [HANDOFF.md §10, "Việc tiếp theo"](../HANDOFF.md).
 
@@ -856,6 +866,7 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 |---|---|
 | App, trang mua vé | http://localhost:8080 |
 | Trang ban tổ chức | http://localhost:8080/admin.html |
+| Trang soát vé | http://localhost:8080/gate.html |
 | Jaeger (profile `tracing`) | http://localhost:56686 |
 | Grafana / Prometheus | http://localhost:53000 / http://localhost:59090 |
 | Alertmanager / hộp thư thử Mailpit | http://localhost:59093 / http://localhost:58025 |
