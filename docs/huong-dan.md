@@ -584,8 +584,10 @@ Người soát mở `/gate.html` trên điện thoại ([ADR-0034](adr/0034-gate
 3. Đưa mã vào khung. Xanh "MỜI VÀO" thì tự quét tiếp, đỏ thì đọc lý do rồi bấm "Quét tiếp".
 4. Mất mạng thì cứ soát tiếp, kể cả khi lỡ đóng trang. Nhãn phía trên cho biết còn bao nhiêu lượt chưa báo về; **đừng xoá dữ liệu trình duyệt khi số đó khác 0**.
 
-Trình duyệt chỉ cho dùng camera khi trang mở bằng HTTPS hoặc `localhost`. Muốn thử điện thoại Android với app đang chạy trên máy tính thì nối cáp USB, bật gỡ lỗi USB, chạy
-`adb reverse tcp:8080 tcp:8080`, rồi mở `http://localhost:8080/gate.html` trên điện thoại. iPhone thì cần một địa chỉ HTTPS thật.
+Trình duyệt chỉ cho dùng camera khi trang mở bằng HTTPS hoặc `localhost`. Hai cách thử với app đang chạy trên máy tính:
+
+- Android, qua cáp USB: bật gỡ lỗi USB, chạy `adb reverse tcp:8080 tcp:8080`, rồi mở `http://localhost:8080/gate.html` trên điện thoại.
+- iPhone hoặc Android, qua Wi-Fi: xem [HTTPS](#https).
 
 ### Gửi email
 
@@ -792,12 +794,46 @@ Quy ước đầy đủ nằm ở [CLAUDE.md](../CLAUDE.md). Những điều d�
 | Ra quyết định kiến trúc | Viết ADR theo mẫu trong [docs/adr](adr/README.md) |
 | Tối ưu một chỗ | Đo trước, sửa, đo lại, ghi báo cáo vào `docs/benchmarks` |
 
+### HTTPS
+
+Gateway của bản tách service có HTTPS ([ADR-0035](adr/0035-https.md)). Chạy `./gradlew bootJar`, dừng `app` nếu đang chạy, rồi `scripts/https.sh up`. Lệnh này in ra địa chỉ, và mặc định chỉ máy tính này
+vào được.
+
+**Cho điện thoại cùng Wi-Fi vào:**
+
+1. `scripts/https.sh secrets >> .env`: tạo khoá riêng và tắt chế độ dev. Khoá ký vé cũng đổi, nên vé phát trước đó sẽ bị báo là vé giả. File `.env` này cũng được `./gradlew bootRun` đọc.
+2. Chuẩn bị dữ liệu lúc còn đóng với bên ngoài: `TRUST_USER_HEADER=true scripts/https.sh up`, rồi `scripts/demo-data.py`. Trong trang quản lý, tạo một ban tổ chức, giao sự kiện cho ban đó và thêm một máy quét.
+   Mua thử vài vé.
+3. Thêm `HTTPS_BIND=0.0.0.0` vào `.env`, chạy `scripts/https.sh up`. Còn thiếu khoá nào thì cổng không mở, và lệnh nói thiếu gì.
+4. Trên điện thoại, mở `http://<địa chỉ máy tính>:8088/ca.crt` để tải CA của máy này, rồi cài. So dấu vân tay với dòng lệnh đã in.
+   - iPhone: mở bằng Safari; Cài đặt → Đã tải về hồ sơ → Cài đặt; sau đó Cài đặt chung → Giới thiệu → Cài đặt tin cậy chứng nhận → bật cho CA này.
+   - Android: Cài đặt → tìm "chứng chỉ CA" → Cài đặt chứng chỉ → chọn file vừa tải.
+5. Mở `https://<địa chỉ máy tính>:8443/gate.html`.
+
+Không vào được thì thường là tường lửa của máy tính chặn cổng 8443 và 8088, hoặc Wi-Fi không cho các máy thấy nhau. Thử xong thì gỡ CA khỏi điện thoại và bỏ `HTTPS_BIND` khỏi `.env`.
+CA này chỉ ký được cho địa chỉ mạng riêng và tên `.local`. Vẫn đừng đưa `infra/gateway/tls-ca/` cho ai.
+
+**Có tên miền thật:** trỏ tên miền về máy chủ, mở cổng 80 và 443, chạy `scripts/https.sh secrets >> .env`, rồi đặt trong `.env`:
+
+```bash
+HTTPS_BIND=0.0.0.0
+HTTPS_PORT=443
+HTTPS_REDIRECT_PORT=80
+HTTPS_DOMAIN=ve.example.com
+HTTPS_EMAIL=ban@example.com
+# Bản thử của Let's Encrypt
+ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory
+```
+
+Chạy `scripts/https.sh up`. Nhận được chứng chỉ thử rồi thì xoá dòng `ACME_DIRECTORY` và chạy lại, vì bản thật giới hạn số lần xin. Gateway tự gia hạn; hỏng thì có thư cảnh báo khi còn 10 ngày.
+
 ### Trước khi chạy thật
 
 Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đặt:
 
 | Biến | Vì sao |
 |---|---|
+| HTTPS | Xem [mục trên](#https). `scripts/https.sh secrets` in sẵn phần lớn các dòng dưới đây |
 | `TRUST_USER_HEADER=false` | Mặc định ai cũng tự xưng là bất kỳ khách nào, và API admin mở cho mọi người |
 | `RATE_LIMIT_ENABLED=true` | Compose tắt nó để benchmark |
 | `JWT_SECRET`, `QUEUE_PASS_SECRET`, `PAYMENT_WEBHOOK_SECRET` | Khoá mặc định nằm trong repo |
@@ -867,6 +903,7 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 | App, trang mua vé | http://localhost:8080 |
 | Trang ban tổ chức | http://localhost:8080/admin.html |
 | Trang soát vé | http://localhost:8080/gate.html |
+| HTTPS (sau `scripts/https.sh up`) | https://localhost:8443 |
 | Jaeger (profile `tracing`) | http://localhost:56686 |
 | Grafana / Prometheus | http://localhost:53000 / http://localhost:59090 |
 | Alertmanager / hộp thư thử Mailpit | http://localhost:59093 / http://localhost:58025 |

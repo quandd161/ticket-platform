@@ -152,3 +152,24 @@ tests:
       - { expr: 'count by (service) (ALERTS{alertname="InstanceDown", alertstate="firing"})', eval_time: 150s, exp_samples: [{ labels: '{service="inventory"}', value: 1 }, { labels: '{service="queue"}', value: 1 }] }
       - { expr: 'count(ALERTS{alertname="ServiceDown"})', eval_time: 150s, exp_samples: [] }
       - { expr: 'count by (alertname, service) (ALERTS{alertname=~"InstanceDown|ServiceDown", alertstate="firing"})', eval_time: 4m30s, exp_samples: [{ labels: '{alertname="InstanceDown", service="inventory"}', value: 1 }, { labels: '{alertname="ServiceDown", service="queue"}', value: 1 }] }
+
+  - name: Chứng chỉ gần hết hạn; gia hạn xong thì thôi báo
+    interval: 1m
+    input_series:
+      - { series: 'probe_ssl_earliest_cert_expiry{job="https"}', values: "864600x30 7776000x30" }
+      - { series: 'probe_success{job="https"}', values: "1x60" }
+      - { series: 'up{job="gateway",service="gateway"}', values: "1x60" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="CertificateExpiring"})', eval_time: 9m, exp_samples: [] }
+      - { expr: 'ALERTS{alertname!="Watchdog", alertstate="firing"}', eval_time: 25m, exp_samples: [{ labels: 'ALERTS{alertname="CertificateExpiring", alertstate="firing", job="https", severity="critical"}', value: 1 }] }
+      - { expr: 'count(ALERTS{alertname!="Watchdog"})', eval_time: 40m, exp_samples: [] }
+
+  - name: HTTPS hỏng thì báo; gateway chết hẳn thì để ServiceDown báo
+    interval: 5s
+    input_series:
+      - { series: 'probe_success{job="https"}', values: "1x12 0x100" }
+      - { series: 'up{job="gateway",service="gateway"}', values: "1x60 0x52" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="HttpsDown", alertstate="firing"})', eval_time: 2m, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="HttpsDown", alertstate="firing"})', eval_time: 3m30s, exp_samples: [{ labels: "{}", value: 1 }] }
+      - { expr: 'count by (alertname) (ALERTS{alertname!="Watchdog", alertstate="firing"})', eval_time: 7m, exp_samples: [{ labels: '{alertname="ServiceDown"}', value: 1 }] }

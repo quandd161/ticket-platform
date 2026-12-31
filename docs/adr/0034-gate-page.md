@@ -41,7 +41,7 @@ Ban tổ chức đã tự thêm được máy quét và người soát vé, như
 
 ## Hệ quả
 
-- **Camera và kiểm tra chữ ký chỉ chạy khi trang mở bằng HTTPS** (hoặc `localhost`). Repo chưa có HTTPS; cách thử trên điện thoại thật nằm ở [hướng dẫn](../huong-dan.md).
+- **Camera và kiểm tra chữ ký chỉ chạy khi trang mở bằng HTTPS** (hoặc `localhost`). Gateway của bản tách có HTTPS (ADR-0035); cách thử trên điện thoại thật nằm ở [hướng dẫn](../huong-dan.md).
 - Trình duyệt phải có Ed25519 trong WebCrypto. Không có, hoặc đang ở chế độ ẩn danh không cho cất dữ liệu, thì trang nói trước rằng máy này chỉ soát được khi có mạng.
 - Phải mở suất diễn một lần lúc còn mạng. Vé bán sau lúc đó vẫn soát được, vì chữ ký là đủ.
 - **Hai máy cùng mất mạng vẫn cho cùng một vé vào hai lần**, và máy vừa mất mạng không biết vé đã dùng ở cổng khác (ADR-0018). Trang liệt kê các vé như vậy sau khi gửi bù.

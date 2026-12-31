@@ -113,6 +113,23 @@ groups:
             docker compose ps -a {{ $labels.service }} và docker compose logs --tail 100 {{ $labels.service }}. Hết RAM thì docker inspect có OOMKilled=true.
             Chết quá 12 giờ thì thôi báo; thư "đã hết" lúc đó không có nghĩa là đã sống lại.
 
+      # HTTPS (ADR-0035). Chứng chỉ hết hạn thì mọi trình duyệt chặn trang, còn các service đều khoẻ nên không luật nào khác thấy
+      - alert: CertificateExpiring
+        expr: probe_ssl_earliest_cert_expiry{job="https"} - time() < 10 * 86400
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "Chứng chỉ HTTPS còn {{ $value | humanizeDuration }} là hết hạn"
+          description: "Hết hạn thì không ai vào được trang. Gateway tự gia hạn từ sớm hơn nhiều, nên việc đó đang hỏng: docker compose logs gateway | grep acme. Dùng CA của riêng máy thì chạy lại scripts/https.sh up."
+
+      - alert: HttpsDown
+        expr: probe_success{job="https"} == 0 and on () up{job="gateway"} == 1
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Gateway còn sống nhưng cổng HTTPS không bắt tay được"
+          description: "Chưa xin được chứng chỉ, hoặc cấu hình từ chối mở cổng. scripts/https.sh status cho biết lý do."
+
       # Vẫn bán được, chỉ còn ít chỗ hơn. Gồm cả instance treo mà Docker tưởng còn sống
       - alert: InstanceDown
         expr: service:instances_up:count < max_over_time(service:instances_up:count[1h])

@@ -29,6 +29,7 @@ TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark 
 scripts/bench-seats.sh            # 10.000 người tranh 200 ghế, nhiều cách khoá (~10 phút)
 scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền ↔ đơn ↔ vé (~5 phút)
 docker compose --profile split up -d --build   # core + inventory + queue + gateway; dừng `app` trước (chung cổng), chạy bootJar trước
+scripts/https.sh up|status|secrets|down   # HTTPS cho gateway của bản tách, để điện thoại vào được (ADR-0035; chạy bootJar trước)
 scripts/bench-split.sh            # monolith so với tách service + giết service, DB riêng bench_* (~30 phút; PART=load|chaos)
 scripts/bench-after-sale.sh       # phát vé, giờ mở cổng, gửi thư, voucher nóng (~6 phút; PART=gate|notify|voucher)
 scripts/bench-resale.sh           # chợ bán lại: tranh vé rẻ nhất, tranh một vé, mua trọn vẹn (~4 phút)
@@ -117,6 +118,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   transaction ngừng gửi lệnh quá 3 giây sẽ bị Postgres huỷ (`DB_IDLE_TRANSACTION_TIMEOUT`).
 - Nhiều instance (ADR-0016 mục 8–10): service gọi nhau bằng HTTP thì qua cổng nội bộ của gateway (8081 `inventory`, 8082 `core`, 8083 `queue`), không qua DNS. `core` thì giảm `CORE_DB_POOL` khi tăng `CORE_REPLICAS`, và chia `NOTIFICATION_RATE` cho số instance. `inventory` chỉ khi chạy v3 hoặc v2b mặc định (`V2B_COMMIT_TOGETHER`), và giữ tổng kết nối Postgres khoảng 20 (`INVENTORY_DB_POOL`). API mới của `inventory` phải thêm vào `infra/gateway/nginx.conf`; API mới của `core` mà người đã có vé hay đơn phải gọi thì thêm vào cửa `core`, không thì nó tranh chỗ với đám đông ở `core_crowd` (và vào `shared/InFlightLimit` cho monolith, `InFlightLimitTests` so hai nơi); chỉ cho gửi lại sang
   instance khác khi gửi hai lần cũng ra cùng kết quả (`POST` mới của `core` như vậy thì thêm vào regex ở cùng file). Job mới phải chịu được nhiều instance chạy cùng lúc.
+- HTTPS (ADR-0035) nằm ở `compose.https.yaml` và `infra/gateway/https.sh`, không nằm trong stack thường: bài đo vẫn đi HTTP. Thêm một khoá bí mật có giá trị dev trong repo thì thêm vào `SECRETS_NEEDED`, `SECRETS_SET` ở `compose.https.yaml` và lệnh `secrets` của `scripts/https.sh`.
 - Nhiều vùng (ADR-0024, module `region`): COMMIT mặc định không chờ vùng kia. Việc không rút lại được (nhận tiền, cho xem QR, chuyển tiền ra) phải gọi `Standby.awaitCopied()`
   ngoài transaction, hoặc `commitWhenCopied()` trong transaction **không giữ dòng nóng**. Job mới tự động chỉ chạy ở vùng chủ; job làm mới bộ nhớ cho người xem thì gắn `@RunsOnStandby`.
   ID mới lấy từ `Ids` hoặc sequence, đừng tự sinh: cửa vào đọc số cụm trong ID. API đọc công khai mới muốn đọc tại chỗ thì thêm vào `edge.conf.template` (`$anywhere`). Đám đông do cửa vào đếm (`$crowd`), không phải app: app trả 503 cho request đọc là cửa vào đẩy người xem sang vùng kia.

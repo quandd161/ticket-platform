@@ -509,7 +509,18 @@ Không đo, theo yêu cầu của user. ADR-0034, không có migration. Tổng 4
 - API mới `GET /api/gate/performances`. Thư viện jsQR 1.4.0 để sẵn trong `static/vendor`.
 - Đã thử bằng Chrome ở chế độ thật với camera giả lập, tắt và treo server giữa chừng; DB khớp với những gì trang hiện.
 - Sửa kèm: nút "Thu hồi vé" ở trang quản lý báo lỗi dù đã thu hồi xong (API trả thân rỗng); `SplitFlowTests` lấy cổng dưới 32768 vì có lượt cổng vừa chọn bị kết nối khác chiếm mất.
-- **Chưa thử trên điện thoại thật**, nhất là Safari trên iPhone. Chạy thật cần HTTPS, repo chưa có.
+- **Chưa thử trên điện thoại thật**, nhất là Safari trên iPhone. Cần HTTPS, xem phần 10.
+
+### Đã xong (phiên 2026-12-31, phần 10 — HTTPS cho gateway)
+
+Không đo hiệu năng, theo yêu cầu của user. ADR-0035, không có migration. Tổng 501 test pass.
+
+- `scripts/https.sh up`: gateway của bản tách mở thêm cổng HTTPS (HTTP/2) và một cổng HTTP chỉ để chuyển hướng. Stack thường và các bài đo không đổi.
+- Không có tên miền thì dùng CA của riêng máy; có `HTTPS_DOMAIN` thì nginx tự xin và tự gia hạn (module ACME có sẵn trong image).
+- Cho máy khác vào mà còn khoá dev thì cổng không mở. `scripts/https.sh secrets` in các khoá còn thiếu.
+- Hai cảnh báo mới: `CertificateExpiring`, `HttpsDown`. Prometheus đang chạy phải `docker compose restart prometheus` mới thấy.
+- Đã thử: cả stack qua HTTPS bằng Chrome (đăng nhập, soát vé bằng camera giả lập), thay chứng chỉ lúc đang có request (500/500 lượt thành công), xin và gia hạn với Pebble.
+- 4.000 kết nối HTTPS tốn 115 MB RAM ở gateway, HTTP chỉ 18 MB; `compose.https.yaml` nâng giới hạn lên 512 MB. Chưa đo CPU cho việc bắt tay TLS lúc mở bán.
 
 ### Việc tiếp theo
 
@@ -517,7 +528,7 @@ Không đo, theo yêu cầu của user. ADR-0034, không có migration. Tổng 4
    cảnh báo và breaker lúc cổng chết giữa bão. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: hòm thư SMTP hỏng thì không cảnh báo nào tới (ADR-0030); trang soát vé chưa thử trên điện thoại thật và repo chưa có HTTPS (ADR-0034); chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
+3. Còn hở, chưa làm: hòm thư SMTP hỏng thì không cảnh báo nào tới (ADR-0030); trang soát vé và việc cài CA chưa thử trên điện thoại thật (ADR-0034, 0035); chưa xin chứng chỉ ở Let's Encrypt thật; monolith và bản nhiều vùng chưa có HTTPS; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
 4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; bản nhiều vùng chưa đo đông đúng lúc chuyển vùng, và `app` ở đó chết thì không tự bật lại;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1

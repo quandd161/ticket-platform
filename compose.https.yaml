@@ -1,0 +1,42 @@
+# HTTPS cho gateway của bản tách service (ADR-0035). Dùng qua scripts/https.sh; stack thường không mở cổng nào của file này.
+services:
+  gateway:
+    environment:
+      HTTPS_BIND: &bind ${HTTPS_BIND:-127.0.0.1}
+      HTTPS_PORT: ${HTTPS_PORT:-8443}
+      HTTPS_DOMAIN: ${HTTPS_DOMAIN:-}
+      HTTPS_EMAIL: ${HTTPS_EMAIL:-}
+      HTTPS_HSTS: ${HTTPS_HSTS:-0}
+      ACME_DIRECTORY: ${ACME_DIRECTORY:-https://acme-v02.api.letsencrypt.org/directory}
+      ACME_TRUST: ${ACME_TRUST:-/etc/ssl/certs/ca-certificates.crt}
+      TRUST_USER_HEADER: ${TRUST_USER_HEADER:-true}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-false}
+      # Gateway chỉ cần biết đã đặt hay chưa, không cần biết giá trị
+      SECRETS_NEEDED: JWT_SECRET QUEUE_PASS_SECRET PAYMENT_WEBHOOK_SECRET TWO_FACTOR_KEY TICKET_PRIVATE_KEY TICKET_PUBLIC_KEY INTERNAL_TOKEN
+      SECRETS_SET: >-
+        ${JWT_SECRET:+JWT_SECRET} ${QUEUE_PASS_SECRET:+QUEUE_PASS_SECRET} ${PAYMENT_WEBHOOK_SECRET:+PAYMENT_WEBHOOK_SECRET} ${TWO_FACTOR_KEY:+TWO_FACTOR_KEY}
+        ${TICKET_PRIVATE_KEY:+TICKET_PRIVATE_KEY} ${TICKET_PUBLIC_KEY:+TICKET_PUBLIC_KEY} ${INTERNAL_TOKEN:+INTERNAL_TOKEN}
+    volumes:
+      - ./infra/gateway/https.sh:/docker-entrypoint.d/40-https.sh:ro
+      - ${HTTPS_CERT_DIR:-./infra/gateway/tls}:/etc/nginx/tls:ro   # khoá của CA không nằm ở đây
+      - acme:/var/cache/nginx/acme   # mất nó thì phải xin lại chứng chỉ, và Let's Encrypt giới hạn số lần xin
+    ports:
+      - "${HTTPS_BIND:-127.0.0.1}:${HTTPS_PORT:-8443}:8443"
+      - "${HTTPS_BIND:-127.0.0.1}:${HTTPS_REDIRECT_PORT:-8088}:8088"
+    mem_limit: 512m
+
+  # Prometheus không tự đọc được hạn của chứng chỉ
+  blackbox:
+    profiles: ["split"]
+    restart: unless-stopped
+    image: prom/blackbox-exporter:v0.28.0
+    command: ["--config.file=/blackbox.yml"]
+    configs: [{ source: blackbox, target: /blackbox.yml }]
+    mem_limit: 64m
+
+configs:
+  blackbox:
+    # Không kiểm tra chữ ký: chỉ cần biết bắt tay được và hạn tới ngày nào, kể cả với CA của riêng máy này
+    content: '{"modules": {"certificate": {"prober": "tcp", "timeout": "5s", "tcp": {"tls": true, "tls_config": {"insecure_skip_verify": true}}}}}'
+volumes:
+  acme:

@@ -74,6 +74,8 @@ Huỷ, dời suất diễn và trả vé (ADR-0026): 50.000 đơn trong lúc su�
 
 Giá động (ADR-0023): `scripts/bench-pricing.sh` (`PART=cost` ~5 phút; `PART=market` ~33 phút, bán đúng nhịp thật với người mua giả định).
 
+HTTPS để điện thoại vào được (ADR-0035): `scripts/https.sh up`, các bước ở [hướng dẫn](docs/huong-dan.md#https).
+
 Tách service (ADR-0016): so với monolith và thử giết service, `scripts/bench-split.sh` (~30 phút; `PART=load` hoặc `PART=chaos` để chạy một phần).
 
 Dashboard qua CDC so với hỏi thẳng DB (~8 phút): `scripts/bench-dashboard.sh`. Chi phí CPU, RAM mỗi đơn và lúc không có khách (~9 phút): `scripts/bench-cost.sh`.

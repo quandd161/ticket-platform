@@ -39,5 +39,9 @@ out/
 ### Local env ###
 .env
 
+### Chứng chỉ và khoá của scripts/https.sh ###
+infra/gateway/tls/
+infra/gateway/tls-ca/
+
 ### Hồ sơ CPU của scripts/bench-cost.sh ###
 *.jfr
