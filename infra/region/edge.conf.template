@@ -40,7 +40,7 @@ map $go $target { local $local_app; default peer; }
 # (cửa vào bên đó đếm), và của người đã giữ được vé. Cách chia nhóm giống shared/InFlightLimit, InFlightLimitTests so hai nơi.
 map "$go $uri" $crowd {
     "~^peer "                                                                      "";
-    "~^local /api/(holds|orders|payments|tickets|gate|resale/orders|admin)/"       "";
+    "~^local /api/(holds|orders|payments|tickets|gate|transfers|resale/orders|admin)/" "";
     "~^local /api/(resale/listings/[^/]+|performances/[^/]+/resale)/orders$"       "";
     default                                                                        $cell;
 }

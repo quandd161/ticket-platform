@@ -79,7 +79,7 @@ stateDiagram-v2
 - **Trong ân hạn 2 phút sau giờ đóng chợ vẫn có vé đổi chủ.** Máy quét tải bundle trước đó thì không biết các mã này; phải nhắc trong quy trình mở cổng.
 - Trần giá không chặn được tiền trao tay ngoài hệ thống, và một người dùng nhiều tài khoản. Chưa có dấu hiệu nhận biết nào cho việc này.
 - Giới hạn 4 vé tính riêng với vé mua ở đợt bán chính: một người có thể có 4 + 4 vé.
-- Chuyển nhượng miễn phí cho bạn bè chưa có. `TicketingApi.reissue` dùng lại được, nhưng nó mở đường vòng qua trần giá nên cần luật riêng.
+- Tặng vé có luật riêng để không thành đường vòng qua trần giá: [ADR-0028](0028-ticket-transfer.md).
 - Tiền người mua đã trả nằm ở nền tảng tới sau buổi diễn. Buổi diễn bị huỷ thì người mua được hoàn và người bán nhận lại tiền vé gốc; dời giờ thì hạn trả tiền dời theo
   ([ADR-0026](0026-cancel-reschedule-return.md)).
 - Dashboard không cộng tiền bán lại vào doanh thu, và mỗi chỗ chỉ đếm một vé dù đã đổi chủ.

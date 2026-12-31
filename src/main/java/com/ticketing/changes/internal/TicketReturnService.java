@@ -64,6 +64,9 @@ class TicketReturnService {
             return before.get();
         }
         OwnedTicket ticket = tickets.owned(ticketId, userId).orElseThrow(() -> BusinessException.notFound("ticket", ticketId));
+        if (ticket.giftFrom() != null) {
+            throw ShowChangeService.conflict("gifted-ticket", "Only the person who paid for this ticket can return it, give it back to them first");
+        }
         if (catalog.performanceInfo(ticket.performanceId()).orElseThrow().cancelled()) {
             throw ShowChangeService.cancelled();
         }
@@ -82,7 +85,7 @@ class TicketReturnService {
 
     private Return giveBack(OwnedTicket ticket, long userId, int feePercent) {
         // Vé mua lại: người này trả tiền ở đơn mua lại, với giá ở đó. Người bán vẫn được trả tiền như thường.
-        var purchase = resale.purchaseOf(ticket.id());
+        var purchase = resale.purchaseOf(ticket.paidAs());
         var firstSale = orders.paidPerTicket(ticket.orderItemId());
         long paid = purchase.map(ResaleApi.Purchase::price).orElse(firstSale.amount());
         long fee = Math.multiplyExact(paid, (long) feePercent) / 100;

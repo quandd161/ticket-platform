@@ -29,7 +29,8 @@ class Tokens {
     record Issued(String accessToken, Instant expiresAt) {
     }
 
-    record Identity(long userId, String role) {
+    /** @param verified đã chứng minh là chủ của email, lúc nhận token */
+    record Identity(long userId, String role, boolean verified) {
     }
 
     private final JwtEncoder encoder;
@@ -52,7 +53,7 @@ class Tokens {
     Issued issue(Identity who) {
         Instant now = clock.instant();
         Instant expiresAt = now.plus(props.tokenTtl());
-        var claims = JwtClaimsSet.builder().subject(Long.toString(who.userId())).claim("role", who.role()).issuedAt(now)
+        var claims = JwtClaimsSet.builder().subject(Long.toString(who.userId())).claim("role", who.role()).claim("verified", who.verified()).issuedAt(now)
                 .expiresAt(expiresAt).build();
         return new Issued(encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
                 .getTokenValue(), expiresAt);
@@ -61,7 +62,7 @@ class Tokens {
     Identity verify(String token) {
         try {
             Jwt jwt = decoder.decode(token);
-            return new Identity(Long.parseLong(jwt.getSubject()), jwt.getClaimAsString("role"));
+            return new Identity(Long.parseLong(jwt.getSubject()), jwt.getClaimAsString("role"), Boolean.TRUE.equals(jwt.getClaimAsBoolean("verified")));
         } catch (JwtException | NumberFormatException e) {
             throw BusinessException.unauthenticated("Invalid or expired token");
         }

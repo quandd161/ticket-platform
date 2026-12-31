@@ -12,8 +12,8 @@ public interface ResaleApi {
     record Purchase(UUID orderId, long price, String currency) {
     }
 
-    /** Rỗng nếu vé này được mua lần đầu, không qua chợ. */
-    Optional<Purchase> purchaseOf(UUID ticketId);
+    /** Rỗng nếu vé này được mua lần đầu, không qua chợ. @param paidAs xem {@link com.ticketing.ticketing.TicketingApi.OwnedTicket} */
+    Optional<Purchase> purchaseOf(UUID paidAs);
 
     /** Rút tin đăng của vé nếu có, trong transaction của bên gọi. @return false nếu đang có người mua vé này */
     boolean withdrawListingOf(UUID ticketId);

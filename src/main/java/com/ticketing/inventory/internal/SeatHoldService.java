@@ -106,6 +106,9 @@ class SeatHoldService {
                 throw unavailable(taken);
             }
         }
+        if (seatProps.avoidOrphans()) {
+            requireNoOrphans(performanceId, seatIds);
+        }
         return withSharedQuota(request, () -> {
             try {
                 return create(request, seatIds);
@@ -132,7 +135,7 @@ class SeatHoldService {
         Request request = request(userId, performanceId, idempotencyKey, quantity);
         // Hết ghế thì từ chối trước khi đụng tới quota.
         Availability first = seen.orElseThrow();
-        if (plan.adjacent(priceZoneId, quantity, first::isFree, 1).isEmpty()) {
+        if (plan.adjacent(priceZoneId, quantity, first::isFree, 1, seatProps.avoidOrphans()).isEmpty()) {
             throw noSeats(plan, priceZoneId, quantity, first::isFree);
         }
         return withSharedQuota(request, () -> pickAndCreate(request, plan, priceZoneId, first));
@@ -143,7 +146,7 @@ class SeatHoldService {
         for (int pick = 1;; pick++) {
             Availability seen = snapshot;
             LongPredicate free = id -> seen.isFree(id) && !lost.contains(id);
-            var groups = plan.adjacent(priceZoneId, request.quantity(), free, CANDIDATES);
+            var groups = plan.adjacent(priceZoneId, request.quantity(), free, CANDIDATES, seatProps.avoidOrphans());
             if (groups.isEmpty()) {
                 var winner = findReplay(request.userId(), request.idempotencyKey());
                 if (winner.isPresent()) {
@@ -277,6 +280,25 @@ class SeatHoldService {
     private static void requireAllExist(long performanceId, List<Long> seatIds, List<SeatRepository.SeatStatus> found) {
         if (found.size() < seatIds.size()) {
             throw BusinessException.invalid("some seatIds do not belong to performance " + performanceId);
+        }
+    }
+
+    /**
+     * Không khoá: hai người mua cùng lúc vẫn có thể cùng để lại một ghế lẻ. Chấp nhận được, vì mất ở đây là một ghế khó bán chứ không phải bán sai, còn khoá cả hàng ghế thì
+     * mọi người trong hàng phải chờ nhau.
+     */
+    private void requireNoOrphans(long performanceId, List<Long> seatIds) {
+        SeatPlan plan = availability.plan(performanceId);
+        var seen = availability.current(performanceId);
+        if (seen.isEmpty() || plan.orphans(seatIds, seen.get()::isFree).isEmpty()) {
+            return;
+        }
+        // Ảnh cũ có thể thiếu ghế vừa bán hay vừa trả: chỉ từ chối theo ảnh mới
+        List<Long> orphans = plan.orphans(seatIds, availability.notOlderThan(performanceId, Duration.ZERO).orElseThrow()::isFree);
+        if (!orphans.isEmpty()) {
+            count("orphan-seat");
+            throw new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT, "orphan-seat", "This choice leaves single seats nobody can use, move or add a seat",
+                    Map.of("seatIds", orphans));
         }
     }
 

@@ -66,7 +66,7 @@ class SeatHoldConcurrencyTests {
     JdbcClient jdbc;
 
     private SeatHoldService service(Strategy strategy, boolean precheck) {
-        var seatProps = new SeatProperties(strategy, precheck, 20, Duration.ofMillis(200), Duration.ofSeconds(1), 10);
+        var seatProps = new SeatProperties(strategy, precheck, false, 20, Duration.ofMillis(200), Duration.ofSeconds(1), 10);
         var availability = new AvailabilityService(repo, seats, seatProps, Clock.systemUTC());
         return new SeatHoldService(repo, seats, availability, campaign, quotaCounter, Optional.empty(), props, seatProps, tx, Clock.systemUTC(),
                 new SimpleMeterRegistry());

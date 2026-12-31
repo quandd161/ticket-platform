@@ -6,12 +6,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * @param precheck          đọc trạng thái ghế (không lock, ngoài transaction) để từ chối sớm
+ * @param avoidOrphans      không để lại một ghế trống lẻ loi giữa các ghế đã bán (ADR-0012 mục 9)
  * @param availabilityCache tuổi tối đa của ảnh chụp trạng thái ghế dùng chung giữa các request; 0 = luôn đọc DB
  * @param streamInterval    chu kỳ đẩy thay đổi cho người đang xem
  * @param maxViewers        số kết nối xem trực tiếp tối đa của một instance
  */
 @ConfigurationProperties("ticketing.inventory.seats")
-public record SeatProperties(Strategy strategy, boolean precheck, int maxPerHold, Duration availabilityCache,
+public record SeatProperties(Strategy strategy, boolean precheck, boolean avoidOrphans, int maxPerHold, Duration availabilityCache,
         Duration streamInterval, int maxViewers) {
 
     /** Cả ba đều đúng, chỉ khác cách chờ nhau. */

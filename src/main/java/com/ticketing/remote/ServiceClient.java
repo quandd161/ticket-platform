@@ -15,6 +15,8 @@ import org.springframework.web.client.RestClient;
 
 import com.ticketing.shared.BusinessException;
 
+import io.micrometer.observation.ObservationRegistry;
+
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,13 +31,13 @@ public final class ServiceClient {
     private final JsonMapper json;
     private final RestClient http;
 
-    public ServiceClient(String name, String baseUrl, RemoteProperties props, JsonMapper json) {
+    public ServiceClient(String name, String baseUrl, RemoteProperties props, JsonMapper json, ObservationRegistry observations) {
         this.name = name;
         this.json = json;
         var requests = new JdkClientHttpRequestFactory(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(1)).build());
         requests.setReadTimeout(props.timeout());
-        this.http = RestClient.builder().requestFactory(requests).baseUrl(baseUrl)
+        this.http = RestClient.builder().observationRegistry(observations).requestFactory(requests).baseUrl(baseUrl)
                 .defaultHeader(InternalAccess.HEADER, props.token())
                 .defaultStatusHandler(HttpStatusCode::isError, (request, response) -> {
                     throw problem(response);

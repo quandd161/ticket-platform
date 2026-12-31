@@ -31,8 +31,8 @@ for round in $(seq 1 "$ROUNDS"); do
   for config in $CONFIGS; do
     IFS=: read -r strategy precheck mode <<<"$config"
     label="$strategy-$mode"; if [ "$precheck" = true ]; then label="$strategy+precheck-$mode"; fi
-    # CROWD_LIMIT=0: đo cách khoá ghế với 500 kết nối, không đo việc từ chối bớt
-    CROWD_LIMIT=${CROWD_LIMIT:-0} SWEEPER_INTERVAL=1h SEAT_STRATEGY=$strategy SEAT_PRECHECK=$precheck \
+    # CROWD_LIMIT=0: đo cách khoá ghế với 500 kết nối, không đo việc từ chối bớt. SEAT_AVOID_ORPHANS=false: người trong bài đo chọn ghế ngẫu nhiên
+    CROWD_LIMIT=${CROWD_LIMIT:-0} SWEEPER_INTERVAL=1h SEAT_STRATEGY=$strategy SEAT_PRECHECK=$precheck SEAT_AVOID_ORPHANS=false \
       docker compose --profile app up -d --force-recreate app >/dev/null 2>&1
     for i in $(seq 1 60); do curl -sf "localhost:$APP_PORT/actuator/health" >/dev/null && break; sleep 1; done
     docker compose exec -T app sh -c "env | grep -q SEATS_STRATEGY=$strategy\$ && env | grep -q SEATS_PRECHECK=$precheck\$" \

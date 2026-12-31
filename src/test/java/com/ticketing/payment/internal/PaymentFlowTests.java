@@ -29,10 +29,13 @@ abstract class PaymentFlowTests extends SaleFlowTest {
     PaymentProperties props;
     @Autowired
     PaymentService payments;
+    @Autowired
+    GatewayClient gatewayClient;
 
     @BeforeEach
     void perfectGateway() {
         gateway(0, 0, 0, 0);
+        gatewayClient.awaitClosed(Duration.ofSeconds(5)); // test trước có thể đã làm ngắt mạch
     }
 
     void gateway(double failureRate, double duplicateRate, int delayMs, double dropRate) {
@@ -160,6 +163,27 @@ abstract class PaymentFlowTests extends SaleFlowTest {
         await("order paid", () -> orderStatus(orderId).equals("PAID"));
         assertThat(jdbc.sql("SELECT count(*) FROM payment WHERE order_id = ?").param(orderId).query(Long.class).single())
                 .isEqualTo(1);
+    }
+
+    /** Cổng vừa chậm vừa chết: khách không phải lần lượt chờ. Khoản đã trả lúc đó, mất cả webhook, vẫn được tìm ra khi cổng sống lại. */
+    @Test
+    void aDeadGatewayIsNotWaitedForAndLostPaymentsAreFoundAfterwards() throws Exception {
+        UUID paidOrder = newOrder(1);
+        gateway(0, 0, 0, 1);
+        pay(startOk(paidOrder), "SUCCESS");
+        UUID orderId = newOrder(1);
+        http.put().uri("/mock-gateway/config").body(Map.of("latencyMs", 400, "failureRate", 1, "duplicateWebhookRate", 0, "webhookDelayMs", 0, "dropWebhookRate", 1))
+                .retrieve().toBodilessEntity();
+        concurrently(i -> start(orderId, USER), 20);
+        long begin = System.nanoTime();
+        for (int i = 0; i < 20; i++) {
+            assertProblem(start(orderId, USER), 503, "gateway-unavailable");
+        }
+        assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("lần lượt chờ thì mất 8 giây").isLessThan(Duration.ofSeconds(4));
+
+        gateway(0, 0, 0, 0);
+        await("lost payment found", () -> orderStatus(paidOrder).equals("PAID"));
+        await("the gateway is used again", () -> start(orderId, USER).getStatusCode().value() == 200);
     }
 
     /** Giao dịch đầu báo hỏng, user trả lại bằng giao dịch hai, rồi giao dịch đầu hoá ra thành công. */

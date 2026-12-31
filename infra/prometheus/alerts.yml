@@ -40,3 +40,14 @@ groups:
         annotations:
           summary: "Không lấy được số liệu Redis"
           description: "Redis hoặc redis-exporter đã chết: docker compose ps redis redis-exporter"
+
+  - name: payment
+    rules:
+      # Vẫn là 1 trong lúc thử lại; chỉ về 0 khi có lời gọi thành công (ADR-0011)
+      - alert: PaymentGatewayDown
+        expr: max(ticketing_payment_gateway_open) == 1
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Cổng thanh toán không trả lời đã hơn một phút"
+          description: "Khách giữ được vé nhưng không trả tiền được. App tự thử lại mỗi 5 giây và tự đối soát khi cổng sống lại; việc cần làm là hỏi nhà cung cấp. Đơn hết hạn trong lúc này sẽ trả vé về kho."

@@ -159,7 +159,9 @@ hết hạn/huỷ. Một câu UPDATE có điều kiện → không cần lock ri
 ```sql
 user_account (id BIGINT IDENTITY PK,                         -- V10: bắt đầu từ 1 tỉ, để không trùng id tự chọn khi dev và load test
               email TEXT UNIQUE CHECK (email = lower(email)), password_hash TEXT,
+              email_verified_at NULL,                        -- V22: chưa xác minh thì chưa lấy được vé
               role TEXT CHECK (role IN ('USER','ADMIN','GATE')), created_at)   -- V13: GATE = máy quét, chỉ gọi được /api/gate/**
+email_verification (user_id PK FK, code TEXT, attempts INT, sent_at, expires_at)   -- V22: mã đang chờ, mỗi tài khoản một mã
 waiting_room (performance_id PK FK, opens_at TIMESTAMPTZ,    -- V9. Có dòng ở đây thì phải qua phòng chờ mới giữ được vé
               admit_per_second INT,                          -- tốc độ cho vào của cả hệ thống, không phải của từng instance
               max_active INT,                                -- số người có pass còn hạn cùng lúc
@@ -296,6 +298,7 @@ voucher_redemption (order_id UUID PK, voucher_id, user_id, discount, redeemed_at
 ticket       (id UUID PK, order_id, order_item_id, serial INT, user_id, performance_id, price_zone_id, seat_id NULL,
               qr TEXT, status TEXT CHECK (status IN ('ISSUED','CHECKED_IN','VOID','REISSUED')), issued_at,
               replaces UUID NULL UNIQUE,         -- V15: vé mới sau khi đổi chủ trỏ về vé cũ (REISSUED)
+              paid_as UUID NULL, gift_from BIGINT NULL,   -- V21: vé lúc được trả tiền, và người đã trả (vé được tặng). NULL = vé mua
               scan_id UUID NULL, checked_in_at NULL, checked_in_by NULL,
               CHECK ((status = 'CHECKED_IN') = (scan_id IS NOT NULL)))
               -- UNIQUE (order_item_id, serial) WHERE status <> 'REISSUED'
@@ -307,7 +310,7 @@ notification  (id UUID PK, user_id, priority SMALLINT, dedup_key TEXT UNIQUE, su
                created_at, sent_at NULL)
 restock_watch (performance_id, user_id, created_at, PRIMARY KEY (performance_id, user_id))
 outbox_event (id UUID PK, aggregate_type TEXT, aggregate_id TEXT, event_type TEXT,
-              payload JSONB, created_at TIMESTAMPTZ)   -- gửi xong thì xoá
+              payload JSONB, created_at TIMESTAMPTZ, traceparent TEXT NULL)   -- gửi xong thì xoá
 cdc_heartbeat (id INT PK CHECK (id = 1), at TIMESTAMPTZ)   -- V14: một dòng, Debezium cập nhật mỗi 5 giây để slot nhả WAL cả khi DB này yên
 ```
 
@@ -327,6 +330,15 @@ resale_order   (id UUID PK, listing_id FK, buyer_id, performance_id, price, curr
 resale_quota   (user_id, performance_id, quantity INT CHECK (quantity >= 0), PRIMARY KEY (user_id, performance_id))
 resale_payout  (order_id UUID PK FK, seller_id, amount, currency, status TEXT CHECK (status IN ('PENDING','WITHHELD','APPROVED','PAID','CANCELLED')), due_at, updated_at)
                 -- WITHHELD: mã cũ của người bán đã được dùng ở cổng, chờ ban tổ chức xem. CANCELLED: suất diễn bị huỷ
+```
+
+## 7b'. Tặng vé (V21, ADR-0028)
+
+```sql
+ticket_transfer (id UUID PK, ticket_id, performance_id, from_user, to_user, status TEXT CHECK (status IN ('PENDING','ACCEPTED','DECLINED','WITHDRAWN')),
+                 new_ticket_id UUID NULL UNIQUE, created_at, updated_at,
+                 CHECK ((status = 'ACCEPTED') = (new_ticket_id IS NOT NULL)))
+                 -- UNIQUE (ticket_id) WHERE status = 'PENDING'
 ```
 
 ## 7c. Huỷ, dời suất diễn và trả vé (V19, ADR-0026)

@@ -30,8 +30,8 @@ class InFlightLimit implements WebMvcConfigurer, AsyncHandlerInterceptor {
     private static final String LANE = InFlightLimit.class.getName() + ".lane";
 
     /** Checkout, trả tiền, đơn, vé, soát vé, admin. Đường dẫn mới không có ở đây thì thuộc về đám đông. */
-    static final Set<String> MEMBER_PATHS = Set.of("/api/holds/", "/api/orders/", "/api/payments/", "/api/tickets/", "/api/gate/", "/api/resale/orders/",
-            "/api/resale/listings/{listingId}/orders", "/api/performances/{performanceId}/resale/orders", "/api/admin/");
+    static final Set<String> MEMBER_PATHS = Set.of("/api/holds/", "/api/orders/", "/api/payments/", "/api/tickets/", "/api/gate/", "/api/transfers/",
+            "/api/resale/orders/", "/api/resale/listings/{listingId}/orders", "/api/performances/{performanceId}/resale/orders", "/api/admin/");
     /** mock-* đóng vai hệ thống bên ngoài và được chính app gọi giữa một request đã có chỗ; /internal là vùng khác gọi sang. */
     static final Set<String> NOT_COUNTED = Set.of("/mock-", "/internal/");
 

@@ -12,6 +12,8 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import io.micrometer.observation.ObservationRegistry;
+
 /** Gọi nhà cung cấp email. Khoá idempotency là id của thông báo, nên không rõ kết quả thì cứ gửi lại. */
 @Component
 class MailProvider {
@@ -25,13 +27,13 @@ class MailProvider {
     private final Environment env;
     private final RestClient http;
 
-    MailProvider(NotificationProperties props, Environment env) {
+    MailProvider(NotificationProperties props, Environment env, ObservationRegistry observations) {
         this.props = props;
         this.env = env;
         var requests = new JdkClientHttpRequestFactory(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(1)).build());
         requests.setReadTimeout(props.providerTimeout());
-        this.http = RestClient.builder().requestFactory(requests).build();
+        this.http = RestClient.builder().observationRegistry(observations).requestFactory(requests).build();
     }
 
     Result send(UUID messageId, String recipient, String subject, String body) {

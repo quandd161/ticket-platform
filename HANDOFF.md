@@ -31,7 +31,7 @@ tham khảo Ticketmaster, Ticketbox, BookMyShow, Queue-it, Taobao Double 11 / Sh
 | Build tool | Gradle Kotlin DSL (wrapper 9.9.4) |
 | Java | **25** (thay cho 21 — có sẵn trên máy; ADR-0004) |
 | Framework | Spring Boot 4.2.1, Spring Modulith 2.2.0, `JdbcClient` (không JPA), Flyway |
-| UI | Không có ở P1; thử API bằng `http/*.http` + k6 |
+| UI | Không có ở P1; thử API bằng `http/*.http` + k6. Trang mua vé tối giản thêm ngày 2026-12-31 |
 | Load test | Cùng máy, k6 chạy trong container; app/Postgres giới hạn CPU/RAM trong `compose.yaml` |
 | Auth P1 | Header `X-User-Id` (Identity làm ở P4) |
 
@@ -413,21 +413,33 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - Kết quả (`docs/benchmarks/2026-12-31-region-crowd.md`): 2.000–5.000 kết nối, trước đó app chết ở 3/4 lượt, giờ sống cả bốn; đám đông không còn tràn sang vùng kia.
 - Bài đo mới: `PART=crowd scripts/bench-regions.sh`.
 
+### Đã xong (phiên 2026-12-31 — những phần còn thiếu so với kế hoạch ban đầu)
+
+Không đo hiệu năng ở phiên này, theo yêu cầu của user. Migration `V21`–`V24`. Tổng 441 test pass.
+
+- **Trang mua vé** (`src/main/resources/static/`, app tự phục vụ ở `/`): đăng ký, phòng chờ, sơ đồ ghế cập nhật trực tiếp, trả tiền ở cổng giả lập, vé QR, tặng, bán lại, trả vé.
+  Dữ liệu mẫu: `scripts/demo-data.py`. API mới `GET /api/tickets/mine`. Đã đi hết các luồng này bằng Chrome với hai người mua, cả khổ máy tính lẫn điện thoại; kịch bản đó chưa nằm trong repo.
+- **Tặng vé** (module `transfer`, ADR-0028), **không để lại ghế lẻ** (ADR-0012 mục 9), **xác minh email** (ADR-0015 mục 6; tài khoản cũ coi như đã xác minh).
+- **Circuit breaker cho cổng thanh toán** (ADR-0011) và cảnh báo `PaymentGatewayDown`.
+- **Tracing** (ADR-0029): OpenTelemetry + Jaeger, mặc định tắt, nối liền qua outbox và Kafka.
+- Sửa test lúc đỏ lúc xanh có từ trước: `ShowChangeFlowTests` (best available chọn ngẫu nhiên trúng ghế mà test khác cần).
+
 ### Việc tiếp theo
 
-1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
+1. **Các phần chức năng ở §7 đã xong**, kể cả ba phần mở rộng và UI tối giản. Việc hoãn lại là đo: chi phí của tracing khi bật, của luật ghế lẻ và của `ticket_user_idx` lúc phát vé;
+   cảnh báo và breaker lúc cổng chết giữa bão. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
 4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; bản nhiều vùng chưa đo đông đúng lúc chuyển vùng, và `app` ở đó chết thì không tự bật lại;
-   ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
+   ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.
 5. Còn hở từ P6: máy quét offline không biết vé đã dùng ở cổng khác; thư đã gửi chưa được dọn; tốc độ gửi thư tính theo từng instance; đơn 0 đồng vẫn đi qua
    cổng thanh toán; dashboard Grafana chưa có panel cho P6; chưa đo voucher khi Postgres có hơn 2 CPU.
-6. Còn hở từ P7: v3 vẫn mất hold khi Redis failover (sao chép bất đồng bộ); chuyển sang replica là do script, chưa có Sentinel/Patroni; chưa có tracing (OpenTelemetry);
+6. Còn hở từ P7: v3 vẫn mất hold khi Redis failover (sao chép bất đồng bộ); chuyển sang replica là do script, chưa có Sentinel/Patroni; vết request đứt ở đường ghi sổ v3 và ở job nền;
    dashboard chưa phân quyền theo ban tổ chức và chưa có panel Grafana; bản tách tốn CPU Postgres nhiều hơn mà chưa rõ vì sao; job gửi thư hỏi DB 20 lần/giây lúc không có thư.
-7. Còn hở từ resale: chưa có chuyển nhượng miễn phí; giới hạn vé mua lại tính riêng với đợt bán chính;
+7. Còn hở từ resale: chưa giới hạn số vé một người được tặng; giới hạn vé mua lại tính riêng với đợt bán chính;
    chưa đo chợ trăm nghìn tin.
 8. Còn hở từ giá động: chu kỳ đầu sau khi mở bán giá bị hạ oan vì đếm vé từ lúc checkout chứ không từ lúc giữ; chưa đo khi tách service hay nhiều instance.
 9. Còn hở từ nhiều vùng: tài khoản và voucher theo từng cụm; hàng đợi phòng chờ mất khi chuyển vùng; chỉ chạy với monolith

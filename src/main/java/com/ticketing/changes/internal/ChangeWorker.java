@@ -131,6 +131,9 @@ class ChangeWorker {
         boolean marketClosed = resale.showCancelled(performanceId, c.reason());
         // Vé vừa đổi chủ đúng lúc đơn gốc được hoàn thì câu thu hồi theo đơn không thấy
         int late = tickets.revokeAll(performanceId);
+        tellAll(tickets.revokedGiftHolders(performanceId), "cancelled-gift:" + performanceId, "Suất diễn bị huỷ: " + show.eventName(),
+                "%s, %s, tại %s không diễn ra: %s. Vé bạn được tặng không còn hiệu lực. Tiền vé được hoàn cho người đã mua."
+                        .formatted(show.eventName(), LocalTimes.format(show.startsAt()), show.venueName(), c.reason()));
         return !failed && sold.isEmpty() && late == 0 && marketClosed && !orders.hasOpenOrders(performanceId);
     }
 
@@ -170,12 +173,16 @@ class ChangeWorker {
         String body = "%s tại %s chuyển từ %s sang %s: %s. Vé và mã QR của bạn vẫn dùng được.%s".formatted(show.eventName(), show.venueName(),
                 LocalTimes.format(c.oldStartsAt()), LocalTimes.format(show.startsAt()), c.reason(),
                 window.map(w -> " Nếu không đi được, bạn trả vé và nhận lại tiền trước %s.".formatted(LocalTimes.format(w.closesAt()))).orElse(""));
-        var holders = tickets.holders(c.performanceId());
-        for (int i = 0; i < holders.size(); i += props.batchSize()) {
-            var batch = holders.subList(i, Math.min(holders.size(), i + props.batchSize()));
+        tellAll(tickets.holders(c.performanceId()), "moved:" + c.id(), "Suất diễn đổi giờ: " + show.eventName(), body);
+    }
+
+    /** Gọi lại được: mỗi người một khoá. */
+    private void tellAll(List<Long> users, String key, String subject, String body) {
+        for (int i = 0; i < users.size(); i += props.batchSize()) {
+            var batch = users.subList(i, Math.min(users.size(), i + props.batchSize()));
             Instant now = clock.instant();
-            tx.executeWithoutResult(status -> notifications.enqueue(batch.stream().map(user -> new Message(user, Priority.BULK, "moved:" + c.id() + ":" + user,
-                    "Suất diễn đổi giờ: " + show.eventName(), body, now, null)).toList()));
+            tx.executeWithoutResult(status -> notifications.enqueue(batch.stream().map(user -> new Message(user, Priority.BULK, key + ":" + user,
+                    subject, body, now, null)).toList()));
         }
     }
 }

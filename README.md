@@ -32,7 +32,7 @@ Cổng mặc định dưới đây; đổi trong `.env` (`APP_PORT`, `POSTGRES_P
 
 | Dịch vụ | Địa chỉ |
 |---|---|
-| App | http://localhost:8080 (thử API bằng [http/holds.http](http/holds.http)) |
+| App | http://localhost:8080: trang mua vé (dữ liệu mẫu: `scripts/demo-data.py`; thử API bằng [http/holds.http](http/holds.http)) |
 | Grafana | http://localhost:53000 → dashboard "Ticketing — Overview" |
 | Prometheus | http://localhost:59090 |
 | Postgres | `localhost:55432`, db/user/pass `ticketing` |
@@ -40,6 +40,7 @@ Cổng mặc định dưới đây; đổi trong `.env` (`APP_PORT`, `POSTGRES_P
 | Redpanda (Kafka API) | `localhost:59092` |
 | Dashboard ban tổ chức | http://localhost:58081/dashboard (sau `scripts/dashboard.sh up`) |
 | Kafka Connect (Debezium) | http://localhost:58083 |
+| Jaeger | http://localhost:56686 (sau `docker compose --profile tracing up -d jaeger`, app chạy với `TRACING_ENABLED=true`) |
 
 ## Load test
 
@@ -113,12 +114,14 @@ src/main/java/com/ticketing/
   promotion/   voucher số lượng có hạn
   ticketing/   vé QR có chữ ký, soát vé (kể cả máy quét mất mạng)
   resale/      chợ bán lại vé có trần giá: tin đăng, đổi chủ vé, trả tiền người bán
+  transfer/    tặng vé cho người khác
   changes/     huỷ và dời suất diễn, trả vé, hoàn tiền
   notification/ hàng đợi email, nhắc giờ mở bán, báo có vé trả lại, hộp thư giả lập
   audit/       kiểm tra invariant
   dashboard/   số liệu bán vé cho ban tổ chức: đọc thay đổi từ Kafka, cộng dồn bằng Kafka Streams
   region/      nhiều vùng: app là chủ hay bản sao, chờ vùng kia có dữ liệu, gọi sang cụm khác
   remote/      nối các service khi chạy tách: HTTP nội bộ, outbox, saga qua Kafka
+src/main/resources/static/   trang mua vé: HTML, CSS, JS thuần, không có bước build
 src/main/resources/db/   Flyway: migration, core, inventory; baseline = schema ban đầu của từng service
 k6/            kịch bản load test
 infra/         cấu hình Postgres, Prometheus, Grafana, gateway nginx, Debezium, chaos test, nhiều vùng

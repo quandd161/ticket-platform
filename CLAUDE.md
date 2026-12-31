@@ -22,7 +22,9 @@ session; **repo này là nguồn ngữ cảnh duy nhất** (memory/session của
 cp .env.example .env              # lần đầu trên máy mới: chỉnh cổng, MACHINE_LABEL
 docker compose up -d              # hạ tầng
 ./gradlew test                    # cần Docker (Testcontainers); Gradle tự tải JDK 25 nếu thiếu
-./gradlew bootRun                 # app trên host
+./gradlew bootRun                 # app trên host, trang mua vé ở http://localhost:8080
+scripts/demo-data.py              # dữ liệu mẫu cho trang mua vé (cần chế độ dev)
+docker compose --profile tracing up -d jaeger   # rồi chạy app với TRACING_ENABLED=true, xem vết ở http://localhost:56686 (ADR-0029)
 TICKETS=60000 REQUESTS=50000 STRATEGIES="..." scripts/bench-ga.sh   # benchmark chiến lược trừ kho (DB_RTT_MS=1: database cách app 1 ms)
 scripts/bench-seats.sh            # 10.000 người tranh 200 ghế, nhiều cách khoá (~10 phút)
 scripts/bench-payment-storm.sh    # bão webhook thanh toán + kiểm tra tiền ↔ đơn ↔ vé (~5 phút)
@@ -65,7 +67,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`, `dashboard`; mặc định `monolith`). Module mới phải khai báo trong
   `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
-- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V21.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V25.
 - Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
 - Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
@@ -91,6 +93,11 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Huỷ, dời, trả vé (ADR-0026, module `changes`): đường nào nhận tiền hoặc giữ chỗ mới thì phải hỏi `PerformanceInfo.cancelled()` trước khi **mở** giao dịch; tiền đã về thì cứ nhận, job sẽ hoàn.
   Hoàn khoản đã nhận chỉ qua `PaymentApi.refundPart`/`refundRest` (ghi lệnh trong transaction, job gửi sau), khoá tiền trước, đơn sau. Suất diễn huỷ thì đơn `REFUNDED` mà hold vẫn `CONVERTED`.
   Doanh thu là `total_amount - refunded_amount`. Trả vé về kho không được ném lỗi khi sổ lệch (chặn hàng lệnh của inventory).
+- Tặng vé (ADR-0028, module `transfer`): tìm khoản tiền của một vé theo `OwnedTicket.paidAs`, không theo id vé. Vé có `giftFrom` thì không bán, không tặng tiếp, không hoàn tiền.
+- Ghế lẻ (ADR-0012 mục 9): test và script giữ ghế rải rác thì tắt bằng `SEAT_AVOID_ORPHANS=false`, nếu không nhận `422 orphan-seat`.
+- Xác minh email (ADR-0015 mục 6): API mới cho người ta lấy vé thì thêm đường dẫn vào `AccessConfig.VerifiedOnly`. Không áp dụng khi `TRUST_USER_HEADER=true`.
+- Theo vết (ADR-0029): URL gọi đi dùng tham số mẫu (`/holds/{id}`), không cộng chuỗi. Việc ghi vào DB để luồng khác làm tiếp thì cất `TraceLink.current()` rồi `resume`. Tắt khi benchmark.
+- Trang mua vé (`static/`): JS thuần, không có bước build. Dựng DOM bằng `h()`/`put()`, không dùng `innerHTML`; CSP cấm script và style viết thẳng trong HTML. Mã lỗi mới mà người mua gặp được thì thêm câu tiếng Việt vào `api.js`.
 - Giá (ADR-0023): giá của đơn tính theo **lúc giữ vé** (`HeldTickets.heldAt`), hỏi qua `CatalogApi.prices(zones, heldAt)`. Đổi giá chỉ qua `CatalogApi.changePrice`; không sửa
   `price_zone.price` khi đã mở bán và không ghi `price_change` có giờ ở quá khứ. Giá không được nằm trong thứ gì cache lâu hơn 1 giây.
 - Gửi thư (ADR-0019): gọi `Notifications` trong cùng transaction với việc chính, không gọi thẳng nhà cung cấp.

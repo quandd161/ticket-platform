@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.ticketing.shared.Ids;
+import com.ticketing.shared.TraceLink;
 
 /**
  * Transactional outbox: message được ghi cùng transaction với thay đổi nghiệp vụ, nên không có chuyện đổi rồi mà quên gửi, hay gửi rồi
@@ -25,20 +26,22 @@ class Outbox {
     /** Khoá tư vấn của Postgres: chỉ một instance gửi tại một thời điểm, để giữ thứ tự. */
     private static final long RELAY_LOCK = 0x6F7574626F78L;
 
-    record Message(UUID id, String key, String topic, String payload) {
+    record Message(UUID id, String key, String topic, String payload, String traceparent) {
     }
 
     private final JdbcClient jdbc;
+    private final TraceLink trace;
     private final Semaphore wake = new Semaphore(0);
 
-    Outbox(JdbcClient jdbc) {
+    Outbox(JdbcClient jdbc, TraceLink trace) {
         this.jdbc = jdbc;
+        this.trace = trace;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void add(String topic, String aggregateType, UUID key, String payload) {
-        jdbc.sql("INSERT INTO outbox_event (id, aggregate_type, aggregate_id, event_type, payload) VALUES (?, ?, ?, ?, ?::jsonb)")
-                .params(Ids.uuidV7(), aggregateType, key.toString(), topic, payload).update();
+        jdbc.sql("INSERT INTO outbox_event (id, aggregate_type, aggregate_id, event_type, payload, traceparent) VALUES (?, ?, ?, ?, ?::jsonb, ?)")
+                .params(Ids.uuidV7(), aggregateType, key.toString(), topic, payload, trace.current()).update();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
@@ -61,8 +64,8 @@ class Outbox {
     }
 
     List<Message> oldest(int limit) {
-        return jdbc.sql("SELECT id, aggregate_id, event_type, payload FROM outbox_event ORDER BY id LIMIT ?").param(limit)
-                .query((rs, i) -> new Message(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4))).list();
+        return jdbc.sql("SELECT id, aggregate_id, event_type, payload, traceparent FROM outbox_event ORDER BY id LIMIT ?").param(limit)
+                .query((rs, i) -> new Message(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5))).list();
     }
 
     void delete(List<Message> sent) {

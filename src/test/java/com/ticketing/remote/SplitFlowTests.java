@@ -20,6 +20,7 @@ import org.junit.jupiter.api.TestInstance;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -88,8 +89,21 @@ abstract class SplitFlowTests {
         inventoryDb = inventory.getBean(JdbcClient.class);
     }
 
+    /** Chạy trước khi service khởi động. */
+    protected void prepare(String service, GenericApplicationContext context) {
+    }
+
+    /** @return đơn đã trả tiền và chốt xong */
+    protected final UUID buyOne() {
+        UUID orderId = order(created(tryHold(1), "holdId"));
+        pay(orderId);
+        await("paid", () -> isPaid(orderId));
+        return orderId;
+    }
+
     private ConfigurableApplicationContext start(String service, int port, String[] urls) {
         return new SpringApplicationBuilder(TicketingPlatformApplication.class).web(WebApplicationType.SERVLET).profiles(service)
+                .initializers(context -> prepare(service, (GenericApplicationContext) context))
                 .run(Stream.concat(Stream.of(urls), Stream.of("--server.port=" + port,
                         "--spring.datasource.url=" + postgres.getJdbcUrl().replaceAll("/[^/?]+(\\?|$)", "/" + service + "$1"),
                         "--spring.datasource.username=" + postgres.getUsername(),
@@ -202,7 +216,7 @@ abstract class SplitFlowTests {
         return coreDb.sql("SELECT status FROM payment WHERE order_id = ?").param(orderId).query(String.class).single();
     }
 
-    private void await(String what, Callable<Boolean> condition) {
+    protected final void await(String what, Callable<Boolean> condition) {
         Instant deadline = Instant.now().plusSeconds(20);
         try {
             while (!condition.call()) {

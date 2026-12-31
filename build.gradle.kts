@@ -25,6 +25,12 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-flyway")
 	implementation("org.springframework.boot:spring-boot-starter-jdbc")
 	implementation("org.springframework.boot:spring-boot-starter-kafka")
+	implementation("org.springframework.boot:spring-boot-starter-opentelemetry") {
+		exclude(group = "io.micrometer", module = "micrometer-registry-otlp")   // số đo đi qua Prometheus
+		exclude(group = "io.opentelemetry", module = "opentelemetry-exporter-sender-okhttp")   // kéo theo cả thư viện Kotlin
+	}
+	runtimeOnly("io.opentelemetry:opentelemetry-exporter-sender-jdk")
+	implementation("net.ttddyy.observation:datasource-micrometer-spring-boot:2.3.1")   // span cho từng câu SQL
 	implementation("org.springframework.boot:spring-boot-starter-validation")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
 	implementation("org.flywaydb:flyway-database-postgresql")

@@ -241,6 +241,7 @@ class PaymentService implements PaymentApi {
     int reconcile() {
         Instant before = clock.instant().minus(props.reconcileAfter());
         return forEach("INITIATED", false, (Payment after, Integer limit) -> repo.unfinished(Status.INITIATED, before, after, limit), p -> {
+            gateway.awaitClosed(props.jobInterval()); // bỏ cả vòng thì webhook mất bị phát hiện muộn hơn ân hạn của đơn, và vé đã trả tiền bị thu hồi
             var txn = gateway.find(p.id());
             // Cổng không biết giao dịch: lời gọi tạo chưa từng tới nơi, nên user chưa thể trả tiền.
             TxnStatus result = txn.map(Txn::status).orElse(TxnStatus.FAILED);

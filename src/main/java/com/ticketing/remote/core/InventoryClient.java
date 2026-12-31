@@ -16,6 +16,8 @@ import com.ticketing.remote.InternalStock;
 import com.ticketing.remote.RemoteProperties;
 import com.ticketing.remote.ServiceClient;
 
+import io.micrometer.observation.ObservationRegistry;
+
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
@@ -23,8 +25,8 @@ class InventoryClient implements InventoryApi {
 
     private final ServiceClient inventory;
 
-    InventoryClient(RemoteProperties props, JsonMapper json) {
-        this.inventory = new ServiceClient("inventory", props.inventoryUrl(), props, json);
+    InventoryClient(RemoteProperties props, JsonMapper json, ObservationRegistry observations) {
+        this.inventory = new ServiceClient("inventory", props.inventoryUrl(), props, json, observations);
     }
 
     /** Core rollback sau khi kho đã tạo: kho đó thuộc một id suất diễn không ai dùng, vô hại. */

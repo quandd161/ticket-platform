@@ -70,10 +70,23 @@ class TicketRepository {
                         rs.getString(5), rs.getString(6))).list();
     }
 
+    /** @param gifted vé được tặng: chỉ vào cửa, hoặc trả về cho người đã trả tiền */
+    record MyTicket(UUID id, long performanceId, long priceZoneId, Long seatId, String status, boolean gifted) {
+    }
+
+    /** Mới nhất trước, không có QR và không có vé đã chuyển cho người khác. */
+    List<MyTicket> ofUser(long userId, int limit) {
+        return jdbc.sql("""
+                SELECT id, performance_id, price_zone_id, seat_id, status, gift_from IS NOT NULL FROM ticket
+                WHERE user_id = ? AND status <> 'REISSUED' ORDER BY id DESC LIMIT ?""").params(userId, limit)
+                .query((rs, i) -> new MyTicket(rs.getObject(1, UUID.class), rs.getLong(2), rs.getLong(3), rs.getObject(4, Long.class), rs.getString(5),
+                        rs.getBoolean(6))).list();
+    }
+
     // ---------- đổi chủ ----------
 
     Optional<OwnedTicket> owned(UUID id, long userId) {
-        return jdbc.sql("SELECT id, order_id, order_item_id, performance_id, price_zone_id, seat_id, status = 'ISSUED' FROM ticket WHERE id = ? AND user_id = ?")
+        return jdbc.sql("SELECT id, order_id, order_item_id, performance_id, price_zone_id, seat_id, status = 'ISSUED', coalesce(paid_as, id), gift_from FROM ticket WHERE id = ? AND user_id = ?")
                 .params(id, userId).query(TicketRepository::ownedTicket).optional();
     }
 
@@ -81,13 +94,13 @@ class TicketRepository {
     Optional<OwnedTicket> retire(UUID id, long userId) {
         return jdbc.sql("""
                 UPDATE ticket SET status = 'REISSUED' WHERE id = ? AND user_id = ? AND status = 'ISSUED'
-                RETURNING id, order_id, order_item_id, performance_id, price_zone_id, seat_id, false""")
+                RETURNING id, order_id, order_item_id, performance_id, price_zone_id, seat_id, false, coalesce(paid_as, id), gift_from""")
                 .params(id, userId).query(TicketRepository::ownedTicket).optional();
     }
 
     private static OwnedTicket ownedTicket(ResultSet rs, int row) throws SQLException {
         return new OwnedTicket(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getLong(3), rs.getLong(4), rs.getLong(5),
-                rs.getObject(6, Long.class), rs.getBoolean(7));
+                rs.getObject(6, Long.class), rs.getBoolean(7), rs.getObject(8, UUID.class), rs.getObject(9, Long.class));
     }
 
     /** Vé mới giữ nguyên đơn gốc, để vẫn truy được chỗ này bán ra lần đầu ở đơn nào. */
@@ -96,6 +109,11 @@ class TicketRepository {
                 INSERT INTO ticket (id, user_id, qr, replaces, order_id, order_item_id, serial, performance_id, price_zone_id, seat_id)
                 SELECT ?, ?, ?, id, order_id, order_item_id, serial, performance_id, price_zone_id, seat_id FROM ticket WHERE id = ?""")
                 .params(id, userId, qr, replaces).update();
+    }
+
+    /** @param giftFrom null = chủ mới chính là người đã trả tiền */
+    void markGift(UUID id, UUID paidAs, Long giftFrom) {
+        jdbc.sql("UPDATE ticket SET paid_as = ?, gift_from = ? WHERE id = ?").params(paidAs, giftFrom, id).update();
     }
 
     boolean hasIncident(UUID ticketId) {
@@ -158,6 +176,11 @@ class TicketRepository {
     List<Long> holders(long performanceId) {
         return jdbc.sql("SELECT DISTINCT user_id FROM ticket WHERE performance_id = ? AND status = 'ISSUED' ORDER BY user_id").param(performanceId)
                 .query(Long.class).list();
+    }
+
+    List<Long> revokedGiftHolders(long performanceId) {
+        return jdbc.sql("SELECT DISTINCT user_id FROM ticket WHERE performance_id = ? AND gift_from IS NOT NULL AND status = 'VOID' ORDER BY user_id")
+                .param(performanceId).query(Long.class).list();
     }
 
     Optional<String> status(UUID id) {

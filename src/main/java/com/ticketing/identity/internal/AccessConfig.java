@@ -18,6 +18,10 @@ import jakarta.servlet.http.HttpServletResponse;
 @Configuration(proxyBeanMethods = false)
 class AccessConfig implements WebMvcConfigurer {
 
+    /** POST tới đây là lấy vé, hoặc lấy một chỗ trong hàng chờ vé. */
+    private static final String[] TAKES_TICKETS = { "/api/performances/*/holds", "/api/performances/*/queue", "/api/sale-phases/*/access",
+            "/api/sale-phases/*/registration", "/api/resale/listings/*/orders", "/api/performances/*/resale/orders", "/api/transfers/*/accept" };
+
     private final IdentityProperties props;
     private final RateLimiter limiter;
 
@@ -37,8 +41,21 @@ class AccessConfig implements WebMvcConfigurer {
             registry.addInterceptor(new RoleOnly("ADMIN")).addPathPatterns("/api/admin/**", "/mock-gateway/config", "/mock-mail/config",
                     "/mock-mail/inbox").order(0);
             registry.addInterceptor(new RoleOnly("GATE", "ADMIN")).addPathPatterns("/api/gate/**").order(0);
+            registry.addInterceptor(new VerifiedOnly()).addPathPatterns(TAKES_TICKETS).order(0);
         }
         registry.addInterceptor(limiter).addPathPatterns("/api/**").order(20);
+    }
+
+    /** Một người dùng nhiều tài khoản thì phải có bấy nhiêu hộp thư thật (ADR-0015 mục 6). Chưa đăng nhập thì để controller trả lời. */
+    private static final class VerifiedOnly implements HandlerInterceptor {
+
+        @Override
+        public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+            if (request.getMethod().equals("POST") && Boolean.FALSE.equals(request.getAttribute(IdentityFilter.VERIFIED_ATTRIBUTE))) {
+                throw new BusinessException(HttpStatus.FORBIDDEN, "email-not-verified", "Verify your email first");
+            }
+            return true;
+        }
     }
 
     private record RoleOnly(Set<String> allowed) implements HandlerInterceptor {

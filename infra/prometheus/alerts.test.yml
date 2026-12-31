@@ -54,3 +54,13 @@ tests:
       - { expr: 'count(ALERTS{alertname="RedisUnreachable", alertstate="firing"})', eval_time: 25s, exp_samples: [] }
       - { expr: 'count(ALERTS{alertname="RedisUnreachable", alertstate="firing"})', eval_time: 50s, exp_samples: [{ labels: "{}", value: 1 }] }
       - { expr: 'count(ALERTS{alertname="RedisUnreachable", alertstate="firing"})', eval_time: 140s, exp_samples: [{ labels: "{}", value: 1 }] }
+
+  - name: Cổng thanh toán chết; một instance còn gọi được thì không che mất instance kia
+    interval: 5s
+    input_series:
+      - { series: 'ticketing_payment_gateway_open{instance="a"}', values: "0x5 1x20 0x10" }
+      - { series: 'ticketing_payment_gateway_open{instance="b"}', values: "0x35" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="PaymentGatewayDown", alertstate="firing"})', eval_time: 80s, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="PaymentGatewayDown", alertstate="firing"})', eval_time: 95s, exp_samples: [{ labels: "{}", value: 1 }] }
+      - { expr: 'count(ALERTS{alertname="PaymentGatewayDown", alertstate="firing"})', eval_time: 140s, exp_samples: [] }

@@ -98,6 +98,13 @@ services:
     ports: ["127.0.0.1:${GRAFANA_PORT:-53000}:3000"]
     depends_on: [prometheus]
 
+  # Xem vết của request (ADR-0029), chỉ nhớ trong RAM. Giao diện: http://localhost:56686, hoặc Explore trong Grafana
+  jaeger:
+    profiles: ["tracing"]
+    image: jaegertracing/jaeger:2.23.0
+    ports: ["127.0.0.1:${JAEGER_PORT:-56686}:16686", "127.0.0.1:${JAEGER_OTLP_PORT:-54318}:4318"]
+    mem_limit: 512m
+
   app:
     profiles: ["app"]
     build: .
@@ -113,6 +120,7 @@ services:
       TICKETING_INVENTORY_GA_BUCKETS: ${GA_BUCKETS:-16}
       TICKETING_INVENTORY_SEATS_STRATEGY: ${SEAT_STRATEGY:-CONDITIONAL_UPDATE}
       TICKETING_INVENTORY_SEATS_PRECHECK: ${SEAT_PRECHECK:-true}
+      TICKETING_INVENTORY_SEATS_AVOID_ORPHANS: ${SEAT_AVOID_ORPHANS:-true}
       TICKETING_INVENTORY_SWEEPER_INTERVAL: ${SWEEPER_INTERVAL:-5s}
       TICKETING_INVENTORY_HOLD_TTL: ${HOLD_TTL:-10m}
       # Tắt khi load test: k6 gửi mọi request từ một IP
@@ -124,6 +132,9 @@ services:
       TICKET_PRIVATE_KEY:
       TICKET_PUBLIC_KEY:
       NOTIFICATION_RATE:
+      TRACING_ENABLED: ${TRACING_ENABLED:-false}   # cần `docker compose --profile tracing up -d jaeger`
+      TRACING_SAMPLING: ${TRACING_SAMPLING:-1.0}
+      TRACING_ENDPOINT: http://jaeger:4318/v1/traces
       # Quá số request cùng lúc này thì trả 503 ngay; 0 = không giới hạn
       CROWD_LIMIT: ${CROWD_LIMIT:-200}
       MEMBERS_LIMIT: ${MEMBERS_LIMIT:-300}
@@ -173,6 +184,7 @@ services:
       TICKETING_INVENTORY_GA_BUCKETS: ${GA_BUCKETS:-16}
       TICKETING_INVENTORY_SEATS_STRATEGY: ${SEAT_STRATEGY:-CONDITIONAL_UPDATE}
       TICKETING_INVENTORY_SEATS_PRECHECK: ${SEAT_PRECHECK:-true}
+      TICKETING_INVENTORY_SEATS_AVOID_ORPHANS: ${SEAT_AVOID_ORPHANS:-true}
       TICKETING_INVENTORY_SWEEPER_INTERVAL: ${SWEEPER_INTERVAL:-5s}
       TICKETING_INVENTORY_HOLD_TTL: ${HOLD_TTL:-10m}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-false}
@@ -183,6 +195,9 @@ services:
       TICKET_PRIVATE_KEY:
       TICKET_PUBLIC_KEY:
       NOTIFICATION_RATE:
+      TRACING_ENABLED: ${TRACING_ENABLED:-false}   # cần `docker compose --profile tracing up -d jaeger`
+      TRACING_SAMPLING: ${TRACING_SAMPLING:-1.0}
+      TRACING_ENDPOINT: http://jaeger:4318/v1/traces
       INTERNAL_TOKEN:
       # Heap 50%: ngoài heap JVM này cần thêm ~280 MB (đo ở inventory chạy v3). Để 70% thì inventory từng bị giết vì hết RAM.
       # ExitOnOutOfMemoryError: không có thì JVM hết heap vẫn sống dở, không nhận kết nối mà cũng không ai khởi động lại nó.

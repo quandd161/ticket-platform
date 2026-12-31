@@ -96,6 +96,21 @@ abstract class SeatFlowTests extends SaleFlowTest {
         assertSeats(SEATS - 6, 6, 0);
     }
 
+    /** Ghế cuối hàng bị kẹp thì không ai mua: báo cho người mua đổi chỗ thay vì để hàng ghế lỗ chỗ. */
+    @Test
+    void choicesThatLeaveASingleSeatAreRefused() {
+        long[] row = seats()[0];
+        var refused = holdSeats(USER, row[1], row[2]);
+        assertProblem(refused, 422, "orphan-seat");
+        assertThat((List<Number>) refused.getBody().get("seatIds")).extracting(Number::longValue).containsExactly(row[0]);
+        UUID neighbours = holdId(holdSeats(USER, row[0], row[1], row[2]));
+        assertProblem(holdSeats(2, row[4]), 422, "orphan-seat");
+        call(HttpMethod.DELETE, "/api/holds/" + neighbours, USER, "unused", null);
+        holdId(holdSeats(2, row[4])); // ghế vừa trả được tính ngay, dù ảnh chụp chung cũ tới một giây
+        holdId(holdSeats(3, row[5], row[6], row[7], row[8])); // chỉ còn thừa một ghế: không tránh được
+        assertSeats(SEATS - 5, 5, 0);
+    }
+
     @Test
     void rejectsBadRequests() {
         long[] row = seats()[0];

@@ -38,6 +38,11 @@ không. Monolith cũng đi qua trạng thái này nhưng trong cùng một trans
 7. **Giao dịch ở cổng hết hạn cùng đơn**, nên giao dịch bỏ dở tự kết thúc.
 8. **Mở thanh toán là lời gọi riêng** `POST /api/orders/{id}/payments`, không gộp vào checkout như bản thiết kế đầu. Gộp thì
    `order` và `payment` phụ thuộc vòng, và trả lại sau khi thất bại vẫn cần lời gọi này.
+9. **Cổng chết thì ngừng gọi** (`GatewayBreaker`, 2026-12-31): 16 trong 20 lời gọi gần nhất hỏng thì trả `503 gateway-unavailable` ngay, thay vì bắt mỗi khách chờ 3 giây.
+   Cứ 5 giây cho đúng một lời gọi đi thử, được thì mở lại. Lỗi 4xx là cổng còn sống. Ngưỡng cao vì cổng chập chờn vẫn đáng gọi: mọi lời gọi đều lặp lại được.
+   - **Job đối soát chờ cổng sống lại** (tối đa một chu kỳ) thay vì bỏ cả vòng: chậm thêm 30 giây là có thể vượt ân hạn ở mục 6, và vé của người đã trả tiền bị thu hồi.
+   - Job hoàn tiền không chờ: nó vừa hỏi vùng kia xong (ADR-0024), chờ lâu thì câu trả lời đó đã cũ. Vòng sau làm lại.
+   - Mỗi instance tự ngắt. Cảnh báo `PaymentGatewayDown` khi kéo dài một phút.
 
 **Cổng giả lập** nằm trong app nhưng chỉ nói chuyện qua HTTP, có bảng riêng trong DB để app chết thì "ngân hàng" vẫn nhớ ai
 đã trả tiền. Tắt bằng `ticketing.payment.mock-gateway-enabled=false`.
@@ -58,7 +63,7 @@ không. Monolith cũng đi qua trạng thái này nhưng trong cùng một trans
 - Đơn vừa được trả xong đúng lúc user bấm "thanh toán" lần nữa vẫn có thể sinh thêm một giao dịch. Nếu user trả tiếp thì khoản
   đó được hoàn.
 - Khoá webhook mặc định chỉ dành cho dev; đổi bằng biến `PAYMENT_WEBHOOK_SECRET`.
-- Hoàn tiền xong thì báo cho user (ADR-0019). Chưa có: giới hạn số lần thử hoàn, circuit breaker khi cổng chết hẳn.
+- Hoàn tiền xong thì báo cho user (ADR-0019). Chưa có giới hạn số lần thử hoàn.
 
 ## Kiểm chứng
 

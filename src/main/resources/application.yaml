@@ -4,6 +4,10 @@ spring:
   config:
     # Cấu hình riêng từng máy (cổng...). Xem .env.example.
     import: optional:file:.env[.properties]
+  web:
+    resources:
+      # Trang mua vé (static/): trình duyệt hỏi lại mỗi lần (304 nếu không đổi), để bản mới có hiệu lực ngay
+      cache.cachecontrol.no-cache: true
   threads:
     virtual:
       enabled: true
@@ -36,6 +40,10 @@ spring:
       timeout: 2s
   kafka:   # chỉ v3 dùng
     bootstrap-servers: localhost:${REDPANDA_PORT:59092}
+    template:
+      observation-enabled: ${management.opentelemetry.enabled}
+    listener:
+      observation-enabled: ${management.opentelemetry.enabled}
     producer:
       acks: all
       properties:
@@ -57,7 +65,27 @@ server:
   port: ${APP_PORT:8080}
   shutdown: graceful
 
+# Câu SQL thành span; tắt thì DataSource không bị bọc
+jdbc:
+  datasource-proxy:
+    enabled: ${management.opentelemetry.enabled}
+  includes: query   # không cần span cho mỗi lần lấy kết nối và đọc kết quả
+
 management:
+  # Theo vết request (ADR-0029): TRACING_ENABLED=true rồi xem ở Jaeger. Tắt khi đo hiệu năng.
+  opentelemetry:
+    enabled: ${TRACING_ENABLED:false}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${TRACING_ENDPOINT:http://localhost:${JAEGER_OTLP_PORT:54318}/v1/traces}
+    logging:
+      export:
+        otlp:
+          enabled: false
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING:1.0}
   endpoints:
     web:
       exposure:
@@ -100,6 +128,7 @@ ticketing:
     seats:
       strategy: CONDITIONAL_UPDATE   # SELECT_FOR_UPDATE, CONDITIONAL_UPDATE (ADR-0003), SKIP_LOCKED
       precheck: true
+      avoid-orphans: true   # từ chối cách chọn để lại một ghế lẻ; các bài đo tranh ghế tắt đi
       max-per-hold: 20
       # Tuổi tối đa của trạng thái ghế trả cho client và dùng để chọn ghế tự động
       availability-cache: 1s
@@ -133,11 +162,14 @@ ticketing:
       - { endpoint: "POST /api/performances/{performanceId}/resale/orders", by: USER, burst: 10, per-second: 2 }
       - { endpoint: "POST /api/tickets/{ticketId}/resale", by: USER, burst: 10, per-second: 0.5 }
       - { endpoint: "POST /api/tickets/{ticketId}/refund", by: USER, burst: 10, per-second: 0.5 }
+      # Mỗi lời mời gửi một email cho người khác, và cho biết email nào có tài khoản
+      - { endpoint: "POST /api/tickets/{ticketId}/transfer", by: USER, burst: 10, per-second: 0.05 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/access", by: USER, burst: 5, per-second: 0.1 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/access", by: IP, burst: 100, per-second: 5 }
       - { endpoint: "POST /api/sale-phases/{salePhaseId}/registration", by: IP, burst: 100, per-second: 5 }
       - { endpoint: "POST /api/auth/register", by: IP, burst: 20, per-second: 0.2 }
       - { endpoint: "POST /api/auth/login", by: IP, burst: 30, per-second: 1 }
+      - { endpoint: "POST /api/auth/verify-email", by: USER, burst: 10, per-second: 0.2 }
   in-flight:
     # Chỉ monolith (bản tách có max_conns ở gateway): số request xử lý cùng lúc, quá thì trả 503 ngay. 0 = không giới hạn. Database chỉ có 20 kết nối nên
     # cho vào nhiều hơn không nhanh hơn, chỉ xếp hàng lâu hơn (docs/benchmarks/2026-12-30-monolith-limit.md)
@@ -164,6 +196,7 @@ ticketing:
     mock-gateway-enabled: true
     gateway-url: ""
     gateway-timeout: 3s
+    gateway-open-for: 5s   # cổng chết thì ngừng gọi chừng này, khách nhận 503 ngay thay vì chờ hết timeout
     webhook-url: ""
     webhook-secret: ${PAYMENT_WEBHOOK_SECRET:dev-only-webhook-key}
     # reconcile-after + job-interval phải nhỏ hơn order.payment-grace, để webhook mất được phát hiện trước khi vé bị thu hồi
@@ -197,6 +230,9 @@ ticketing:
     payout-interval: 60s
     sweeper-interval: 5s
     job-batch-size: 500
+  transfer:
+    # Tặng vé (ADR-0028). Cùng lý do với resale.closes-before: mã phải chết trước khi máy quét tải danh sách
+    closes-before: 2h
   changes:
     # Huỷ, dời suất diễn và trả vé (ADR-0026)
     cancel-until: 12h   # sau giờ diễn; phải nhỏ hơn resale.payout-delay

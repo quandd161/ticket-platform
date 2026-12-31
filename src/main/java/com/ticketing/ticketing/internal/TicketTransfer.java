@@ -36,10 +36,24 @@ class TicketTransfer implements TicketingApi {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<UUID> reissue(UUID ticketId, long from, long to) {
+        return replace(ticketId, from, to, false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<UUID> gift(UUID ticketId, long from, long to) {
+        return replace(ticketId, from, to, true);
+    }
+
+    private Optional<UUID> replace(UUID ticketId, long from, long to, boolean gift) {
         return repo.retire(ticketId, from).map(old -> {
             standby.commitWhenCopied(); // như lúc phát vé: mã mới và việc mã cũ chết phải có ở cả hai vùng
             UUID id = Ids.uuidV7();
             repo.insertReplacement(id, to, signer.sign(new TicketSigner.Content(id, old.performanceId(), old.priceZoneId(), old.seatId())), ticketId);
+            if (gift) {
+                long payer = old.giftFrom() == null ? from : old.giftFrom();
+                repo.markGift(id, old.paidAs(), payer == to ? null : payer);
+            }
             return id;
         });
     }
@@ -64,6 +78,11 @@ class TicketTransfer implements TicketingApi {
     @Override
     public List<Long> holders(long performanceId) {
         return repo.holders(performanceId);
+    }
+
+    @Override
+    public List<Long> revokedGiftHolders(long performanceId) {
+        return repo.revokedGiftHolders(performanceId);
     }
 
     @Override

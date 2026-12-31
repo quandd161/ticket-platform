@@ -27,6 +27,9 @@ nhiều dòng (được hết hoặc không được gì, dễ deadlock), ngư�
    trống, đọc qua ảnh chụp dùng chung cũ tối đa 1 giây.
 8. **Cập nhật trực tiếp bằng SSE, server tự so ảnh chụp mỗi giây.** Mỗi suất diễn có người xem tốn vài câu đọc mỗi giây ở mỗi
    instance, bất kể bao nhiêu người xem. Người xem mạng chậm bị ngắt sau 16 thông báo tồn, trình duyệt nối lại và nhận ảnh mới.
+9. **Không để ghế lẻ** (2026-12-31). Chọn ghế mà để lại đúng một ghế trống kẹp giữa thì nhận `422 orphan-seat` kèm id ghế đó; best available không đề nghị nhóm như vậy.
+   Đoạn trống chỉ dài hơn số ghế cần mua đúng một ghế thì không ai tránh được, nên cho qua: luật này không bao giờ làm một đoạn ghế không bán được. Đọc từ ảnh chụp, chỉ
+   đọc lại DB khi sắp từ chối, không khoá thêm dòng nào. Tắt bằng `ticketing.inventory.seats.avoid-orphans`.
 
 ## Phương án đã cân nhắc
 
@@ -40,7 +43,8 @@ nhiều dòng (được hết hoặc không được gì, dễ deadlock), ngư�
 ## Hệ quả
 
 - Người xem thấy ghế đổi màu trễ khoảng 1–2 giây. Trong khoảng đó họ có thể bấm vào ghế vừa mất và nhận `409`.
-- Best available chia hàng thành các nhóm cố định từ đầu đoạn trống, nên có thể để lại ghế lẻ. Chưa có luật tránh ghế lẻ.
+- Vẫn còn ghế lẻ khi hai người cùng giữ hai đầu của một đoạn trống trong cùng khoảnh khắc, hoặc khi một hold ở giữa được trả. Khoá cả hàng thì hết, nhưng mọi người mua
+  trong hàng đó phải chờ nhau để cứu một ghế.
 - v3: app chết giữa lúc chiếm quota ở Redis và ghi DB thì user mất một phần giới hạn cho tới hết đợt bán. Sai theo hướng an toàn
   (mua được ít hơn), chưa có job sửa.
 - v3: vừa huỷ vé đứng rồi giữ ghế ngay có thể gặp `503 quota-not-settled` cho tới khi DB ghi kịp.

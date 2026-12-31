@@ -66,12 +66,16 @@ cache được mãi; availability nhỏ và đổi liên tục.
 
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/auth/register`, `/api/auth/login` | `{email, password}` → `{ "userId", "accessToken", "expiresAt" }`. `409 email-taken`, `401 unauthenticated` |
+| POST | `/api/auth/register`, `/api/auth/login` | `{email, password}` → `{ "userId", "accessToken", "expiresAt", "emailVerified" }`. `409 email-taken`, `401 unauthenticated` |
+| POST | `/api/auth/email-code` | Gửi lại mã xác minh → `204`. `429 code-just-sent` |
+| POST | `/api/auth/verify-email` | `{ "code" }` → phiên mới như khi đăng nhập; token cũ vẫn là "chưa xác minh". `422 wrong-code`, `410 code-expired` |
 | POST | `/api/sale-phases/{id}/access` | Presale: nhập mã `{accessCode}` một lần → `204`. `403 invalid-access-code` |
 | POST, GET | `/api/sale-phases/{id}/registration` | Verified Fan: đăng ký (cần `X-Device-Id`) / xem kết quả → `{ "status": "PENDING" \| "WON" \| "LOST" }`. `409 registration-closed` |
 | GET | `/api/sale-phases/{id}/lottery` | Công khai: `seedHash` (từ đầu), `seed` (sau khi bốc thăm), số người đăng ký |
 | POST, GET | `/api/performances/{perfId}/queue` | Vào phòng chờ / xem chỗ của mình → `{ "state": "WAITING_FOR_OPEN" \| "WAITING" \| "ADMITTED", "ticket", "ahead", "etaSeconds", "pass", "passExpiresAt", "pollAfterMs" }` |
 | GET | `/api/performances/{perfId}/queue/progress` | Công khai, cache 1 giây: `{ "admitted" }`. Tới lượt khi `admitted >= ticket`, lúc đó gọi lại `/queue` để lấy `pass` |
+
+Chưa xác minh email thì giữ vé, vào hàng, dùng mã mời, đăng ký bốc thăm, mua vé bán lại và nhận vé tặng trả `403 email-not-verified` (không áp dụng ở chế độ dev).
 
 ## 3. Hold (giữ vé)
 
@@ -96,7 +100,7 @@ Body có đúng một trong ba dạng trên. Tối đa 20 ghế mỗi hold, và 
 Suất có phòng chờ thì phải gửi kèm `X-Queue-Pass`, nếu không `403 queue-required`. Đợt presale/Verified Fan: `403 sale-access-required`.
 
 Lỗi: `409 seat-unavailable` (kèm `seatIds`: các ghế đã mất), `409 sold-out`, `409 no-adjacent-seats` (`bestAvailable`: còn ghế
-nhưng không đủ ghế liền nhau), `422 limit-exceeded`, `403 sale-not-open` (cả khi suất chưa có đợt bán nào).
+nhưng không đủ ghế liền nhau), `422 orphan-seat` (kèm `seatIds`: các ghế lẻ sẽ bị bỏ lại; lấy thêm chúng hoặc dời sang bên), `422 limit-exceeded`, `403 sale-not-open` (cả khi suất chưa có đợt bán nào).
 Gọi lại được với cùng key: `503 quota-not-settled` (v3), `409 request-in-progress` (v3).
 
 Hold ghế là **all-or-nothing**: giữ được tất cả ghế yêu cầu hoặc không giữ ghế nào.
@@ -133,6 +137,7 @@ bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
 | GET | `/api/orders/{orderId}` | Trạng thái đơn (client poll sau khi thanh toán) |
 | GET | `/api/orders/{orderId}/tickets` | Vé của đơn → `{ "tickets": [{ "id", "performanceId", "priceZoneId", "seatId", "status", "qr" }] }`. Rỗng khi chưa có vé |
 | GET | `/api/tickets/{ticketId}` | Một vé của mình, cùng dạng như trên. Vé mua lại chỉ xem được ở đây |
+| GET | `/api/tickets/mine` | 200 vé mới nhất của mình, không có QR → `{ "tickets": [{ "id", "performanceId", "priceZoneId", "seatId", "status", "gifted" }] }` |
 | GET | `/api/tickets/{ticketId}/qr.svg` | Ảnh mã QR |
 | POST | `/api/orders/{orderId}/cancel` | Huỷ đơn chưa thanh toán, trả vé. Idempotent. `409 payment-in-progress` khi đang trả tiền |
 
@@ -234,6 +239,16 @@ Hai lời gọi giữ vé cần `Idempotency-Key`, trả `201` (hoặc `200` khi
 |---|---|---|
 | GET | `/api/admin/performances/{perfId}/resale-report` | Số tin đang mở, đang giữ, đã bán, tổng tiền, và `withheldPayouts`: người bán có mã cũ đã dùng ở cổng |
 | POST | `/api/admin/resale/payouts/{orderId}/approve` | Cho trả một khoản đang treo. `409 payout-not-withheld` |
+
+## 5c'. Tặng vé (ADR-0028)
+
+| Method | Path | Mô tả |
+|---|---|---|
+| POST | `/api/tickets/{ticketId}/transfer` | Mời `{ "email" }` nhận vé → `201`. `422 recipient-not-found`, `409 already-offered`, `409 gifted-ticket` (vé được tặng chỉ trả lại được cho người đã mua), `409 ticket-not-usable`, `409 transfer-closed` (2 giờ trước giờ diễn) |
+| GET | `/api/transfers` | Lời mời gửi đi và nhận được → `{ "transfers": [{ "id", "performanceId", "incoming", "other", "status", "ticketId" }] }` |
+| POST | `/api/transfers/{id}/accept` | Nhận vé: vé cũ chết, vé mới thuộc về mình. `409 ticket-being-sold`, `409 performance-cancelled`, `409 transfer-<trạng thái>` |
+| POST | `/api/transfers/{id}/decline` | Từ chối → `204` |
+| DELETE | `/api/transfers/{id}` | Rút lời mời → `204` |
 
 ## 5d. Huỷ, dời suất diễn và trả vé (ADR-0026)
 

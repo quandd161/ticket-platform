@@ -38,8 +38,8 @@ Mỗi phần chỉ giữ ý chính và dẫn link tới nơi ghi chi tiết.
 ## 1. Dự án này là gì
 
 Đây là phần backend của một nền tảng bán vé sự kiện (concert, thể thao) có **flash sale**: hàng chục nghìn người cùng bấm mua trong vài giây đầu.
-Dự án làm để học thiết kế hệ thống và tối ưu hiệu năng, lấy ý từ Ticketmaster, Queue-it, Taobao và Shopee. Nó không có giao diện người mua; mọi thao
-tác đi qua HTTP API.
+Dự án làm để học thiết kế hệ thống và tối ưu hiệu năng, lấy ý từ Ticketmaster, Queue-it, Taobao và Shopee. Có một trang
+mua vé đơn giản để bấm thử; mọi việc trang làm được đều đi qua HTTP API.
 
 ### Vì sao bán vé lại khó
 
@@ -157,6 +157,7 @@ package gốc; phần trong `internal/` là riêng tư, và test `ModularityTest
 | Sau khi mua | `ticketing` | Vé QR, soát vé |
 | | `notification` | Hàng đợi email |
 | | `resale` | Chợ bán lại vé |
+| | `transfer` | Tặng vé cho người khác |
 | | `changes` | Huỷ, dời suất diễn, trả vé |
 | Vận hành | `dashboard` | Số liệu cho ban tổ chức |
 | | `audit` | Kiểm tra invariant |
@@ -207,6 +208,17 @@ docker compose up -d        # Postgres, Redis, Redpanda, Prometheus, Grafana
 Chờ tới khi `curl localhost:8080/actuator/health` trả về `UP`, rồi mở một terminal `bash` khác và chạy lần lượt các lệnh dưới đây.
 
 Mặc định app chạy ở chế độ dev: nó tin header `X-User-Id`, nên không cần đăng nhập. App cũng in cảnh báo về điều này lúc khởi động.
+
+### Cách nhanh: bấm trên trình duyệt
+
+```sh
+scripts/demo-data.py        # tạo 3 sự kiện mẫu: bán thường, có mã mời, có phòng chờ, chưa mở bán
+```
+
+Mở http://localhost:8080, tạo tài khoản, bấm "Xem hộp thư giả lập" để lấy mã xác minh, rồi chọn ghế và trả tiền ở cổng giả lập. Mở thêm một cửa sổ ẩn danh với tài
+khoản khác để thử tặng vé hoặc bán lại. Code của trang ở [static/](../src/main/resources/static).
+
+Các bước dưới đây làm cùng việc đó bằng `curl`, để thấy từng lời gọi API.
 
 ### Bước 1. Dựng một buổi diễn
 
@@ -432,6 +444,7 @@ WHERE performance_id = :p AND seat_id = ANY(:ids) AND status = 'AVAILABLE';
 - **Được hết hoặc không được gì.** Xin 3 ghế mà câu trên chỉ đổi 2 dòng thì rollback, và báo cho khách ghế nào đã mất.
 - **Chọn ghế tự động** (`bestAvailable`): hệ thống tìm các ghế liền nhau tốt nhất, rồi chọn **ngẫu nhiên trong 16 nhóm đầu**. Nếu luôn trả nhóm tốt nhất thì
   mọi người lại tranh nhau một chỗ.
+- **Không để lại ghế lẻ.** Chọn ghế mà bỏ lại đúng một ghế trống kẹt giữa thì bị từ chối (`422 orphan-seat`), vì gần như không ai mua ghế đó. Chỉ còn cách ấy thì vẫn cho.
 - **Sơ đồ ghế tách làm hai.** `/seat-map` nặng nhưng không đổi, cache cả ngày. `/availability` nhẹ và đổi liên tục, chỉ gồm ghế không còn trống.
 - **Cập nhật trực tiếp** qua Server-Sent Events: mỗi giây server so ảnh chụp mới với ảnh cũ và gửi phần khác nhau. Số câu SQL không tăng theo số người xem.
 
@@ -487,6 +500,8 @@ Phòng chờ không làm khách mua xong sớm hơn. Nó đổi việc chờ mù
 theo người và theo IP, khai báo trong [application.yaml](../src/main/resources/application.yaml). Redis lỗi thì rate limit cho qua: nó để giảm tải, không phải
 luật bán hàng ([ADR-0015](adr/0015-identity-and-rate-limit.md)).
 
+Muốn lấy vé thì phải **xác minh email** bằng mã 6 số, để một người khó tạo hàng trăm tài khoản. Chế độ dev không bắt.
+
 ---
 
 ## 8. Đơn hàng và thanh toán
@@ -524,6 +539,7 @@ Dự án coi cổng là thứ có thể sai theo mọi cách ([ADR-0011](adr/001
 | Chuyện xảy ra | Cách xử lý |
 |---|---|
 | Gọi cổng bị timeout, không biết đã tạo giao dịch chưa | Ghi `payment` vào DB trước, dùng id của nó làm mã tham chiếu. Gọi lại không tạo giao dịch thứ hai |
+| Cổng chết hẳn | 16 trong 20 lần gọi gần nhất lỗi thì app ngừng gọi nó 5 giây rồi mới thử lại (**circuit breaker**), để khách nhận lỗi ngay thay vì cùng chờ timeout. Có cảnh báo `PaymentGatewayDown` |
 | Webhook đến hai lần | Lưu `eventId`, trùng thì bỏ qua. Việc lưu và việc xử lý nằm trong cùng một transaction |
 | Webhook giả mạo | Kiểm tra chữ ký HMAC |
 | Webhook không bao giờ đến | Sau 1 phút, job đối soát tự hỏi cổng, mỗi 30 giây một vòng |
@@ -567,6 +583,11 @@ Khách không đi được có thể đăng bán, **không cao hơn số tiền 
 - Tiền về thì trong một transaction: mã cũ chết (`REISSUED`), vé mới ra đời với mã mới, ghi nợ tiền cho người bán. Người bán còn giữ ảnh mã cũ cũng không vào được cửa.
 - Người bán nhận tiền 24 giờ sau buổi diễn, khi máy quét offline đã đồng bộ. Mã cũ từng được dùng ở cổng thì khoản đó bị treo lại.
 - Người mua nên để server chọn vé rẻ nhất. Nếu ai cũng tự bấm vào tin rẻ nhất thì mỗi người phải thử trung bình 32 lần mới được một vé.
+
+### Tặng vé
+
+Mua hộ bạn thì tặng vé qua email: người nhận đồng ý, mã cũ chết, họ có mã mới ([ADR-0028](adr/0028-ticket-transfer.md)). Vé được tặng chỉ để vào cửa hoặc trả về cho người
+đã mua, không bán lại được; nếu không, tặng sẽ thành đường vòng qua trần giá của chợ. Suất diễn bị huỷ thì tiền về người đã trả.
 
 ### Giá động
 
@@ -743,7 +764,7 @@ Quy ước đầy đủ nằm ở [CLAUDE.md](../CLAUDE.md). Những điều d�
 
 | Muốn | Làm |
 |---|---|
-| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V21. `db/migration` đã đóng |
+| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V25. `db/migration` đã đóng |
 | Thêm module | Tạo package dưới `com.ticketing`, khai báo trong `DeploymentFilter`. Quên thì app không khởi động |
 | Thêm API cho `inventory` hoặc `queue` | Thêm đường dẫn vào [nginx.conf](../infra/gateway/nginx.conf) để bản tách service gửi đúng nơi |
 | Thêm API cho người đã có đơn hay vé | Thêm vào cửa riêng của `core` trong cùng file, và vào `InFlightLimit` cho monolith (test sẽ đỏ nếu hai nơi lệch nhau), để đám đông đang xem sự kiện không chen mất chỗ ([lý do](benchmarks/2026-12-30-many-connections.md)) |
@@ -772,12 +793,12 @@ Trong compose hiện tại, `PAYMENT_WEBHOOK_SECRET` chưa được chuyển và
 
 Đây là dự án học, chưa phải sản phẩm. Các điểm nên biết trước khi dựa vào nó:
 
-- **Bên ngoài chỉ là giả lập**: chưa nối cổng thanh toán hay nhà cung cấp email thật, chưa có giao diện người mua.
+- **Bên ngoài chỉ là giả lập**: chưa nối cổng thanh toán hay nhà cung cấp email thật; trang mua vé chỉ đủ để thử, chưa có trang cho ban tổ chức.
 - **v3 có thể mất hold** khi Redis chuyển sang máy dự phòng. Có một lượt chaos test và một lượt đo nhiều instance cho kết quả xấu mà chưa rõ nguyên nhân.
 - **Chuyển sang máy dự phòng là do script hoặc người trực**, chưa có Sentinel hay Patroni.
 - **Với v2b, thêm instance `inventory` chỉ để bền hơn, không nhanh hơn**: trần nằm ở Postgres.
-- **Chưa có tracing xuyên service**, và cảnh báo chỉ hiện trên màn hình chứ chưa gửi cho ai.
-- **Tài khoản còn sơ sài**: chưa xác minh email, chưa đổi mật khẩu; muốn cấp quyền `ADMIN` hay `GATE` phải sửa trong DB.
+- **Vết request bị đứt** ở đường ghi sổ của v3 và ở các job nền ([ADR-0029](adr/0029-tracing.md)). Cảnh báo chỉ hiện trên màn hình chứ chưa gửi cho ai.
+- **Tài khoản còn sơ sài**: chưa đổi được mật khẩu; muốn cấp quyền `ADMIN` hay `GATE` phải sửa trong DB.
 
 Danh sách đầy đủ ở [HANDOFF.md §10, "Việc tiếp theo"](../HANDOFF.md).
 
@@ -794,6 +815,8 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 | `403 sale-not-open` | Không có đợt bán đang mở, hoặc suất đã huỷ | Tạo đợt bán, kiểm tra giờ |
 | `403 queue-required` | Suất này có phòng chờ | Xếp hàng, gửi `X-Queue-Pass` |
 | `403 sale-access-required` | Chưa có quyền ở presale hoặc Verified Fan | Nhập mã, hoặc chờ đợt sau |
+| `403 email-not-verified` | Tài khoản chưa xác minh email | Nhập mã trong thư, dùng token mới |
+| `422 orphan-seat` | Cách chọn để lại một ghế lẻ | Lấy thêm ghế trong `seatIds` hoặc dời sang bên |
 | `409 sold-out`, `409 seat-unavailable` | Hết vé, ghế đã mất | Chọn chỗ khác |
 | `422 limit-exceeded` | Quá giới hạn mỗi người | |
 | `409 hold-in-checkout` | Hold đã có đơn | Huỷ đơn thay vì huỷ hold |
@@ -815,7 +838,8 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 
 | Dịch vụ | Địa chỉ |
 |---|---|
-| App | http://localhost:8080 |
+| App, trang mua vé | http://localhost:8080 |
+| Jaeger (profile `tracing`) | http://localhost:56686 |
 | Grafana / Prometheus | http://localhost:53000 / http://localhost:59090 |
 | Dashboard ban tổ chức | http://localhost:58081/dashboard |
 | Postgres | `localhost:55432`, tên DB, user và mật khẩu đều là `ticketing` |
@@ -829,5 +853,5 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 | [HANDOFF](../HANDOFF.md) | Bối cảnh, lộ trình, tiến độ từng phiên |
 | [CLAUDE.md](../CLAUDE.md) | Quy ước code và các bẫy đã gặp |
 | [design/](design) | Mô hình dữ liệu, API, sơ đồ trình tự |
-| [adr/](adr/README.md) | 27 quyết định kiến trúc, kèm phương án đã loại và lý do |
+| [adr/](adr/README.md) | 29 quyết định kiến trúc, kèm phương án đã loại và lý do |
 | [benchmarks/](benchmarks) | 35 báo cáo đo |

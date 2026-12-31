@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 class PeerAccounts {
 
     static final String PATH = "/internal/region/account-emails";
+    static final String BY_EMAIL = "/internal/region/account-by-email";
 
     private final AccountDirectory accounts;
 
@@ -22,5 +23,18 @@ class PeerAccounts {
     @PostMapping(PATH)
     Map<Long, String> emails(@RequestBody List<Long> userIds) {
         return accounts.registeredHere(userIds);
+    }
+
+    record EmailQuery(String email) {
+    }
+
+    /** @param userId null = không có ở cụm này */
+    record Found(Long userId) {
+    }
+
+    /** POST chứ không GET, để email không nằm trong URL và log. */
+    @PostMapping(BY_EMAIL)
+    Found byEmail(@RequestBody EmailQuery query) {
+        return new Found(accounts.registeredHere(query.email()).orElse(null));
     }
 }

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.shared.Topics;
+import com.ticketing.shared.TraceLink;
 
 /** Gửi outbox sang Kafka, chỉ xoá sau khi Kafka xác nhận cả lô (at-least-once: chết ở giữa thì gửi lại, bên nhận chịu được trùng). */
 @Component
@@ -24,14 +25,16 @@ class OutboxRelay implements SmartLifecycle {
     private final KafkaTemplate<String, String> kafka;
     private final Topics topics;
     private final TransactionTemplate tx;
+    private final TraceLink trace;
     private volatile boolean running;
     private Thread thread;
 
-    OutboxRelay(Outbox outbox, KafkaTemplate<String, String> kafka, Topics topics, TransactionTemplate tx) {
+    OutboxRelay(Outbox outbox, KafkaTemplate<String, String> kafka, Topics topics, TransactionTemplate tx, TraceLink trace) {
         this.outbox = outbox;
         this.kafka = kafka;
         this.topics = topics;
         this.tx = tx;
+        this.trace = trace;
     }
 
     @Override
@@ -79,7 +82,8 @@ class OutboxRelay implements SmartLifecycle {
         }
         var batch = outbox.oldest(BATCH);
         if (!batch.isEmpty()) {
-            CompletableFuture.allOf(batch.stream().map(m -> kafka.send(topics.name(m.topic()), m.key(), m.payload()))
+            CompletableFuture.allOf(batch.stream()
+                    .map(m -> trace.resume(m.traceparent(), "outbox", () -> kafka.send(topics.name(m.topic()), m.key(), m.payload())))
                     .toArray(CompletableFuture[]::new)).join();
             outbox.delete(batch);
         }

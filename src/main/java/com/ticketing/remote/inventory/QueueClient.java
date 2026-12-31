@@ -10,6 +10,8 @@ import com.ticketing.remote.ServiceClient;
 import com.ticketing.waitingroom.Room;
 import com.ticketing.waitingroom.RoomSource;
 
+import io.micrometer.observation.ObservationRegistry;
+
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
@@ -17,8 +19,8 @@ class QueueClient implements RoomSource {
 
     private final ServiceClient queue;
 
-    QueueClient(RemoteProperties props, JsonMapper json) {
-        this.queue = new ServiceClient("queue", props.queueUrl(), props, json);
+    QueueClient(RemoteProperties props, JsonMapper json, ObservationRegistry observations) {
+        this.queue = new ServiceClient("queue", props.queueUrl(), props, json, observations);
     }
 
     @Override

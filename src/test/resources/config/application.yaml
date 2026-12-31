@@ -2,6 +2,8 @@
 ticketing:
   rate-limit:
     enabled: false
+  payment:
+    gateway-open-for: 300ms
   tickets:
     # Phần lớn test dừng ở đơn PAID; test cần vé thì bật lại
     issuing: false

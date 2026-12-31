@@ -314,9 +314,9 @@ abstract class ShowChangeFlowTests extends SaleFlowTest {
 
         // Chỗ vừa trả bán được cho người khác, và hạn mức của người trả cũng được trả lại
         assertThat(tickets(ALICE, 1)).hasSize(1);
-        vipHold(BOB, 3);
         UUID next = bought(uuid(ok(post("/api/performances/" + perf + "/holds", CAROL, Map.of("seatIds", List.of(place)))).get("holdId")), CAROL, null);
         assertThat(ticket(ticketsOf(next, CAROL).getFirst(), CAROL)).containsEntry("seatId", place).containsEntry("status", "ISSUED");
+        vipHold(BOB, 3); // hệ thống chọn ghế ngẫu nhiên, nên phải sau khi CAROL lấy đúng ghế vừa trả
         awaitConsistent(CAPACITY - 4);
         awaitInvariants();
     }

@@ -38,6 +38,15 @@ class TicketController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Tickets(repo.ofOrder(orderId, userId)));
     }
 
+    record MyTickets(List<TicketRepository.MyTicket> tickets) {
+    }
+
+    /** 200 vé mới nhất của mình, kể cả vé mua lại và vé được tặng. */
+    @GetMapping("/api/tickets/mine")
+    MyTickets mine(@RequestHeader("X-User-Id") long userId) {
+        return new MyTickets(repo.ofUser(userId, 200));
+    }
+
     @GetMapping("/api/tickets/{ticketId}")
     ResponseEntity<TicketRepository.Ticket> get(@PathVariable UUID ticketId, @RequestHeader("X-User-Id") long userId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(find(ticketId, userId));

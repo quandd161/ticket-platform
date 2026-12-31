@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ticketing.inventory.InventoryApi;
 import com.ticketing.inventory.StockAudit;
 
-/** Invariant của kho do inventory tự kiểm tra; ở đây đối chiếu thêm vé đã bán ↔ đơn ↔ tiền ↔ vé QR ↔ voucher ↔ bán lại ↔ giá ↔
+/** Invariant của kho do inventory tự kiểm tra; ở đây đối chiếu thêm vé đã bán ↔ đơn ↔ tiền ↔ vé QR ↔ voucher ↔ bán lại ↔ tặng vé ↔ giá ↔
  * huỷ suất diễn và trả vé. Khi tách service, hai phía ở hai DB. */
 @RestController
 class InvariantController {
@@ -27,7 +27,7 @@ class InvariantController {
 
     record Report(long performanceId, boolean ok, List<StockAudit.Ga> ga, StockAudit.Seats seats, long overdueActiveHolds,
             long quotaViolations, long orderMismatches, long paymentMismatches, long ticketMismatches, long voucherMismatches, long resaleMismatches, long priceMismatches,
-            long changeMismatches,
+            long changeMismatches, long transferMismatches,
             List<StockAudit.Redis> redis) {
     }
 
@@ -63,10 +63,11 @@ class InvariantController {
         long resale = resaleMismatches(performanceId);
         long prices = priceMismatches(performanceId);
         long changes = changeMismatches(performanceId);
+        long transfers = transferMismatches(performanceId);
         return new Report(performanceId, stock.ok() && orders == 0 && payments == 0 && tickets == 0 && vouchers == 0 && resale == 0 && prices == 0
-                && changes == 0,
+                && changes == 0 && transfers == 0,
                 stock.ga(), stock.seats(), stock.overdueActiveHolds(), stock.quotaViolations(), orders, payments, tickets,
-                vouchers, resale, prices, changes, stock.redis());
+                vouchers, resale, prices, changes, transfers, stock.redis());
     }
 
     /** Đơn còn sống giữ đúng một lượt voucher với đúng số tiền giảm, đơn đã đóng thì đã trả lượt; và mỗi voucher đếm đúng số lượt. */
@@ -163,6 +164,26 @@ class InvariantController {
                      + (SELECT count(*) FROM ticket t, cancelled WHERE t.performance_id = :perf AND t.status = 'ISSUED')
                      + (SELECT count(*) FROM resale_listing l, cancelled WHERE l.performance_id = :perf AND l.status IN ('ACTIVE', 'RESERVED'))
                      + (SELECT count(*) FROM resale_order o, cancelled WHERE o.performance_id = :perf AND o.status IN ('RESERVED', 'PAYING', 'PAID'))""")
+                .param("perf", performanceId).query(Long.class).single();
+    }
+
+    /**
+     * Mỗi vé thay vé khác là do đúng một lần bán lại hoặc một lần tặng; vé tặng đúng chủ, đúng chỗ, nhớ đúng vé và người đã trả tiền; vé được tặng không nằm ở chợ và không
+     * được trả lấy tiền.
+     */
+    private long transferMismatches(long performanceId) {
+        return jdbc.sql("""
+                WITH t AS (SELECT * FROM ticket WHERE performance_id = :perf),
+                     x AS (SELECT * FROM ticket_transfer WHERE performance_id = :perf AND status = 'ACCEPTED')
+                SELECT (SELECT count(*) FROM t LEFT JOIN x ON x.new_ticket_id = t.id LEFT JOIN resale_order o ON o.new_ticket_id = t.id
+                        WHERE (t.replaces IS NOT NULL)::int <> (x.id IS NOT NULL)::int + (o.id IS NOT NULL)::int
+                              OR x.id IS NULL AND (t.paid_as IS NOT NULL OR t.gift_from IS NOT NULL))
+                     + (SELECT count(*) FROM x LEFT JOIN t old ON old.id = x.ticket_id LEFT JOIN t new ON new.id = x.new_ticket_id
+                        WHERE (new.replaces = old.id AND old.status = 'REISSUED' AND old.user_id = x.from_user AND new.user_id = x.to_user
+                               AND new.seat_id IS NOT DISTINCT FROM old.seat_id AND new.paid_as = coalesce(old.paid_as, old.id)
+                               AND coalesce(new.gift_from, new.user_id) = coalesce(old.gift_from, old.user_id)) IS NOT TRUE)
+                     + (SELECT count(*) FROM t WHERE gift_from IS NOT NULL AND (EXISTS (SELECT 1 FROM resale_listing l WHERE l.ticket_id = t.id)
+                                                                               OR EXISTS (SELECT 1 FROM ticket_return r WHERE r.ticket_id = t.id)))""")
                 .param("perf", performanceId).query(Long.class).single();
     }
 }

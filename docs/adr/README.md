@@ -32,3 +32,5 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0025](0025-gateway-statement.md) | Đối chiếu với sao kê của cổng thanh toán | Accepted |
 | [0026](0026-cancel-reschedule-return.md) | Huỷ, dời suất diễn và trả vé | Accepted |
 | [0027](0027-redis-memory-limit.md) | Khi Redis đầy | Accepted |
+| [0028](0028-ticket-transfer.md) | Tặng vé | Accepted |
+| [0029](0029-tracing.md) | Theo vết request (tracing) | Accepted |

@@ -154,3 +154,22 @@ X-User-Id: 42
 
 ### Hộp thư giả lập
 GET http://localhost:8080/mock-mail/inbox?to=user-42@dev.invalid
+
+### Vé của tôi
+GET http://localhost:8080/api/tickets/mine
+X-User-Id: 42
+
+### Tặng vé (thay ticketId; người nhận phải có tài khoản đã xác minh email)
+POST http://localhost:8080/api/tickets/REPLACE_ME/transfer
+Content-Type: application/json
+X-User-Id: 42
+
+{ "email": "ban@example.com" }
+
+### Lời mời gửi đi và nhận được
+GET http://localhost:8080/api/transfers
+X-User-Id: 42
+
+### Nhận vé (thay transferId, người gọi là người được mời)
+POST http://localhost:8080/api/transfers/REPLACE_ME/accept
+X-User-Id: 43

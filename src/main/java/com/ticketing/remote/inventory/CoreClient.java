@@ -15,6 +15,8 @@ import com.ticketing.inventory.HoldExpiryGuard;
 import com.ticketing.remote.RemoteProperties;
 import com.ticketing.remote.ServiceClient;
 
+import io.micrometer.observation.ObservationRegistry;
+
 import tools.jackson.databind.json.JsonMapper;
 
 /** Inventory hỏi core. Đợt bán đi qua cache của {@link OpenPhases}, nên giữ vé không gọi core ở mỗi request. */
@@ -24,8 +26,8 @@ class CoreClient implements CampaignApi, OpenPhases.Source, HoldExpiryGuard {
     private final ServiceClient core;
     private final OpenPhases open = new OpenPhases(this);
 
-    CoreClient(RemoteProperties props, JsonMapper json) {
-        this.core = new ServiceClient("core", props.coreUrl(), props, json);
+    CoreClient(RemoteProperties props, JsonMapper json, ObservationRegistry observations) {
+        this.core = new ServiceClient("core", props.coreUrl(), props, json, observations);
     }
 
     @Override

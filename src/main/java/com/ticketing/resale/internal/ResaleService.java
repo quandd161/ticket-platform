@@ -92,6 +92,9 @@ class ResaleService implements PaymentTarget, TicketSource {
         if (!ticket.usable()) {
             throw conflict("ticket-not-usable", "This ticket was used, revoked or already sold");
         }
+        if (ticket.giftFrom() != null) {
+            throw conflict("gifted-ticket", "A ticket you received cannot be sold, only the person who paid for it can");
+        }
         PerformanceInfo show = show(ticket.performanceId());
         requireNotCancelled(show);
         Instant closesAt = show.startsAt().minus(props.closesBefore());
@@ -100,7 +103,7 @@ class ResaleService implements PaymentTarget, TicketSource {
         }
         var paid = orders.paidPerTicket(ticket.orderItemId());
         // Vé mua lại thì trần là giá người này đã trả, không phải giá gốc: qua bao nhiêu tay giá cũng không tăng.
-        long cap = repo.purchaseOf(ticketId).map(ResaleOrder::price).orElse(paid.amount());
+        long cap = repo.purchaseOf(ticket.paidAs()).map(ResaleOrder::price).orElse(paid.amount());
         if (price <= 0 || price > cap) {
             throw new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT, "price-not-allowed", "The price must be between 1 and " + cap + ", what you paid",
                     Map.of("maxPrice", cap));
