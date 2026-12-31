@@ -33,11 +33,12 @@ class Tokens {
      * @param verified   đã chứng minh là chủ của email, lúc nhận token
      * @param generation thế hệ phiên của tài khoản lúc nhận token
      * @param organizerId ban tổ chức mà người này làm việc cho, chỉ với {@code ORGANIZER} và {@code GATE}. null = không thuộc ban nào
+     * @param twoFactor  phiên này mở bằng mật khẩu cộng một mã thứ hai (ADR-0032)
      */
-    record Identity(long userId, String role, boolean verified, int generation, Long organizerId) {
+    record Identity(long userId, String role, boolean verified, int generation, Long organizerId, boolean twoFactor) {
 
         Identity(long userId, String role, boolean verified, int generation) {
-            this(userId, role, verified, generation, null);
+            this(userId, role, verified, generation, null, false);
         }
     }
 
@@ -67,6 +68,9 @@ class Tokens {
         if (who.organizerId() != null) {
             claims.claim("org", who.organizerId());
         }
+        if (who.twoFactor()) {
+            claims.claim("2fa", true);
+        }
         return new Issued(encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims.build()))
                 .getTokenValue(), expiresAt);
     }
@@ -76,7 +80,7 @@ class Tokens {
             Jwt jwt = decoder.decode(token);
             return new Identity(Long.parseLong(jwt.getSubject()), jwt.getClaimAsString("role"), Boolean.TRUE.equals(jwt.getClaimAsBoolean("verified")),
                     jwt.getClaim("gen") instanceof Number gen ? gen.intValue() : 0,
-                    jwt.getClaim("org") instanceof Number org ? org.longValue() : null);
+                    jwt.getClaim("org") instanceof Number org ? org.longValue() : null, Boolean.TRUE.equals(jwt.getClaimAsBoolean("2fa")));
         } catch (JwtException | NumberFormatException e) {
             throw BusinessException.unauthenticated("Invalid or expired token");
         }

@@ -112,7 +112,7 @@ class IdentityTests {
     @Test
     void adminApiNeedsAnAdmin() {
         String user = "Bearer " + tokens.issue(new Tokens.Identity(7, "USER", true, 0)).accessToken();
-        String admin = "Bearer " + tokens.issue(new Tokens.Identity(8, "ADMIN", true, 0)).accessToken();
+        String admin = "Bearer " + tokens.issue(new Tokens.Identity(8, "ADMIN", true, 0, null, true)).accessToken();
         for (String path : new String[] { "/api/admin/invariants/1", "/api/admin;x=1/invariants/1" }) {
             assertThat(http.get().uri(java.net.URI.create("http://localhost:" + port + path)).retrieve().toBodilessEntity()
                     .getStatusCode().value()).as(path).isIn(400, 401, 404);
@@ -306,13 +306,24 @@ class IdentityTests {
         return (body == null ? req : req.body(body)).retrieve().toEntity(Map.class);
     }
 
+    /** Phiên của cùng người này, như thể vừa đăng nhập bằng cả mã thứ hai. */
+    private Map withTwoFactor(Map session) {
+        long id = ((Number) session.get("userId")).longValue();
+        int generation = jdbc.sql("SELECT session_generation FROM user_account WHERE id = ?").param(id).query(Integer.class).single();
+        return Map.of("userId", session.get("userId"), "role", session.get("role"), "accessToken",
+                tokens.issue(new Tokens.Identity(id, (String) session.get("role"), true, generation, null, true)).accessToken());
+    }
+
     /** Admin đầu tiên đến từ cấu hình; từ đó cấp quyền qua API, và quyền mới hay cũ đều có hiệu lực ngay. */
     @Test
     void theFirstAdminAppointsTheOthers() {
         jdbc.sql("DELETE FROM user_account WHERE email = 'boss@example.com'").update();
         Map unverified = auth("register", "boss@example.com", "correct horse").getBody();
         assertProblem(admin(HttpMethod.GET, "/1", unverified, null), 403, "admin-only"); // ai cũng gõ được email của sếp
-        Map boss = as(token(unverified), "/api/auth/verify-email", Map.of("code", code(unverified.get("userId")))).getBody();
+        Map appointed = as(token(unverified), "/api/auth/verify-email", Map.of("code", code(unverified.get("userId")))).getBody();
+        assertThat(appointed).containsEntry("role", "ADMIN");
+        assertProblem(admin(HttpMethod.GET, "/1", appointed, null), 403, "two-factor-not-set-up"); // luồng cài đặt: TwoFactorTests
+        Map boss = withTwoFactor(appointed);
         String email = "w" + System.nanoTime() + "@example.com";
         Map worker = member(email);
         Object id = worker.get("userId");
@@ -321,7 +332,7 @@ class IdentityTests {
         assertThat(admin(HttpMethod.GET, "?email=" + email.toUpperCase(), boss, null).getBody()).containsEntry("id", id).containsEntry("role", "USER");
         assertThat(admin(HttpMethod.PUT, "/" + id + "/role", boss, Map.of("role", "ADMIN")).getBody()).containsEntry("role", "ADMIN");
         assertEnded(worker);
-        Map asAdmin = auth("login", email, "correct horse").getBody();
+        Map asAdmin = withTwoFactor(auth("login", email, "correct horse").getBody());
         assertThat(asAdmin).containsEntry("role", "ADMIN"); // trang mua vé dựa vào đây để hiện lối vào trang ban tổ chức
         assertThat(admin(HttpMethod.GET, "/" + id, asAdmin, null).getStatusCode().value()).isEqualTo(200);
         assertProblem(admin(HttpMethod.PUT, "/" + id + "/role", asAdmin, Map.of("role", "USER")), 409, "own-account");

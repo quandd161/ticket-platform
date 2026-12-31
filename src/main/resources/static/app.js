@@ -5,14 +5,18 @@ import { band, button, clock, countdown, day, every, field, form, go, h, hero, m
 function enter(s, email) {
   session.set({ ...s, email });
   if (!s.emailVerified) return go('#/verify');
+  goBack();
+}
+function goBack() {
   const back = sessionStorage.getItem('back') || '/#/';
   sessionStorage.removeItem('back');
   if (back.startsWith('/#')) go(back.slice(1)); else location.href = back;
 }
 function login() {
   const fields = () => [field('Email', 'email', { type: 'email', autocomplete: 'email' }), field('Mật khẩu', 'password', { type: 'password', minLength: 8, autocomplete: 'current-password' })];
-  const submit = (action) => async ({ email, password }) => enter(await api('POST', `/api/auth/${action}`, { email, password }, { tries: 1 }), email.trim().toLowerCase());
   const box = h('div', { class: 'band narrow' });
+  const submit = (action) => async ({ email, password }) => { const to = email.trim().toLowerCase();
+    await orAskCode(box, to, password, async () => enter(await api('POST', `/api/auth/${action}`, { email, password }, { tries: 1 }), to)); };
   const draw = (isNew) => put(box, h('h1', {}, isNew ? 'Tạo tài khoản' : 'Đăng nhập'),
     isNew && h('p', { class: 'muted' }, 'Mật khẩu từ 8 ký tự. Bạn sẽ nhận một mã 6 số qua email.'),
     form(fields(), isNew ? 'Tạo tài khoản' : 'Đăng nhập', submit(isNew ? 'register' : 'login')),
@@ -20,6 +24,17 @@ function login() {
   draw(false);
   return box;
 }
+/** Tài khoản bật hai lớp: mật khẩu đúng rồi thì hỏi tiếp mã, và gửi cả hai một lần nữa. */
+async function orAskCode(box, email, password, run) {
+  try { await run(); } catch (e) {
+    if (e.type !== 'two-factor-code-required') throw e;
+    put(box, h('h1', {}, 'Nhập mã đăng nhập'), h('p', {}, 'Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Ticketing.'),
+      form(secondCode(), 'Đăng nhập', async ({ code }) => enter(await api('POST', '/api/auth/login', { email, password, code }, { tries: 1 }), email)),
+      h('p', { class: 'after muted' }, 'Mất điện thoại thì nhập một mã dự phòng. Không còn mã nào thì nhờ một quản trị viên khác gỡ đăng nhập hai lớp.'));
+    document.getElementById('f-code').focus();
+  }
+}
+const secondCode = (label = 'Mã 6 số hoặc mã dự phòng') => field(label, 'code', { autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: 'false' });
 /** Chỉ có ở bản chạy thử: thư không ra ngoài mà nằm trong hộp thư giả lập. */
 function trialMail(email) {
   const box = h('div');
@@ -43,7 +58,7 @@ function forgot() {
   const box = h('div', { class: 'band narrow' });
   const typeCode = (email) => put(box, h('h1', {}, 'Đặt mật khẩu mới'), h('p', {}, `Nếu ${email} có tài khoản, một mã 10 ký tự vừa được gửi tới đó. Mã dùng được trong 30 phút.`),
     form([field('Mã trong thư', 'code', { autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: 'false' }), newPassword('password', 'Mật khẩu mới')], 'Đổi mật khẩu',
-      async ({ code, password }) => { enter(await api('POST', '/api/auth/reset-password', { email, code: code.trim(), password }, { tries: 1 }), email); toast('Đã đổi mật khẩu. Mọi thiết bị khác đã bị đăng xuất'); }),
+      async ({ code, password }) => { await orAskCode(box, email, password, async () => enter(await api('POST', '/api/auth/reset-password', { email, code: code.trim(), password }, { tries: 1 }), email)); toast('Đã đổi mật khẩu. Mọi thiết bị khác đã bị đăng xuất'); }),
     h('div', { class: 'row after' }, button('Gửi lại thư', async () => { await api('POST', '/api/auth/forgot-password', { email }); toast('Đã gửi lại, xem cả hộp thư rác'); })), trialMail(email));
   put(box, h('h1', {}, 'Quên mật khẩu'), h('p', {}, 'Nhập email của tài khoản để nhận mã đặt lại mật khẩu.'),
     form(field('Email', 'email', { type: 'email', autocomplete: 'email' }), 'Gửi mã', async ({ email }) => { const to = email.trim().toLowerCase(); await api('POST', '/api/auth/forgot-password', { email: to }); typeCode(to); }));
@@ -58,7 +73,40 @@ function account() {
       button('Đăng xuất mọi thiết bị', async () => { await api('POST', '/api/auth/logout-everywhere'); signOut(); toast('Đã đăng xuất ở mọi thiết bị'); })),
     h('h2', { class: 'after' }, 'Đổi mật khẩu'),
     form([field('Mật khẩu hiện tại', 'currentPassword', { type: 'password', autocomplete: 'current-password' }), newPassword('newPassword', 'Mật khẩu mới')], 'Đổi mật khẩu',
-      async (v) => { session.set({ ...await api('POST', '/api/auth/change-password', v, { tries: 1 }), email: s.email }); toast('Đã đổi mật khẩu. Mọi thiết bị khác đã bị đăng xuất'); open(); }));
+      async (v) => { session.set({ ...await api('POST', '/api/auth/change-password', v, { tries: 1 }), email: s.email }); toast('Đã đổi mật khẩu. Mọi thiết bị khác đã bị đăng xuất'); open(); }),
+    (s.twoFactor || ['ADMIN', 'ORGANIZER'].includes(s.role)) && twoFactorPart(s));
+}
+function twoFactorPart(s) {
+  return h('div', {}, h('h2', { class: 'after' }, 'Đăng nhập hai lớp'),
+    h('p', {}, s.twoFactor ? 'Đang bật: mỗi lần đăng nhập cần thêm một mã từ điện thoại của bạn.' : 'Đang tắt. Bật lên thì người biết mật khẩu của bạn vẫn không vào được nếu không có điện thoại của bạn.'),
+    h('p', {}, h('a', { class: 'button', href: '#/twofactor' }, s.twoFactor ? 'Đổi điện thoại hoặc lấy mã dự phòng mới' : 'Bật đăng nhập hai lớp')),
+    s.twoFactor && s.role !== 'ADMIN' && h('details', {}, h('summary', {}, 'Tắt đăng nhập hai lớp'), form(secondCode(), 'Tắt', async (v) => {
+      session.set({ ...await api('POST', '/api/auth/two-factor/turn-off', v, { tries: 1 }), email: s.email }); toast('Đã tắt đăng nhập hai lớp'); open(); })));
+}
+/** Ba bước: chứng minh là chủ tài khoản, quét mã, cất mã dự phòng. */
+function twofactor(_, p) {
+  const s = signedIn();
+  if (!s) return null;
+  const box = h('div', { class: 'band narrow' });
+  put(box, h('h1', {}, 'Đăng nhập hai lớp'),
+    s.role === 'ADMIN' && !s.twoFactor && h('p', {}, h('b', {}, 'Quản trị viên phải bật trước khi vào trang quản lý. ')),
+    h('p', {}, 'Bạn cần một ứng dụng xác thực trên điện thoại, như Google Authenticator, Microsoft Authenticator, Aegis hay 1Password.'),
+    s.twoFactor && h('p', {}, 'Điện thoại cũ và các mã dự phòng cũ sẽ thôi dùng được sau khi bạn làm xong.'),
+    form([field('Mật khẩu của bạn', 'password', { type: 'password', autocomplete: 'current-password' }), s.twoFactor && secondCode('Mã 6 số ở điện thoại cũ, hoặc mã dự phòng')], 'Tiếp tục',
+      async (v) => scan(await api('POST', '/api/auth/two-factor/setup', v, { tries: 1 }))));
+  function scan(setup) {
+    const url = URL.createObjectURL(new Blob([setup.qr], { type: 'image/svg+xml' }));   // CSP không cho chèn SVG thẳng vào trang
+    p.close = () => URL.revokeObjectURL(url);
+    put(box, h('h1', {}, 'Quét mã này'), h('p', {}, 'Mở ứng dụng xác thực, thêm tài khoản, rồi quét:'), h('img', { class: 'qr', src: url, alt: 'Mã QR để thêm tài khoản vào ứng dụng xác thực' }),
+      h('p', { class: 'after' }, 'Không quét được thì gõ khoá này vào ứng dụng: ', h('b', { class: 'codes' }, setup.secret.match(/.{1,4}/g).join(' '))),
+      form(field('Mã 6 số ứng dụng đang hiện', 'code', { inputMode: 'numeric', autocomplete: 'one-time-code', pattern: '\\s*[0-9]{3}\\s*[0-9]{3}\\s*' }), 'Bật đăng nhập hai lớp',
+        async (v) => { const done = await api('POST', '/api/auth/two-factor/turn-on', v, { tries: 1 }); session.set({ ...done.session, email: s.email }); keep(done.recoveryCodes); }));
+  }
+  function keep(codes) {
+    put(box, h('h1', {}, 'Cất các mã dự phòng'), h('p', {}, 'Đăng nhập hai lớp đã bật. Mất điện thoại thì mỗi mã dưới đây cho bạn đăng nhập một lần. Trang này là lần duy nhất chúng hiện ra: chép ra giấy, hoặc lưu vào nơi giữ mật khẩu.'),
+      h('ul', { class: 'codes box' }, codes.map((c) => h('li', {}, c))), h('p', {}, button('Tôi đã cất các mã này', goBack, 'main')));
+  }
+  return box;
 }
 
 // ---------- sự kiện ----------
@@ -428,6 +476,6 @@ async function ticket(id, p) {
       button('Trả vé này', async () => { const r = await api('POST', `/api/tickets/${id}/refund`); done(`Đã nhận vé, đang hoàn ${money(r.amount, r.currency)}`); })))];
 }
 
-start({ '': home, event, show, hold, order, resale, tickets, ticket, login, forgot, verify, account }, (s) => [h('a', { href: '#/' }, 'Sự kiện'), h('a', { href: '#/tickets' }, 'Vé của tôi'),
+start({ '': home, event, show, hold, order, resale, tickets, ticket, login, forgot, verify, account, twofactor }, (s) => [h('a', { href: '#/' }, 'Sự kiện'), h('a', { href: '#/tickets' }, 'Vé của tôi'),
   ['ADMIN', 'ORGANIZER'].includes(s?.role) && h('a', { href: '/admin.html' }, 'Quản lý'),
   s ? h('a', { href: '#/account' }, 'Tài khoản') : h('a', { href: '#/login' }, 'Đăng nhập')]);

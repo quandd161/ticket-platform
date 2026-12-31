@@ -143,6 +143,8 @@ ticketing:
     copy-timeout: 5s
   identity:
     jwt-secret: ${JWT_SECRET:dev-only-jwt-key-dev-only-jwt-key}   # tối thiểu 32 byte
+    # Mã hoá khoá đăng nhập hai lớp trong DB, tối thiểu 32 byte. Đổi nó thì mọi người phải cài lại.
+    two-factor-key: ${TWO_FACTOR_KEY:dev-only-two-factor-key-dev-only}
     token-ttl: 12h
     # true: tin header X-User-Id do client tự gửi và mở API admin cho mọi người. Chỉ cho dev/load test.
     trust-user-header: ${TRUST_USER_HEADER:true}
@@ -175,6 +177,9 @@ ticketing:
       - { endpoint: "POST /api/auth/login", by: IP, burst: 30, per-second: 1 }
       - { endpoint: "POST /api/auth/verify-email", by: USER, burst: 10, per-second: 0.2 }
       - { endpoint: "POST /api/auth/change-password", by: USER, burst: 5, per-second: 0.05 }
+      - { endpoint: "POST /api/auth/two-factor/setup", by: USER, burst: 5, per-second: 0.05 }
+      - { endpoint: "POST /api/auth/two-factor/turn-on", by: USER, burst: 10, per-second: 0.2 }
+      - { endpoint: "POST /api/auth/two-factor/turn-off", by: USER, burst: 10, per-second: 0.2 }
       - { endpoint: "POST /api/auth/forgot-password", by: IP, burst: 20, per-second: 0.2 }
       - { endpoint: "POST /api/auth/reset-password", by: IP, burst: 20, per-second: 0.2 }
   in-flight:

@@ -92,7 +92,11 @@ class AccessConfig implements WebMvcConfigurer {
 
     /** @return rỗng nếu người này không quản lý gì */
     private Optional<OrganizerScope> scope(HttpServletRequest request) {
-        if (props.trustUserHeader() || "ADMIN".equals(request.getAttribute(IdentityFilter.ROLE_ATTRIBUTE))) {
+        boolean admin = "ADMIN".equals(request.getAttribute(IdentityFilter.ROLE_ATTRIBUTE));
+        if (admin && !props.trustUserHeader() && !Boolean.TRUE.equals(request.getAttribute(IdentityFilter.TWO_FACTOR_ATTRIBUTE))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "two-factor-not-set-up", "Admins have to turn on two-factor sign-in first"); // ADR-0032
+        }
+        if (admin || props.trustUserHeader()) {
             return Optional.of(OrganizerScope.EVERYTHING);
         }
         boolean gate = "GATE".equals(request.getAttribute(IdentityFilter.ROLE_ATTRIBUTE));

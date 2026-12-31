@@ -168,6 +168,11 @@ user_account (id BIGINT IDENTITY PK,                         -- V10: bắt đầ
               session_generation INT, sessions_ended_at NULL,  -- V25: token có gen nhỏ hơn thì hết hiệu lực (ADR-0015 mục 7)
               locked_at NULL)                                -- V25
 password_reset (user_id PK FK, code, sent_at, expires_at)    -- V25: mã đặt lại mật khẩu đang chờ
+two_factor   (user_id PK FK, secret BYTEA NULL,              -- V28 (ADR-0032): khoá của ứng dụng xác thực, đã mã hoá; NULL = đang cài dở
+              last_step BIGINT,                              -- mỗi mã dùng một lần: chỉ nhận bước lớn hơn
+              pending_secret NULL, pending_until NULL,       -- khoá mới chờ xác nhận
+              attempts INT, attempts_since)                  -- 5 lần sai mỗi 15 phút
+recovery_code (user_id FK two_factor, hash BYTEA, PK (user_id, hash))   -- V28: dùng xong thì xoá
 email_verification (user_id PK FK, code TEXT, attempts INT, sent_at, expires_at)   -- V22: mã đang chờ, mỗi tài khoản một mã
 waiting_room (performance_id PK FK, opens_at TIMESTAMPTZ,    -- V9. Có dòng ở đây thì phải qua phòng chờ mới giữ được vé
               admit_per_second INT,                          -- tốc độ cho vào của cả hệ thống, không phải của từng instance

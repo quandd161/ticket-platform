@@ -1,6 +1,6 @@
 // Trang quản lý, cho admin và ban tổ chức. Ai được làm gì do server quyết định (403 admin-only, not-your-event); trang này chỉ giấu bớt thứ không dùng được.
 import { api, now, session } from '/api.js';
-import { band, button, day, every, field, form, go, h, hero, money, put, signedIn, start, toast, when } from '/ui.js';
+import { band, button, day, detour, every, field, form, go, h, hero, money, put, signedIn, start, toast, when } from '/ui.js';
 
 // ---------- ô nhập ----------
 /** Nhiều form trên một trang: id của ô có tên form đứng trước để không trùng nhau. */
@@ -28,7 +28,7 @@ const table = (heads, rows) => h('div', { class: 'scroll' }, h('table', { class:
 function part(title, draw) {
   const box = h('div');
   const load = async () => {
-    try { put(box, ...[await draw(load)].flat()); } catch (e) { if (e.status === undefined) console.error(e); put(box, h('p', { class: 'err' }, e.message), button('Thử lại', load)); }
+    try { put(box, ...[await draw(load)].flat()); } catch (e) { if (e.status === undefined) console.error(e); put(box, h('p', { class: 'err' }, e.message), button('Thử lại', load)); detour(e); }
   };
   load();
   return Object.assign(band(h('h2', {}, title), box), { reload: load });
@@ -345,9 +345,10 @@ async function users() {
     return [organizers.length ? table(['Tên', 'Người'], organizers.map((o) => [o.name, o.members.map((m) => `${m.email} (${roles[m.role].toLowerCase()})`).join(', ') || 'chưa có ai'])) : h('p', {}, 'Chưa có ban nào. Tạo một ban, rồi giao sự kiện và thêm người cho họ.'),
       adding('Thêm ban tổ chức', form(g.text('Tên (người mua sẽ đọc)', 'name', { maxlength: '200' }), 'Thêm', async (v) => { await api('POST', '/api/admin/organizers', v, { tries: 1 }); toast('Đã thêm ban tổ chức'); await load(); }))];
   });
-  const card = (u) => put(box, h('div', { class: 'box' }, h('p', {}, h('b', {}, u.email), h('br'), `${roles[u.role] || u.role}${u.organizer ? ` của ${u.organizer}` : ''}, ${u.emailVerified ? 'đã' : 'chưa'} xác minh email, tạo ${when(u.createdAt)}`), u.locked && h('p', { class: 'err' }, 'Đang bị khoá: không đăng nhập được.'),
+  const card = (u) => put(box, h('div', { class: 'box' }, h('p', {}, h('b', {}, u.email), h('br'), `${roles[u.role] || u.role}${u.organizer ? ` của ${u.organizer}` : ''}, ${u.emailVerified ? 'đã' : 'chưa'} xác minh email, ${u.twoFactor ? 'đã' : 'chưa'} bật đăng nhập hai lớp, tạo ${when(u.createdAt)}`), u.locked && h('p', { class: 'err' }, 'Đang bị khoá: không đăng nhập được.'),
     u.id === session.get()?.userId ? h('p', { class: 'muted' }, 'Đây là tài khoản của bạn, nhờ người khác đổi giúp.')
-      : [roleForm(u), h('p', { class: 'after' }, u.locked ? button('Mở khoá', async () => { card(await api('DELETE', `/api/admin/users/${u.id}/lock`)); toast('Đã mở khoá'); }) : button('Khoá tài khoản', async () => { card(await api('PUT', `/api/admin/users/${u.id}/lock`)); toast('Đã khoá, mọi thiết bị của người này bị đăng xuất'); }))]));
+      : [roleForm(u), h('div', { class: 'row after' }, u.locked ? button('Mở khoá', async () => { card(await api('DELETE', `/api/admin/users/${u.id}/lock`)); toast('Đã mở khoá'); }) : button('Khoá tài khoản', async () => { card(await api('PUT', `/api/admin/users/${u.id}/lock`)); toast('Đã khoá, mọi thiết bị của người này bị đăng xuất'); }),
+        u.twoFactor && button('Gỡ đăng nhập hai lớp', async () => { card(await api('DELETE', `/api/admin/users/${u.id}/two-factor`)); toast('Đã gỡ. Người này đăng nhập lại chỉ bằng mật khẩu, nên hãy chắc chắn đúng là họ nhờ bạn'); }))]));
   function roleForm(u) {
     const where = h('div'), r = fields('role');
     const draw = (role) => {

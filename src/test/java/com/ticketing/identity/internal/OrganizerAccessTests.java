@@ -71,7 +71,7 @@ class OrganizerAccessTests {
     }
 
     private String token(String role, Long organizer) {
-        return tokens.issue(new Tokens.Identity(70, role, true, 0, organizer)).accessToken();
+        return tokens.issue(new Tokens.Identity(70, role, true, 0, organizer, true)).accessToken();
     }
 
     private ResponseEntity<Map> call(HttpMethod method, String path, String as, Object body) {
@@ -162,7 +162,7 @@ class OrganizerAccessTests {
     @Test
     void whatOnlyAnAdminCanDo() {
         assertThat(managementApis().stream().filter(a -> !a.forOrganizers()).map(a -> a.method() + " " + a.path()).sorted().toList())
-                .containsExactly("DELETE /api/admin/users/{userId}/lock", "GET /api/admin/organizers", "GET /api/admin/payment-issues", "GET /api/admin/statement-checks",
+                .containsExactly("DELETE /api/admin/users/{userId}/lock", "DELETE /api/admin/users/{userId}/two-factor", "GET /api/admin/organizers", "GET /api/admin/payment-issues", "GET /api/admin/statement-checks",
                         "GET /api/admin/users", "GET /api/admin/users/{userId}", "POST /api/admin/organizers", "POST /api/admin/payment-issues/refund",
                         "POST /api/admin/resale/payouts/{orderId}/approve", "POST /api/admin/statement-checks", "PUT /api/admin/events/{eventId}/organizer",
                         "PUT /api/admin/users/{userId}/lock", "PUT /api/admin/users/{userId}/role");

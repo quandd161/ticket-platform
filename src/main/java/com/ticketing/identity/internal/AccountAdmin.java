@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.ticketing.identity.Organizers;
+import com.ticketing.identity.TwoFactorChanged.What;
 import com.ticketing.shared.BusinessException;
 
 /** Cấp quyền và khoá tài khoản. Cả hai đều kết thúc các phiên đang mở: token cũ còn mang quyền cũ. */
@@ -30,7 +31,7 @@ class AccountAdmin {
     private static final Set<String> ROLES = Set.of("USER", "ADMIN", "ORGANIZER", "GATE");
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Account(long id, String email, String role, boolean emailVerified, boolean locked, Instant createdAt, Long organizerId, String organizer) {
+    record Account(long id, String email, String role, boolean emailVerified, boolean locked, Instant createdAt, boolean twoFactor, Long organizerId, String organizer) {
     }
 
     /** @param organizerId bắt buộc với {@code ORGANIZER}. Với {@code GATE}: trống = quét được vé của mọi sự kiện */
@@ -42,13 +43,15 @@ class AccountAdmin {
     private final EndedSessionCache ended;
     private final TransactionTemplate tx;
     private final Organizers organizers;
+    private final TwoFactor twoFactor;
 
-    AccountAdmin(JdbcClient jdbc, AccountSessions sessions, EndedSessionCache ended, TransactionTemplate tx, Organizers organizers) {
+    AccountAdmin(JdbcClient jdbc, AccountSessions sessions, EndedSessionCache ended, TransactionTemplate tx, Organizers organizers, TwoFactor twoFactor) {
         this.jdbc = jdbc;
         this.sessions = sessions;
         this.ended = ended;
         this.tx = tx;
         this.organizers = organizers;
+        this.twoFactor = twoFactor;
     }
 
     @GetMapping("/api/admin/users")
@@ -86,14 +89,23 @@ class AccountAdmin {
         return change(userId, admin, "locked_at = NULL", "unlocked");
     }
 
+    /** Mất cả điện thoại lẫn mã dự phòng. Người này đăng nhập lại chỉ bằng mật khẩu; là admin thì phải cài lại mới làm được việc của admin. */
+    @DeleteMapping("/api/admin/users/{userId}/two-factor")
+    Account removeTwoFactor(@PathVariable long userId, @RequestHeader("X-User-Id") long admin) {
+        return change(userId, admin, "two-factor removed", () -> twoFactor.turnOff(userId, What.REMOVED_BY_ADMIN));
+    }
+
     private Account change(long userId, long admin, String set, String what, Object... params) {
+        return change(userId, admin, what, () -> jdbc.sql("UPDATE user_account SET " + set + " WHERE id = " + userId).params(params).update());
+    }
+
+    private Account change(long userId, long admin, String what, Runnable write) {
         if (userId == admin) {
             throw new BusinessException(HttpStatus.CONFLICT, "own-account", "Another admin has to do this to your account"); // luôn còn lại ít nhất một admin
         }
         tx.executeWithoutResult(status -> {
-            if (jdbc.sql("UPDATE user_account SET " + set + " WHERE id = " + userId).params(params).update() == 0) {
-                throw BusinessException.notFound("user", userId);
-            }
+            byId(userId); // không có thì 404
+            write.run();
             sessions.end(userId);
         });
         ended.refresh();
@@ -102,10 +114,11 @@ class AccountAdmin {
     }
 
     private Account find(String column, Object value) {
-        return jdbc.sql("SELECT u.id, u.email, u.role, u.email_verified_at IS NOT NULL, u.locked_at IS NOT NULL, u.created_at, o.id, o.name"
+        return jdbc.sql("SELECT u.id, u.email, u.role, u.email_verified_at IS NOT NULL, u.locked_at IS NOT NULL, u.created_at, o.id, o.name,"
+                + " EXISTS (SELECT 1 FROM two_factor t WHERE t.user_id = u.id AND t.secret IS NOT NULL)"
                 + " FROM user_account u LEFT JOIN organizer o ON o.id = u.organizer_id WHERE u." + column + " = ?").param(value)
                 .query((rs, i) -> new Account(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getBoolean(5), rs.getTimestamp(6).toInstant(),
-                        rs.getObject(7, Long.class), rs.getString(8)))
+                        rs.getBoolean(9), rs.getObject(7, Long.class), rs.getString(8)))
                 .optional().orElseThrow(() -> BusinessException.notFound("user", value));
     }
 }

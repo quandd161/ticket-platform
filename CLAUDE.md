@@ -69,7 +69,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`, `dashboard`; mặc định `monolith`). Module mới phải khai báo trong
   `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
-- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V28.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V29.
 - Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
 - Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
@@ -102,6 +102,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Xác minh email (ADR-0015 mục 6): API mới cho người ta lấy vé thì thêm đường dẫn vào `AccessConfig.VerifiedOnly`. Không áp dụng khi `TRUST_USER_HEADER=true`.
 - Thu hồi token (ADR-0015 mục 7): việc gì làm phiên cũ không còn đúng (đổi quyền, khoá, đổi mật khẩu) thì gọi `AccountSessions.end` trong cùng transaction. Token bị từ chối sau tối đa ~2 giây, qua `EndedSessionCache`; đừng hỏi DB theo từng request.
 - Phân quyền theo ban tổ chức (ADR-0031): API dưới `/api/admin/` mặc định chỉ `ADMIN`. Cho ban tổ chức gọi thì gắn `@ForOrganizers` và đặt tên biến đường dẫn là `eventId`, `performanceId` hoặc `priceZoneId`; không có biến nào như vậy thì nhận tham số `OrganizerScope` và tự lọc. Đừng nhớ đệm chủ của sự kiện.
+- Đăng nhập hai lớp (ADR-0032): mọi token cấp ở `AccountSessions.open`, chỉ truyền `passedTwoFactor = true` khi vừa gõ đúng mã hoặc đổi từ phiên đã qua. `TwoFactor.check` gọi ngoài transaction. Test cần token admin thì đặt `twoFactor = true` trong `Tokens.Identity`.
 - Theo vết (ADR-0029): URL gọi đi dùng tham số mẫu (`/holds/{id}`), không cộng chuỗi. Việc ghi vào DB để luồng khác làm tiếp thì cất `TraceLink.current()` rồi `resume`. Tắt khi benchmark.
 - Cảnh báo (ADR-0030): service mới thì thêm vào `prometheus.yml` với nhãn `service`, và vào luật `ServiceDown`. `Watchdog` luôn kêu, không phải sự cố: chỗ nào đếm cảnh báo thì bỏ nó ra.
 - Trang mua vé (`app.js`) và trang ban tổ chức (`admin.js`) trong `static/`, dùng chung `ui.js` và `api.js`: JS thuần, không có bước build. Dựng DOM bằng `h()`/`put()`, không dùng `innerHTML`; CSP cấm script và style viết thẳng trong HTML. Mã lỗi mới mà người mua gặp được thì thêm câu tiếng Việt vào `api.js`.
@@ -117,7 +118,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Nhiều vùng (ADR-0024, module `region`): COMMIT mặc định không chờ vùng kia. Việc không rút lại được (nhận tiền, cho xem QR, chuyển tiền ra) phải gọi `Standby.awaitCopied()`
   ngoài transaction, hoặc `commitWhenCopied()` trong transaction **không giữ dòng nóng**. Job mới tự động chỉ chạy ở vùng chủ; job làm mới bộ nhớ cho người xem thì gắn `@RunsOnStandby`.
   ID mới lấy từ `Ids` hoặc sequence, đừng tự sinh: cửa vào đọc số cụm trong ID. API đọc công khai mới muốn đọc tại chỗ thì thêm vào `edge.conf.template` (`$anywhere`). Đám đông do cửa vào đếm (`$crowd`), không phải app: app trả 503 cho request đọc là cửa vào đẩy người xem sang vùng kia.
-- Chạy thật phải đặt `JWT_SECRET`, `QUEUE_PASS_SECRET`, `REGION_TOKEN`, `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY`: mặc định trong repo chỉ dùng cho dev.
+- Chạy thật phải đặt `JWT_SECRET`, `QUEUE_PASS_SECRET`, `TWO_FACTOR_KEY`, `REGION_TOKEN`, `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY`: mặc định trong repo chỉ dùng cho dev.
 - Redis đầy (ADR-0027) thì chỉ việc **mới** bị từ chối. Script Lua hay lệnh ghi nào đưa việc dở dang tới cùng, trả vé hay chuyển event đi thì phải có `RedisStock.EVEN_WHEN_FULL`
   (kể cả lấy khoá: `SET` cũng bị từ chối); script tạo thứ mới thì không, và lệnh ghi đầu tiên của nó phải là lệnh thêm dữ liệu.
   Hold đã xong và đã vào Postgres thì hash rời Redis sau 10 giây: code đọc hold ở v3 phải có nhánh hỏi Postgres, và "Redis không có" không có nghĩa là hold không tồn tại.

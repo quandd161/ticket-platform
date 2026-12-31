@@ -53,6 +53,7 @@ cache được mãi; availability nhỏ và đổi liên tục.
 
 **Ai gọi được `/api/admin/**`** (ADR-0031): `ADMIN` gọi được tất cả. `ORGANIZER` chỉ đụng được sự kiện, suất diễn, khu giá, vé của ban mình, của ban khác thì `403 not-your-event`.
 Các API về tài khoản, ban tổ chức, đối chiếu sao kê và `resale/payouts` thì `ORGANIZER` nhận `403 admin-only`. Chế độ dev không kiểm tra.
+`ADMIN` chưa bật đăng nhập hai lớp thì nhận `403 two-factor-not-set-up` ở mọi API này (ADR-0032).
 
 | Method | Path | Mô tả |
 |---|---|---|
@@ -75,16 +76,20 @@ Các API về tài khoản, ban tổ chức, đối chiếu sao kê và `resale/
 
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/auth/register`, `/api/auth/login` | `{email, password}` → `{ "userId", "accessToken", "expiresAt", "emailVerified", "role" }`. `403 account-locked`, `409 email-taken`, `401 unauthenticated` |
+| POST | `/api/auth/register`, `/api/auth/login` | `{email, password}` → `{ "userId", "accessToken", "expiresAt", "emailVerified", "role", "twoFactor" }`. Tài khoản bật hai lớp thì `login` cần thêm `code`: thiếu là `403 two-factor-code-required`, sai là `422 wrong-code`, mã vừa dùng rồi là `422 code-already-used`, sai 5 lần là `429 two-factor-blocked`. `403 account-locked`, `409 email-taken`, `401 unauthenticated` |
 | POST | `/api/auth/email-code` | Gửi lại mã xác minh → `204`. `429 code-just-sent` |
 | POST | `/api/auth/verify-email` | `{ "code" }` → phiên mới như khi đăng nhập; token cũ vẫn là "chưa xác minh". `422 wrong-code`, `410 code-expired` |
 | POST | `/api/auth/forgot-password` | `{ "email" }` → luôn `204`, có tài khoản thì gửi mã |
-| POST | `/api/auth/reset-password` | `{ "email", "code", "password" }` → phiên mới, email coi như đã xác minh. `422 wrong-code` |
+| POST | `/api/auth/reset-password` | `{ "email", "code", "password" }` → phiên mới, email coi như đã xác minh. `422 wrong-code`. Tài khoản bật hai lớp thì mật khẩu **đã đổi** nhưng trả `403 two-factor-code-required`: đăng nhập lại kèm mã |
+| POST | `/api/auth/two-factor/setup` | `{ "password" }`, thêm `code` nếu đang bật → `{ "secret", "uri", "qr" }` (`qr` là SVG), dùng trong 10 phút. Chưa bật cho tới bước sau (ADR-0032) |
+| POST | `/api/auth/two-factor/turn-on` | `{ "code" }` → `{ "recoveryCodes", "session" }`; mọi phiên cũ hết hiệu lực. `410 two-factor-setup-expired` |
+| POST | `/api/auth/two-factor/turn-off` | `{ "code" }` → phiên mới. Admin thì `409 two-factor-mandatory` |
 | POST | `/api/auth/change-password` | `{ "currentPassword", "newPassword" }` → phiên mới, mọi phiên cũ hết hiệu lực. `422 wrong-password` |
 | POST | `/api/auth/logout-everywhere` | Mọi token đã cấp hết hiệu lực sau tối đa khoảng 2 giây → `204` |
-| GET | `/api/admin/users?email=`, `/api/admin/users/{id}` | `{ "id", "email", "role", "emailVerified", "locked", "createdAt", "organizerId", "organizer" }`, hai trường cuối chỉ có khi thuộc một ban |
+| GET | `/api/admin/users?email=`, `/api/admin/users/{id}` | `{ "id", "email", "role", "emailVerified", "locked", "createdAt", "twoFactor", "organizerId", "organizer" }`, hai trường cuối chỉ có khi thuộc một ban |
 | PUT | `/api/admin/users/{id}/role` | `{ "role": "USER" \| "ADMIN" \| "ORGANIZER" \| "GATE", "organizerId" }`. `ORGANIZER` phải có `organizerId`, `GATE` thì tuỳ. `409 own-account` |
 | PUT, DELETE | `/api/admin/users/{id}/lock` | Khoá, mở khoá. `409 own-account` |
+| DELETE | `/api/admin/users/{id}/two-factor` | Gỡ hai lớp cho người mất điện thoại và mã dự phòng. `409 own-account` |
 | POST | `/api/sale-phases/{id}/access` | Presale: nhập mã `{accessCode}` một lần → `204`. `403 invalid-access-code` |
 | POST, GET | `/api/sale-phases/{id}/registration` | Verified Fan: đăng ký (cần `X-Device-Id`) / xem kết quả → `{ "status": "PENDING" \| "WON" \| "LOST" }`. `409 registration-closed` |
 | GET | `/api/sale-phases/{id}/lottery` | Công khai: `seedHash` (từ đầu), `seed` (sau khi bốc thăm), số người đăng ký |

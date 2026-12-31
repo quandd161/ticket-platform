@@ -37,7 +37,7 @@ class EdgeRoutingTests {
             .withNetworkAliases("app-c1-vn", "app-c2-vn", "wan").withExposedPorts(8080).waitingFor(Wait.forListeningPort())
             .withCopyToContainer(Transferable.of("""
                     server { listen 8080; listen 8102;
-                      location ~ /prices$ { limit_rate 60; return 200 "slow 1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890"; }
+                      location ~ /prices$ { limit_rate 30; return 200 "slow 1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890"; }
                       location ~ /seat-map$ { return 503 "the app says no"; }
                       location / { return 200 "port=$server_port cell=$http_x_cell edge=$http_x_from_edge ip=$http_x_forwarded_for region=$http_x_region_token"; } }"""),
                     "/etc/nginx/conf.d/default.conf");
@@ -129,10 +129,8 @@ class EdgeRoutingTests {
         for (int i = 0; i < 2; i++) {
             slow.add(http.sendAsync(HttpRequest.newBuilder(uri("/api/performances/1000000000007/prices")).build(), HttpResponse.BodyHandlers.ofString()));
         }
+        Thread.sleep(500); // để hai lượt kia tới nơi. Đừng hỏi dò liên tục: lượt dò cũng chiếm một chỗ, và có khi chiếm đúng chỗ của một trong hai lượt đó
         HttpResponse<String> refused = call("GET", "/api/events");
-        for (int i = 0; i < 50 && refused.statusCode() == 200; i++) { // hai lượt kia có thể chưa tới nơi
-            refused = call("GET", "/api/events");
-        }
         assertThat(refused.statusCode()).isEqualTo(503);
         assertThat(refused.body()).contains("too-busy");
         assertThat(refused.headers().firstValue("Retry-After")).contains("1");

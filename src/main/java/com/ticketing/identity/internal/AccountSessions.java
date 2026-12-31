@@ -24,13 +24,14 @@ class AccountSessions implements EndedSessions {
 
     /**
      * @param emailVerified chưa thì gọi {@code verify-email} rồi dùng token mới: token này không giữ được vé
+     * @param twoFactor     đăng nhập hai lớp đang bật. Admin mà chưa bật thì token này không gọi được API quản lý
      * @param organizer     tên ban tổ chức của người này
      */
-    record Session(long userId, String accessToken, Instant expiresAt, boolean emailVerified, String role,
+    record Session(long userId, String accessToken, Instant expiresAt, boolean emailVerified, String role, boolean twoFactor,
             @JsonInclude(JsonInclude.Include.NON_NULL) String organizer) {
     }
 
-    private record Row(String role, boolean verified, int generation, boolean locked, Long organizerId, String organizer) {
+    private record Row(String role, boolean verified, int generation, boolean locked, Long organizerId, String organizer, boolean twoFactor) {
     }
 
     private final JdbcClient jdbc;
@@ -45,19 +46,28 @@ class AccountSessions implements EndedSessions {
         this.clock = clock;
     }
 
-    /** Bên gọi đã xác thực người này. */
-    Session open(long userId) {
+    /**
+     * Bên gọi đã xác thực người này. Mọi token đều cấp ở đây, nên không đường nào bỏ qua được lớp thứ hai.
+     *
+     * @param passedTwoFactor vừa gõ đúng mã thứ hai, hoặc đổi từ một phiên đã làm việc đó
+     */
+    Session open(long userId, boolean passedTwoFactor) {
         appointFirstAdmin(userId);
         Row a = jdbc.sql("""
-                SELECT u.role, u.email_verified_at IS NOT NULL, u.session_generation, u.locked_at IS NOT NULL, o.id, o.name
+                SELECT u.role, u.email_verified_at IS NOT NULL, u.session_generation, u.locked_at IS NOT NULL, o.id, o.name,
+                    EXISTS (SELECT 1 FROM two_factor t WHERE t.user_id = u.id AND t.secret IS NOT NULL)
                 FROM user_account u LEFT JOIN organizer o ON o.id = u.organizer_id WHERE u.id = ?""").param(userId)
-                .query((rs, i) -> new Row(rs.getString(1), rs.getBoolean(2), rs.getInt(3), rs.getBoolean(4), rs.getObject(5, Long.class), rs.getString(6))).optional()
+                .query((rs, i) -> new Row(rs.getString(1), rs.getBoolean(2), rs.getInt(3), rs.getBoolean(4), rs.getObject(5, Long.class), rs.getString(6), rs.getBoolean(7)))
+                .optional()
                 .orElseThrow(() -> BusinessException.unauthenticated("This account does not exist"));
         if (a.locked()) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "account-locked", "This account is locked, contact support");
         }
-        var token = tokens.issue(new Tokens.Identity(userId, a.role(), a.verified(), a.generation(), a.organizerId()));
-        return new Session(userId, token.accessToken(), token.expiresAt(), a.verified(), a.role(), a.organizer());
+        if (a.twoFactor() && !passedTwoFactor) {
+            throw TwoFactor.codeRequired();
+        }
+        var token = tokens.issue(new Tokens.Identity(userId, a.role(), a.verified(), a.generation(), a.organizerId(), a.twoFactor()));
+        return new Session(userId, token.accessToken(), token.expiresAt(), a.verified(), a.role(), a.twoFactor(), a.organizer());
     }
 
     /** Hệ thống mới chưa có admin nào để cấp quyền cho ai: chủ của {@code ADMIN_EMAIL} là người đầu tiên. */

@@ -478,13 +478,24 @@ Không đo, theo yêu cầu của user. ADR-0031, migration `V27`. Tổng 477 te
 - **Máy khác sau khi pull:** đang chạy dashboard thì chạy `scripts/dashboard.sh down` rồi `up`; chỉ `up` thì sự kiện đã giao trước đó không có chủ ở dashboard.
 - Còn hở: chưa đổi tên hay xoá được ban; bản nhiều vùng thì mỗi cụm có danh sách ban riêng.
 
+### Đã xong (phiên 2026-12-31, phần 7 — đăng nhập hai lớp)
+
+Không đo, theo yêu cầu của user. ADR-0032, migration `V28`. Tổng 488 test pass.
+
+- Mã 6 số từ ứng dụng xác thực, bắt buộc với admin, tuỳ ý với người khác. Admin chưa bật thì API quản lý trả `403 two-factor-not-set-up`, và trang quản lý đưa thẳng tới chỗ cài.
+- Mã dùng một lần, sai 5 lần thì chặn 15 phút và gửi thư. Mười mã dự phòng; hết thì admin khác gỡ. Đặt lại mật khẩu qua email vẫn cần mã.
+- Khoá trong DB mã hoá bằng `TWO_FACTOR_KEY` (chạy thật phải đặt và cất). Đã thử cả luồng bằng Chrome ở chế độ thật; **chưa quét bằng ứng dụng thật trên điện thoại**.
+- **Máy khác sau khi pull:** không phải làm gì ở chế độ dev. Ở chế độ thật thì admin phải cài hai lớp trước khi vào lại trang quản lý.
+- Sửa `EdgeRoutingTests` hay đỏ ngẫu nhiên: lượt hỏi dò của test tự chiếm mất chỗ của đám đông giả. nginx không sai.
+- Còn hở: không chống được trang giả mạo (cần passkey); token admin vẫn sống 12 giờ; chưa thử ở bản nhiều vùng.
+
 ### Việc tiếp theo
 
 1. **Các phần chức năng ở §7 đã xong**, kể cả ba phần mở rộng và UI tối giản. Việc hoãn lại là đo: chi phí của tracing khi bật, của luật ghế lẻ và của `ticket_user_idx` lúc phát vé;
    cảnh báo và breaker lúc cổng chết giữa bão. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: hòm thư SMTP hỏng thì không cảnh báo nào tới (ADR-0030); admin chưa có đăng nhập hai lớp; ban tổ chức chưa tự thêm người của mình; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
+3. Còn hở, chưa làm: hòm thư SMTP hỏng thì không cảnh báo nào tới (ADR-0030); ban tổ chức chưa tự thêm người của mình; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
 4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; bản nhiều vùng chưa đo đông đúng lúc chuyển vùng, và `app` ở đó chết thì không tự bật lại;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1

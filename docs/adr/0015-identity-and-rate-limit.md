@@ -21,7 +21,7 @@
 8. **Quên mật khẩu bằng mã gửi qua email**: 10 ký tự, dùng một lần trong 30 phút, mỗi phút một thư. API luôn trả `204`, không cho biết email có tài khoản hay không. Mã đến từ hộp thư nên dùng nó
    cũng là xác minh email. Mỗi lần đổi mật khẩu có thư báo cho chủ tài khoản.
 9. **Cấp quyền và khoá qua API admin.** Admin đầu tiên là chủ của `ADMIN_EMAIL`, sau khi đã xác minh email đó. Không ai tự đổi quyền hay khoá mình, nên luôn còn ít nhất một admin.
-   Từ ADR-0031 có thêm role `ORGANIZER`, chỉ quản lý sự kiện của ban mình.
+   Từ ADR-0031 có thêm role `ORGANIZER`, chỉ quản lý sự kiện của ban mình. Admin phải đăng nhập hai lớp (ADR-0032).
 
 ## Phương án đã cân nhắc
 
@@ -36,7 +36,7 @@
 
 - **Chạy thật phải đặt** `TRUST_USER_HEADER=false`, `JWT_SECRET`, `QUEUE_PASS_SECRET`, và cặp khoá ký vé (ADR-0018). Giá trị mặc định nằm trong repo, chỉ dùng cho dev.
 - Token bị thu hồi vẫn dùng được tối đa khoảng 2 giây ở các instance khác, lâu hơn khi app không hỏi được danh sách.
-- Đổi quyền thì người đó phải đăng nhập lại. Chưa có xác minh SĐT, chưa có đăng nhập hai lớp cho admin.
+- Đổi quyền thì người đó phải đăng nhập lại. Chưa có xác minh SĐT.
 - Đăng ký bằng email của người khác không giữ được email đó: mã hết hạn mà chưa xác minh thì chủ thật đăng ký lại được.
 - `ADMIN_EMAIL` còn đặt thì chủ email đó luôn thành admin lại ở lần đăng nhập sau; muốn thu quyền của họ thì bỏ biến này trước.
 - Giới hạn IP dùng địa chỉ kết nối. Sau reverse proxy phải cấu hình `server.forward-headers-strategy`. Bot dùng nhiều IP và nhiều tài khoản vẫn lọt.

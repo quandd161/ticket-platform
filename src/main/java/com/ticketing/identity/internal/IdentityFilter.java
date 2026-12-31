@@ -30,6 +30,8 @@ public class IdentityFilter extends OncePerRequestFilter {
     static final String ROLE_ATTRIBUTE = IdentityFilter.class.getName() + ".role";
     static final String ORGANIZER_ATTRIBUTE = IdentityFilter.class.getName() + ".organizer";
     static final String VERIFIED_ATTRIBUTE = IdentityFilter.class.getName() + ".verified";
+    /** Hằng số để dùng được trong annotation. */
+    static final String TWO_FACTOR_ATTRIBUTE = "com.ticketing.identity.two-factor";
 
     private final Tokens tokens;
     private final EndedSessionCache ended;
@@ -67,6 +69,7 @@ public class IdentityFilter extends OncePerRequestFilter {
         request.setAttribute(ROLE_ATTRIBUTE, who.role());
         request.setAttribute(ORGANIZER_ATTRIBUTE, who.organizerId());
         request.setAttribute(VERIFIED_ATTRIBUTE, who.verified());
+        request.setAttribute(TWO_FACTOR_ATTRIBUTE, who.twoFactor());
         chain.doFilter(new WithUser(request, Long.toString(who.userId())), response);
     }
 

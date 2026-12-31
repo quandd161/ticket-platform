@@ -773,7 +773,7 @@ Quy ước đầy đủ nằm ở [CLAUDE.md](../CLAUDE.md). Những điều d�
 
 | Muốn | Làm |
 |---|---|
-| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V28. `db/migration` đã đóng |
+| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V29. `db/migration` đã đóng |
 | Thêm API quản lý (`/api/admin/...`) | Mặc định chỉ admin gọi được. Ban tổ chức cũng cần thì gắn `@ForOrganizers`; test liệt kê mọi API loại này sẽ đỏ cho tới khi bạn ghi rõ nó thuộc nhóm nào |
 | Thêm module | Tạo package dưới `com.ticketing`, khai báo trong `DeploymentFilter`. Quên thì app không khởi động |
 | Thêm API cho `inventory` hoặc `queue` | Thêm đường dẫn vào [nginx.conf](../infra/gateway/nginx.conf) để bản tách service gửi đúng nơi |
@@ -791,10 +791,11 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 | `TRUST_USER_HEADER=false` | Mặc định ai cũng tự xưng là bất kỳ khách nào, và API admin mở cho mọi người |
 | `RATE_LIMIT_ENABLED=true` | Compose tắt nó để benchmark |
 | `JWT_SECRET`, `QUEUE_PASS_SECRET`, `PAYMENT_WEBHOOK_SECRET` | Khoá mặc định nằm trong repo |
+| `TWO_FACTOR_KEY` | Mã hoá khoá đăng nhập hai lớp trong DB, tối thiểu 32 byte. Cất kỹ: mất hoặc đổi nó thì mọi người phải cài lại |
 | `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY` | Ai có khoá riêng thì in được vé |
 | `INTERNAL_TOKEN` (bản tách), `REGION_TOKEN` (nhiều vùng) | Như trên |
 | Tắt cổng thanh toán và email giả lập | `ticketing.payment.mock-gateway-enabled`, `ticketing.notification.mock-mail-enabled` |
-| `ADMIN_EMAIL` | Tài khoản đầu tiên được làm admin. Đăng ký email này, xác minh, rồi vào trang ban tổ chức, mục Tài khoản: thêm từng ban, cấp quyền cho người của ban đó |
+| `ADMIN_EMAIL` | Tài khoản đầu tiên được làm admin. Đăng ký email này, xác minh, bật đăng nhập hai lớp, rồi vào trang ban tổ chức, mục Tài khoản: thêm từng ban, cấp quyền cho người của ban đó |
 | `ALERT_EMAIL`, `SMTP_*` | Không đặt thì cảnh báo chỉ nằm trong Mailpit |
 | `HEARTBEAT_URL` | Cả máy chết thì chỉ dịch vụ canh nhịp tim bên ngoài báo được |
 
@@ -810,7 +811,7 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 - **Với v2b, thêm instance `inventory` chỉ để bền hơn, không nhanh hơn**: trần nằm ở Postgres.
 - **Vết request bị đứt** ở đường ghi sổ của v3 và ở các job nền ([ADR-0029](adr/0029-tracing.md)).
 - **Hòm thư hỏng thì không có cảnh báo nào tới**: mọi thư đi chung một tài khoản SMTP. Cả máy chết thì chỉ được báo nếu đã đặt `HEARTBEAT_URL`.
-- **Admin chưa có đăng nhập hai lớp**, và ban tổ chức muốn thêm người thì phải nhờ admin.
+- **Ban tổ chức muốn thêm người thì phải nhờ admin.**
 
 Danh sách đầy đủ ở [HANDOFF.md §10, "Việc tiếp theo"](../HANDOFF.md).
 
@@ -829,6 +830,7 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 | `403 sale-access-required` | Chưa có quyền ở presale hoặc Verified Fan | Nhập mã, hoặc chờ đợt sau |
 | `403 email-not-verified` | Tài khoản chưa xác minh email | Nhập mã trong thư, dùng token mới |
 | `403 not-your-event` | Sự kiện này không thuộc ban tổ chức của bạn, hoặc không tồn tại | Admin giao sự kiện cho ban đó |
+| `403 two-factor-not-set-up` | Admin chưa bật đăng nhập hai lớp ([ADR-0032](adr/0032-two-factor.md)) | Bật ở trang Tài khoản |
 | `403 account-locked` | Tài khoản bị khoá | Admin mở khoá ở trang ban tổ chức |
 | `422 orphan-seat` | Cách chọn để lại một ghế lẻ | Lấy thêm ghế trong `seatIds` hoặc dời sang bên |
 | `409 sold-out`, `409 seat-unavailable` | Hết vé, ghế đã mất | Chọn chỗ khác |

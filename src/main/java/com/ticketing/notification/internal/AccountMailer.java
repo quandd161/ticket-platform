@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import com.ticketing.identity.EmailCodeIssued;
 import com.ticketing.identity.PasswordChanged;
 import com.ticketing.identity.PasswordResetRequested;
+import com.ticketing.identity.TwoFactorChanged;
 import com.ticketing.notification.Notifications;
 import com.ticketing.notification.Notifications.Message;
 import com.ticketing.notification.Notifications.Priority;
@@ -41,5 +42,18 @@ class AccountMailer {
     void send(PasswordChanged e) {
         notifications.enqueue(List.of(new Message(e.userId(), Priority.HIGH, "password-changed:" + e.userId() + ":" + e.at().toEpochMilli(), "Mật khẩu đã được đổi",
                 "Mật khẩu của bạn vừa được đổi lúc %s, và mọi thiết bị đã bị đăng xuất. Không phải bạn thì hãy đặt lại mật khẩu ngay.".formatted(LocalTimes.format(e.at())), e.at(), null)));
+    }
+
+    @EventListener
+    void send(TwoFactorChanged e) {
+        String at = LocalTimes.format(e.at());
+        String[] mail = switch (e.what()) {
+            case TURNED_ON -> new String[] { "Đã bật đăng nhập hai lớp", "Tài khoản của bạn vừa bật đăng nhập hai lớp, hoặc chuyển nó sang điện thoại khác, lúc %s. Không phải bạn thì nhờ một quản trị viên khoá tài khoản ngay.".formatted(at) };
+            case TURNED_OFF -> new String[] { "Đã tắt đăng nhập hai lớp", "Đăng nhập hai lớp của bạn vừa được tắt lúc %s. Không phải bạn thì đổi mật khẩu và bật lại ngay.".formatted(at) };
+            case REMOVED_BY_ADMIN -> new String[] { "Quản trị viên đã gỡ đăng nhập hai lớp", "Quản trị viên vừa gỡ đăng nhập hai lớp khỏi tài khoản của bạn lúc %s, để bạn cài lại. Bạn không nhờ việc này thì đổi mật khẩu ngay.".formatted(at) };
+            case RECOVERY_CODE_USED -> new String[] { "Một mã dự phòng vừa được dùng", "Có người đăng nhập bằng mã dự phòng của bạn lúc %s. Còn %d mã. Không phải bạn thì đổi mật khẩu và cài lại đăng nhập hai lớp ngay.".formatted(at, e.codesLeft()) };
+            case BLOCKED -> new String[] { "Có người nhập sai mã đăng nhập nhiều lần", "Lúc %s có người nhập đúng mật khẩu của bạn nhưng sai mã đăng nhập 5 lần. Đăng nhập bị chặn 15 phút. Không phải bạn thì đổi mật khẩu ngay: họ đang biết mật khẩu cũ.".formatted(at) };
+        };
+        notifications.enqueue(List.of(new Message(e.userId(), Priority.HIGH, "two-factor:" + e.what() + ":" + e.userId() + ":" + e.at().toEpochMilli(), mail[0], mail[1], e.at(), null)));
     }
 }

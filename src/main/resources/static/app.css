@@ -88,6 +88,8 @@ input[type=checkbox] { width: 22px; min-height: 22px; flex: none; margin: 0; }
 .box { background: var(--field); border-radius: 8px; padding: 18px; margin-bottom: 16px; }
 .err { color: var(--red); font-weight: 600; }
 .qr { width: min(280px, 100%); display: block; background: #fff; border-radius: 6px; }
+.codes { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .04em; overflow-wrap: anywhere; }
+ul.codes { columns: 2; list-style: none; font-size: 18px; line-height: 2; }
 details { border-top: 1px solid var(--line); padding: 10px 0; }
 summary { cursor: pointer; font-weight: 650; min-height: 32px; }
 details > :not(summary) { margin-top: 10px; }

@@ -42,8 +42,13 @@ export async function act(el, run) {
   toastBox.textContent = '';   // thông báo của bước trước
   try { await run(); } catch (e) { fail(e); } finally { el.disabled = false; }
 }
-function fail(e) {
+/** Lỗi mà cách chữa nằm ở một trang khác: mở trang đó, xong thì quay lại. */
+export function detour(e) {
   if (e.type === 'email-not-verified' || e.type === 'unauthenticated') signIn();
+  if (e.type === 'two-factor-not-set-up') away('#/twofactor');
+}
+function fail(e) {
+  detour(e);
   if (!(e instanceof Error) || e.status === undefined) console.error(e);
   toast(e.message);
 }
@@ -72,14 +77,14 @@ export async function open() {
     if (!mine.alive) return;
     if (e.status === undefined) console.error(e);
     put(main, band(h('h1', {}, e.status === 404 ? 'Không tìm thấy' : 'Chưa tải được'), h('p', { class: 'err' }, e.message), button('Thử lại', open)));
-    if (e.type === 'unauthenticated') signIn();
+    detour(e);
   }
 }
 export const go = (hash) => { if (location.hash === hash) open(); else location.hash = hash; };
 /** Trang ban tổ chức cũng đăng nhập ở trang mua vé, xong thì quay lại. */
-export function signIn() {
-  if (!/^#\/(login|verify)/.test(location.hash)) sessionStorage.setItem('back', location.pathname + location.hash);
-  const to = session.get() ? '#/verify' : '#/login';
+export function signIn() { away(session.get() ? '#/verify' : '#/login'); }
+function away(to) {
+  if (!/^#\/(login|verify|twofactor)/.test(location.hash)) sessionStorage.setItem('back', location.pathname + location.hash);
   if (location.pathname === '/') go(to); else location.href = `/${to}`;
 }
 export const signedIn = () => { const s = session.get(); if (!s) signIn(); return s; };
