@@ -51,11 +51,17 @@ cache được mãi; availability nhỏ và đổi liên tục.
 
 ## 2. Catalog (admin, P1)
 
+**Ai gọi được `/api/admin/**`** (ADR-0031): `ADMIN` gọi được tất cả. `ORGANIZER` chỉ đụng được sự kiện, suất diễn, khu giá, vé của ban mình, của ban khác thì `403 not-your-event`.
+Các API về tài khoản, ban tổ chức, đối chiếu sao kê và `resale/payouts` thì `ORGANIZER` nhận `403 admin-only`. Chế độ dev không kiểm tra.
+
 | Method | Path | Mô tả |
 |---|---|---|
 | POST | `/api/admin/venues` | Tạo venue + sections (+ sinh ghế theo hàng/số ghế, tối đa 200.000 ghế mỗi khu) |
 | GET | `/api/admin/venues` | 200 địa điểm mới nhất kèm các khu |
-| POST | `/api/admin/events` | Tạo event |
+| POST | `/api/admin/events` | Tạo event. Admin gửi `organizerId` để giao cho một ban, hoặc `organizer` là tên tự gõ. Ban tổ chức tự tạo thì event thuộc về họ |
+| GET | `/api/admin/events` | Các event mình quản lý, mới nhất trước |
+| PUT | `/api/admin/events/{eventId}/organizer` | Chỉ admin. `{ "organizerId" }` giao event cho một ban, `null` là thu lại. Có tác dụng ngay |
+| GET, POST | `/api/admin/organizers` | Chỉ admin. Các ban và người của từng ban; thêm ban `{ "name" }`. `409 organizer-exists` |
 | POST | `/api/admin/performances` | Tạo suất, khu giá, gán ghế/khu GA vào khu giá, **khởi tạo inventory** |
 | POST | `/api/admin/performances/{perfId}/sale-phases` | Tạo đợt bán `{kind, startsAt, endsAt, perUserLimit}`. `kind`: `GENERAL` (mặc định), `PRESALE` (thêm `accessCode`), `VERIFIED_FAN` (thêm `registrationEndsAt`, `winnerCount`). `409 sale-phase-overlap` nếu chồng giờ với đợt khác |
 | PUT | `/api/admin/performances/{perfId}/sale-phases/{id}` | Sửa đợt chưa mở, hoặc đổi giờ đóng của đợt đang mở. Cùng các trường trên trừ `kind`; `accessCode`, `registrationEndsAt`, `winnerCount` bỏ trống là giữ nguyên. `409 lottery-drawn`. Từ 10 giây trước giờ mở thì chỉ `endsAt` được khác, còn lại `409 sale-phase-started`; `endsAt` đã qua là đóng ngay; đợt đã đóng thì `409 sale-phase-ended` |
@@ -76,8 +82,8 @@ cache được mãi; availability nhỏ và đổi liên tục.
 | POST | `/api/auth/reset-password` | `{ "email", "code", "password" }` → phiên mới, email coi như đã xác minh. `422 wrong-code` |
 | POST | `/api/auth/change-password` | `{ "currentPassword", "newPassword" }` → phiên mới, mọi phiên cũ hết hiệu lực. `422 wrong-password` |
 | POST | `/api/auth/logout-everywhere` | Mọi token đã cấp hết hiệu lực sau tối đa khoảng 2 giây → `204` |
-| GET | `/api/admin/users?email=`, `/api/admin/users/{id}` | `{ "id", "email", "role", "emailVerified", "locked", "createdAt" }` |
-| PUT | `/api/admin/users/{id}/role` | `{ "role": "USER" \| "ADMIN" \| "GATE" }`. `409 own-account` |
+| GET | `/api/admin/users?email=`, `/api/admin/users/{id}` | `{ "id", "email", "role", "emailVerified", "locked", "createdAt", "organizerId", "organizer" }`, hai trường cuối chỉ có khi thuộc một ban |
+| PUT | `/api/admin/users/{id}/role` | `{ "role": "USER" \| "ADMIN" \| "ORGANIZER" \| "GATE", "organizerId" }`. `ORGANIZER` phải có `organizerId`, `GATE` thì tuỳ. `409 own-account` |
 | PUT, DELETE | `/api/admin/users/{id}/lock` | Khoá, mở khoá. `409 own-account` |
 | POST | `/api/sale-phases/{id}/access` | Presale: nhập mã `{accessCode}` một lần → `204`. `403 invalid-access-code` |
 | POST, GET | `/api/sale-phases/{id}/registration` | Verified Fan: đăng ký (cần `X-Device-Id`) / xem kết quả → `{ "status": "PENDING" \| "WON" \| "LOST" }`. `409 registration-closed` |
@@ -213,7 +219,7 @@ Mã QR là base64url của 109 byte: phiên bản (1) ‖ `keyId` (4) ‖ id vé
 
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/admin/vouchers` | `{code, percentOff \| amountOff, maxDiscount, minOrderAmount, performanceId, startsAt, endsAt, total}` |
+| POST | `/api/admin/vouchers` | `{code, percentOff \| amountOff, maxDiscount, minOrderAmount, performanceId, startsAt, endsAt, total}`. Ban tổ chức phải ghi `performanceId` của mình |
 | GET | `/api/admin/vouchers/{code}` | Cả `remaining` |
 | POST | `/api/admin/tickets/{ticketId}/revoke` | Thu hồi vé. `409 ticket-already-used` |
 | GET | `/api/admin/performances/{perfId}/gate-report` | Số vé đã phát, đã vào, bị thu hồi, và các sự cố của máy offline |
@@ -287,7 +293,7 @@ Suất diễn đã huỷ: giữ vé trả `403 sale-not-open`; checkout, mở th
 |---|---|---|
 | GET | `/actuator/prometheus` | Metrics |
 | GET | `/actuator/health` | Health |
-| GET | `/api/admin/dashboard/performances` | Số liệu bán vé của mọi suất diễn, gần thời gian thực (service `dashboard`, cổng riêng, ADR-0020) |
+| GET | `/api/admin/dashboard/performances` | Số liệu bán vé của các suất diễn mình quản lý, gần thời gian thực (service `dashboard`, cổng riêng, ADR-0020) |
 | GET | `/api/admin/dashboard/performances/{perfId}?minutes=60` | Tổng, từng khu giá, doanh thu theo phút, và nhịp CDC gần nhất để biết số liệu có đang trễ không |
 | GET | `/dashboard` | Trang xem trên trình duyệt (service `dashboard`) |
 | GET | `/api/admin/invariants/{perfId}` | Chạy các câu kiểm tra invariant, trả JSON (giống `scripts/check-invariants.sql`) |

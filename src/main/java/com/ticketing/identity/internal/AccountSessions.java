@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.ticketing.identity.EndedSessions;
 import com.ticketing.shared.BusinessException;
 
@@ -21,11 +22,15 @@ class AccountSessions implements EndedSessions {
 
     private static final Logger log = LoggerFactory.getLogger(AccountSessions.class);
 
-    /** @param emailVerified chưa thì gọi {@code verify-email} rồi dùng token mới: token này không giữ được vé */
-    record Session(long userId, String accessToken, Instant expiresAt, boolean emailVerified, String role) {
+    /**
+     * @param emailVerified chưa thì gọi {@code verify-email} rồi dùng token mới: token này không giữ được vé
+     * @param organizer     tên ban tổ chức của người này
+     */
+    record Session(long userId, String accessToken, Instant expiresAt, boolean emailVerified, String role,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String organizer) {
     }
 
-    private record Row(String role, boolean verified, int generation, boolean locked) {
+    private record Row(String role, boolean verified, int generation, boolean locked, Long organizerId, String organizer) {
     }
 
     private final JdbcClient jdbc;
@@ -43,20 +48,22 @@ class AccountSessions implements EndedSessions {
     /** Bên gọi đã xác thực người này. */
     Session open(long userId) {
         appointFirstAdmin(userId);
-        Row a = jdbc.sql("SELECT role, email_verified_at IS NOT NULL, session_generation, locked_at IS NOT NULL FROM user_account WHERE id = ?").param(userId)
-                .query((rs, i) -> new Row(rs.getString(1), rs.getBoolean(2), rs.getInt(3), rs.getBoolean(4))).optional()
+        Row a = jdbc.sql("""
+                SELECT u.role, u.email_verified_at IS NOT NULL, u.session_generation, u.locked_at IS NOT NULL, o.id, o.name
+                FROM user_account u LEFT JOIN organizer o ON o.id = u.organizer_id WHERE u.id = ?""").param(userId)
+                .query((rs, i) -> new Row(rs.getString(1), rs.getBoolean(2), rs.getInt(3), rs.getBoolean(4), rs.getObject(5, Long.class), rs.getString(6))).optional()
                 .orElseThrow(() -> BusinessException.unauthenticated("This account does not exist"));
         if (a.locked()) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "account-locked", "This account is locked, contact support");
         }
-        var token = tokens.issue(new Tokens.Identity(userId, a.role(), a.verified(), a.generation()));
-        return new Session(userId, token.accessToken(), token.expiresAt(), a.verified(), a.role());
+        var token = tokens.issue(new Tokens.Identity(userId, a.role(), a.verified(), a.generation(), a.organizerId()));
+        return new Session(userId, token.accessToken(), token.expiresAt(), a.verified(), a.role(), a.organizer());
     }
 
     /** Hệ thống mới chưa có admin nào để cấp quyền cho ai: chủ của {@code ADMIN_EMAIL} là người đầu tiên. */
     private void appointFirstAdmin(long userId) {
         if (!props.adminEmail().isBlank() && jdbc.sql("""
-                UPDATE user_account SET role = 'ADMIN' WHERE id = ? AND email = lower(?) AND email_verified_at IS NOT NULL AND role <> 'ADMIN'""")
+                UPDATE user_account SET role = 'ADMIN', organizer_id = NULL WHERE id = ? AND email = lower(?) AND email_verified_at IS NOT NULL AND role <> 'ADMIN'""")
                 .params(userId, props.adminEmail().strip()).update() == 1) {
             log.warn("Account {} is now an admin (ticketing.identity.admin-email)", userId);
         }

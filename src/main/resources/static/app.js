@@ -429,5 +429,5 @@ async function ticket(id, p) {
 }
 
 start({ '': home, event, show, hold, order, resale, tickets, ticket, login, forgot, verify, account }, (s) => [h('a', { href: '#/' }, 'Sự kiện'), h('a', { href: '#/tickets' }, 'Vé của tôi'),
-  s?.role === 'ADMIN' && h('a', { href: '/admin.html' }, 'Ban tổ chức'),
+  ['ADMIN', 'ORGANIZER'].includes(s?.role) && h('a', { href: '/admin.html' }, 'Quản lý'),
   s ? h('a', { href: '#/account' }, 'Tài khoản') : h('a', { href: '#/login' }, 'Đăng nhập')]);

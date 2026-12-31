@@ -28,6 +28,7 @@ public class IdentityFilter extends OncePerRequestFilter {
 
     static final String USER_HEADER = "X-User-Id";
     static final String ROLE_ATTRIBUTE = IdentityFilter.class.getName() + ".role";
+    static final String ORGANIZER_ATTRIBUTE = IdentityFilter.class.getName() + ".organizer";
     static final String VERIFIED_ATTRIBUTE = IdentityFilter.class.getName() + ".verified";
 
     private final Tokens tokens;
@@ -64,6 +65,7 @@ public class IdentityFilter extends OncePerRequestFilter {
             return;
         }
         request.setAttribute(ROLE_ATTRIBUTE, who.role());
+        request.setAttribute(ORGANIZER_ATTRIBUTE, who.organizerId());
         request.setAttribute(VERIFIED_ATTRIBUTE, who.verified());
         chain.doFilter(new WithUser(request, Long.toString(who.userId())), response);
     }

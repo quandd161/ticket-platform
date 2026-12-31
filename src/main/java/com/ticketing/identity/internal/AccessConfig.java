@@ -1,14 +1,27 @@
 package com.ticketing.identity.internal;
 
-import java.util.Set;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import com.ticketing.identity.ForOrganizers;
+import com.ticketing.identity.OrganizerLookup;
+import com.ticketing.identity.OrganizerScope;
 import com.ticketing.shared.BusinessException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,9 +37,11 @@ class AccessConfig implements WebMvcConfigurer {
 
     private final IdentityProperties props;
     private final RateLimiter limiter;
+    private final ObjectProvider<OrganizerLookup> lookup;
 
-    AccessConfig(IdentityProperties props, RateLimiter limiter) {
+    AccessConfig(IdentityProperties props, RateLimiter limiter, ObjectProvider<OrganizerLookup> lookup) {
         this.props = props;
+        this.lookup = lookup;
         this.limiter = limiter;
         if (props.trustUserHeader()) {
             LoggerFactory.getLogger(AccessConfig.class)
@@ -37,10 +52,11 @@ class AccessConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         if (!props.trustUserHeader()) {
+            // ORGANIZER thì chỉ các API có @ForOrganizers, với sự kiện của mình (ADR-0031).
             // mock-gateway và mock-mail giả lập hệ thống ngoài; điều khiển chúng và đọc thư của mọi người là việc của admin
-            registry.addInterceptor(new RoleOnly("ADMIN")).addPathPatterns("/api/admin/**", "/mock-gateway/config", "/mock-mail/config",
+            registry.addInterceptor(new ManagersOnly(false)).addPathPatterns("/api/admin/**", "/mock-gateway/config", "/mock-mail/config",
                     "/mock-mail/inbox").order(0);
-            registry.addInterceptor(new RoleOnly("GATE", "ADMIN")).addPathPatterns("/api/gate/**").order(0);
+            registry.addInterceptor(new ManagersOnly(true)).addPathPatterns("/api/gate/**").order(0);
             registry.addInterceptor(new VerifiedOnly()).addPathPatterns(TAKES_TICKETS).order(0);
         }
         registry.addInterceptor(limiter).addPathPatterns("/api/**").order(20);
@@ -58,10 +74,44 @@ class AccessConfig implements WebMvcConfigurer {
         }
     }
 
-    private record RoleOnly(Set<String> allowed) implements HandlerInterceptor {
+    /** Controller hỏi {@link OrganizerScope} thì nhận đúng giới hạn của người gọi. Không rõ người gọi là ai thì ném lỗi, không coi là admin. */
+    @Override
+    public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
+        resolvers.add(new HandlerMethodArgumentResolver() {
+            @Override
+            public boolean supportsParameter(MethodParameter parameter) {
+                return parameter.getParameterType() == OrganizerScope.class;
+            }
 
-        RoleOnly(String... roles) {
-            this(Set.of(roles));
+            @Override
+            public OrganizerScope resolveArgument(MethodParameter parameter, ModelAndViewContainer mav, NativeWebRequest web, WebDataBinderFactory binder) {
+                return scope(web.getNativeRequest(HttpServletRequest.class)).orElseThrow(() -> new IllegalStateException("No role checked this request"));
+            }
+        });
+    }
+
+    /** @return rỗng nếu người này không quản lý gì */
+    private Optional<OrganizerScope> scope(HttpServletRequest request) {
+        if (props.trustUserHeader() || "ADMIN".equals(request.getAttribute(IdentityFilter.ROLE_ATTRIBUTE))) {
+            return Optional.of(OrganizerScope.EVERYTHING);
+        }
+        boolean gate = "GATE".equals(request.getAttribute(IdentityFilter.ROLE_ATTRIBUTE));
+        if (!gate && !"ORGANIZER".equals(request.getAttribute(IdentityFilter.ROLE_ATTRIBUTE))) {
+            return Optional.empty();
+        }
+        if (request.getAttribute(IdentityFilter.ORGANIZER_ATTRIBUTE) instanceof Long organizer) {
+            return Optional.of(OrganizerScope.of(organizer, lookup::getObject));
+        }
+        return gate ? Optional.of(OrganizerScope.EVERYTHING) : Optional.empty();
+    }
+
+    /** @param gate API của máy quét: tài khoản GATE cũng vào được */
+    private final class ManagersOnly implements HandlerInterceptor {
+
+        private final boolean gate;
+
+        ManagersOnly(boolean gate) {
+            this.gate = gate;
         }
 
         @Override
@@ -70,9 +120,24 @@ class AccessConfig implements WebMvcConfigurer {
             if (role == null) {
                 throw BusinessException.unauthenticated("Sign in first");
             }
-            if (!(role instanceof String r) || !allowed.contains(r)) {
-                throw allowed.contains("GATE") ? new BusinessException(HttpStatus.FORBIDDEN, "gate-only", "This needs a gate scanner account")
-                        : new BusinessException(HttpStatus.FORBIDDEN, "admin-only", "This needs an admin account");
+            var scope = gate || !role.equals("GATE") ? scope(request) : Optional.<OrganizerScope>empty();
+            if (scope.isPresent() && (!scope.get().limited() || check(scope.get(), request, handler))) {
+                return true;
+            }
+            throw gate ? new BusinessException(HttpStatus.FORBIDDEN, "gate-only", "This needs a gate scanner account")
+                    : new BusinessException(HttpStatus.FORBIDDEN, "admin-only", "This needs an admin account");
+        }
+
+        /** @return false nếu API này không dành cho ban tổ chức */
+        private boolean check(OrganizerScope scope, HttpServletRequest request, Object handler) {
+            var mark = handler instanceof HandlerMethod m ? m.getMethodAnnotation(ForOrganizers.class) : null;
+            if (mark == null) {
+                return false;
+            }
+            var ids = OwnedIds.in((Map<?, ?>) request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE));
+            ids.forEach(scope::require);
+            if (ids.isEmpty() && !mark.shared() && !OwnedIds.asksItself((HandlerMethod) handler)) {
+                throw new IllegalStateException("Nothing checks who owns what " + handler + " touches");
             }
             return true;
         }

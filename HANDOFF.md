@@ -466,20 +466,32 @@ Không đo, theo yêu cầu của user. Migration `V26` (thêm một cột, tự
 - Trang mua vé đang mở sẵn thì thấy đợt vừa được kéo dài hoặc vừa đóng khi người mua bấm giữ vé. Đã thử bằng Chrome.
 - Còn hở: kết thúc đợt không tắt phòng chờ; người đang mở trang chỉ biết giờ mới khi bấm.
 
+### Đã xong (phiên 2026-12-31, phần 6 — mỗi ban tổ chức chỉ quản lý sự kiện của mình)
+
+Không đo, theo yêu cầu của user. ADR-0031, migration `V27`. Tổng 477 test pass.
+
+- Role `ORGANIZER` gắn với một ban (`organizer`), sự kiện thuộc về một ban qua `event.organizer_id`. Sự kiện có từ trước chưa thuộc ban nào nên chỉ admin quản lý, tới khi admin giao ở trang sự kiện.
+- `/api/admin/**` mặc định chỉ admin; `@ForOrganizers` mở cho ban tổ chức, và interceptor so chủ của `eventId`/`performanceId`/`priceZoneId`. `OrganizerAccessTests` gọi thử mọi API từ danh sách của Spring.
+- Chỉ admin: tài khoản, ban tổ chức, giao sự kiện, đối chiếu sao kê, duyệt hoàn khoản lệch, duyệt khoản trả người bán lại. Ban tổ chức tự huỷ được suất của mình.
+- Giao hay thu lại sự kiện có tác dụng ngay; đổi quyền thì phiên cũ kết thúc sau khoảng 2 giây. Tài khoản `GATE` cũ vẫn quét mọi sự kiện, gắn với ban thì chỉ quét vé của ban đó.
+- Đã thử bằng Chrome ở chế độ thật (`TRUST_USER_HEADER=false`), và dashboard với Debezium thật. Chế độ dev không kiểm tra quyền.
+- **Máy khác sau khi pull:** đang chạy dashboard thì chạy `scripts/dashboard.sh down` rồi `up`; chỉ `up` thì sự kiện đã giao trước đó không có chủ ở dashboard.
+- Còn hở: chưa đổi tên hay xoá được ban; bản nhiều vùng thì mỗi cụm có danh sách ban riêng.
+
 ### Việc tiếp theo
 
 1. **Các phần chức năng ở §7 đã xong**, kể cả ba phần mở rộng và UI tối giản. Việc hoãn lại là đo: chi phí của tracing khi bật, của luật ghế lẻ và của `ticket_user_idx` lúc phát vé;
    cảnh báo và breaker lúc cổng chết giữa bão. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: hòm thư SMTP hỏng thì không cảnh báo nào tới (ADR-0030); mọi admin thấy mọi sự kiện, chưa có đăng nhập hai lớp; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
+3. Còn hở, chưa làm: hòm thư SMTP hỏng thì không cảnh báo nào tới (ADR-0030); admin chưa có đăng nhập hai lớp; ban tổ chức chưa tự thêm người của mình; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
 4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; bản nhiều vùng chưa đo đông đúng lúc chuyển vùng, và `app` ở đó chết thì không tự bật lại;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.
 5. Còn hở từ P6: máy quét offline không biết vé đã dùng ở cổng khác; tốc độ gửi thư tính theo từng instance; dashboard Grafana chưa có panel cho P6; chưa đo voucher khi Postgres có hơn 2 CPU.
 6. Còn hở từ P7: v3 vẫn mất hold khi Redis failover (sao chép bất đồng bộ); chuyển sang replica là do script, chưa có Sentinel/Patroni; vết request đứt ở đường ghi sổ v3 và ở job nền;
-   dashboard chưa phân quyền theo ban tổ chức và chưa có panel Grafana; bản tách tốn CPU Postgres nhiều hơn mà chưa rõ vì sao; job gửi thư hỏi DB 20 lần/giây lúc không có thư.
+   dashboard chưa có panel Grafana; bản tách tốn CPU Postgres nhiều hơn mà chưa rõ vì sao; job gửi thư hỏi DB 20 lần/giây lúc không có thư.
 7. Còn hở từ resale: chưa giới hạn số vé một người được tặng; giới hạn vé mua lại tính riêng với đợt bán chính;
    chưa đo chợ trăm nghìn tin.
 8. Còn hở từ giá động: chu kỳ đầu sau khi mở bán giá bị hạ oan vì đếm vé từ lúc checkout chứ không từ lúc giữ; chưa đo khi tách service hay nhiều instance.

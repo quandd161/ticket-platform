@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ticketing.changes.internal.ChangeRepository.Change;
 import com.ticketing.changes.internal.ChangeRepository.Return;
 import com.ticketing.changes.internal.ChangeRepository.Window;
+import com.ticketing.identity.ForOrganizers;
 import com.ticketing.shared.BusinessException;
 
 @RestController
@@ -51,23 +52,27 @@ class ChangeController {
     // ---------- ban tổ chức ----------
 
     /** 202: đã ngừng bán; hoàn tiền chạy tiếp ở phía sau, xem {@code doneAt} ở {@link #changes}. */
+    @ForOrganizers
     @PostMapping("/api/admin/performances/{performanceId}/cancel")
     @ResponseStatus(HttpStatus.ACCEPTED)
     Change cancel(@PathVariable long performanceId, @RequestHeader("X-User-Id") long admin, @RequestBody CancelRequest req) {
         return changes.cancel(performanceId, req.reason(), admin);
     }
 
+    @ForOrganizers
     @PostMapping("/api/admin/performances/{performanceId}/reschedule")
     @ResponseStatus(HttpStatus.ACCEPTED)
     Change reschedule(@PathVariable long performanceId, @RequestHeader("X-User-Id") long admin, @RequestBody RescheduleRequest req) {
         return changes.reschedule(performanceId, req.startsAt(), req.refundUntil(), req.reason(), admin);
     }
 
+    @ForOrganizers
     @GetMapping("/api/admin/performances/{performanceId}/changes")
     Changes changes(@PathVariable long performanceId) {
         return new Changes(repo.ofPerformance(performanceId));
     }
 
+    @ForOrganizers
     @PutMapping("/api/admin/performances/{performanceId}/refund-window")
     Window openWindow(@PathVariable long performanceId, @RequestBody WindowRequest req) {
         return changes.openWindow(performanceId, req.closesAt(), req.feePercent() == null ? 0 : req.feePercent());

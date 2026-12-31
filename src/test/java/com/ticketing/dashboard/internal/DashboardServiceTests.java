@@ -36,6 +36,8 @@ import org.springframework.web.client.RestClient;
 import org.testcontainers.redpanda.RedpandaContainer;
 
 import com.ticketing.RedisKafkaContainers;
+import com.ticketing.identity.OrganizerLookup;
+import com.ticketing.identity.OrganizerScope;
 
 /** Service dashboard thật với Kafka thật. Test tự gửi message thay Debezium; đường đi từ Postgres được kiểm tra ở scripts/bench-dashboard.sh. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -68,6 +70,8 @@ class DashboardServiceTests {
     RedpandaContainer redpanda;
     @Autowired
     ApplicationContext context;
+    @Autowired
+    DashboardController controller;
 
     private ResponseEntity<Map> get(String path) {
         return RestClient.builder().baseUrl("http://localhost:" + port).defaultStatusHandler(s -> true, (q, r) -> { }).build()
@@ -95,7 +99,7 @@ class DashboardServiceTests {
         try (var producer = producer()) {
             for (var row : List.of(
                     List.of("venue", "{\"id\":3}", "{\"id\":3,\"name\":\"Mỹ Đình\"}"),
-                    List.of("event", "{\"id\":2}", "{\"id\":2,\"name\":\"Concert\"}"),
+                    List.of("event", "{\"id\":2}", "{\"id\":2,\"name\":\"Concert\",\"organizer_id\":5}"),
                     List.of("performance", "{\"id\":7}", "{\"id\":7,\"event_id\":2,\"venue_id\":3,\"starts_at\":\"2026-12-30T12:00:00Z\"}"),
                     List.of("price_zone", "{\"id\":9}", "{\"id\":9,\"name\":\"VIP\",\"price\":4000}"),
                     List.of("cdc_heartbeat", "{\"id\":1}", "{\"id\":1,\"at\":\"%s\"}".formatted(minute)))) {
@@ -121,6 +125,11 @@ class DashboardServiceTests {
         assertThat((List<Map>) detail.get("minutes")).singleElement().satisfies(m -> assertThat(m).containsEntry("orders", 300));
         assertThat(Instant.parse((String) detail.get("sourceAliveAt"))).isEqualTo(minute);
         assertThat(get("/api/admin/dashboard/performances/8").getStatusCode().value()).isEqualTo(404);
+
+        assertThat(controller.overview(OrganizerScope.EVERYTHING).performances()).hasSize(1);
+        assertThat(controller.overview(OrganizerScope.of(5, () -> controller)).performances()).hasSize(1);
+        assertThat(controller.overview(OrganizerScope.of(6, () -> controller)).performances()).isEmpty();
+        assertThat(controller.organizerOf(OrganizerLookup.Kind.PERFORMANCE, 8)).isEmpty();
 
         // Không compact thì Kafka xoá đơn cũ sau vài ngày, và dựng lại dashboard sẽ ra số thiếu
         try (var admin = AdminClient.create(Map.of("bootstrap.servers", redpanda.getBootstrapServers()))) {

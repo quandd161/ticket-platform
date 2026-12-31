@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ticketing.campaign.CampaignApi;
 import com.ticketing.campaign.SalePhase;
 import com.ticketing.identity.EndedSessions;
+import com.ticketing.identity.OrganizerLookup;
 import com.ticketing.inventory.HoldExpiryGuard;
 
 /** Những gì inventory và queue cần hỏi core. */
@@ -23,11 +24,13 @@ class CoreEndpoints {
     private final CampaignApi campaign;
     private final List<HoldExpiryGuard> guards;
     private final EndedSessions sessions;
+    private final OrganizerLookup organizers;
 
-    CoreEndpoints(CampaignApi campaign, List<HoldExpiryGuard> guards, EndedSessions sessions) {
+    CoreEndpoints(CampaignApi campaign, List<HoldExpiryGuard> guards, EndedSessions sessions, OrganizerLookup organizers) {
         this.campaign = campaign;
         this.guards = guards;
         this.sessions = sessions;
+        this.organizers = organizers;
     }
 
     @GetMapping("/internal/performances/{performanceId}/sale-phases")
@@ -38,6 +41,15 @@ class CoreEndpoints {
     @GetMapping("/internal/sale-phases/{salePhaseId}/access/{userId}")
     boolean hasAccess(@PathVariable long salePhaseId, @PathVariable long userId) {
         return campaign.hasAccess(salePhaseId, userId);
+    }
+
+    /** @param organizerId null: không có thứ này, hoặc chưa giao cho ai */
+    record EventOrganizer(Long organizerId) {
+    }
+
+    @GetMapping("/internal/organizer-of/{kind}/{id}")
+    EventOrganizer organizerOf(@PathVariable OrganizerLookup.Kind kind, @PathVariable long id) {
+        return new EventOrganizer(organizers.organizerOf(kind, id).orElse(null));
     }
 
     @GetMapping("/internal/ended-sessions")

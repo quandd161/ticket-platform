@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.ticketing.identity.Organizers;
 import com.ticketing.shared.BusinessException;
 
 /** Cấp quyền và khoá tài khoản. Cả hai đều kết thúc các phiên đang mở: token cũ còn mang quyền cũ. */
@@ -25,24 +27,28 @@ import com.ticketing.shared.BusinessException;
 class AccountAdmin {
 
     private static final Logger log = LoggerFactory.getLogger(AccountAdmin.class);
-    private static final Set<String> ROLES = Set.of("USER", "ADMIN", "GATE");
+    private static final Set<String> ROLES = Set.of("USER", "ADMIN", "ORGANIZER", "GATE");
 
-    record Account(long id, String email, String role, boolean emailVerified, boolean locked, Instant createdAt) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Account(long id, String email, String role, boolean emailVerified, boolean locked, Instant createdAt, Long organizerId, String organizer) {
     }
 
-    record RoleRequest(String role) {
+    /** @param organizerId bắt buộc với {@code ORGANIZER}. Với {@code GATE}: trống = quét được vé của mọi sự kiện */
+    record RoleRequest(String role, Long organizerId) {
     }
 
     private final JdbcClient jdbc;
     private final AccountSessions sessions;
     private final EndedSessionCache ended;
     private final TransactionTemplate tx;
+    private final Organizers organizers;
 
-    AccountAdmin(JdbcClient jdbc, AccountSessions sessions, EndedSessionCache ended, TransactionTemplate tx) {
+    AccountAdmin(JdbcClient jdbc, AccountSessions sessions, EndedSessionCache ended, TransactionTemplate tx, Organizers organizers) {
         this.jdbc = jdbc;
         this.sessions = sessions;
         this.ended = ended;
         this.tx = tx;
+        this.organizers = organizers;
     }
 
     @GetMapping("/api/admin/users")
@@ -58,9 +64,16 @@ class AccountAdmin {
     @PutMapping("/api/admin/users/{userId}/role")
     Account setRole(@PathVariable long userId, @RequestHeader("X-User-Id") long admin, @RequestBody RoleRequest req) {
         if (req.role() == null || !ROLES.contains(req.role())) {
-            throw BusinessException.invalid("role must be one of USER, ADMIN, GATE");
+            throw BusinessException.invalid("role must be one of USER, ADMIN, ORGANIZER, GATE");
         }
-        return change(userId, admin, "role = ?", "role " + req.role(), req.role());
+        Long organizer = req.organizerId();
+        if (organizer == null ? req.role().equals("ORGANIZER") : !req.role().equals("ORGANIZER") && !req.role().equals("GATE")) {
+            throw BusinessException.invalid("organizerId is required for ORGANIZER, optional for GATE, and not used for other roles");
+        }
+        if (organizer != null) {
+            organizers.name(organizer).orElseThrow(() -> BusinessException.notFound("organizer", organizer));
+        }
+        return change(userId, admin, "role = ?, organizer_id = ?", "role " + req.role() + (organizer == null ? "" : " of organizer " + organizer), req.role(), organizer);
     }
 
     @PutMapping("/api/admin/users/{userId}/lock")
@@ -89,8 +102,10 @@ class AccountAdmin {
     }
 
     private Account find(String column, Object value) {
-        return jdbc.sql("SELECT id, email, role, email_verified_at IS NOT NULL, locked_at IS NOT NULL, created_at FROM user_account WHERE " + column + " = ?").param(value)
-                .query((rs, i) -> new Account(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getBoolean(5), rs.getTimestamp(6).toInstant()))
+        return jdbc.sql("SELECT u.id, u.email, u.role, u.email_verified_at IS NOT NULL, u.locked_at IS NOT NULL, u.created_at, o.id, o.name"
+                + " FROM user_account u LEFT JOIN organizer o ON o.id = u.organizer_id WHERE u." + column + " = ?").param(value)
+                .query((rs, i) -> new Account(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getBoolean(5), rs.getTimestamp(6).toInstant(),
+                        rs.getObject(7, Long.class), rs.getString(8)))
                 .optional().orElseThrow(() -> BusinessException.notFound("user", value));
     }
 }

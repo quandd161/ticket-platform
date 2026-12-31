@@ -26,11 +26,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketing.dashboard.internal.Totals.Sales;
 import com.ticketing.dashboard.internal.Totals.Tickets;
+import com.ticketing.identity.ForOrganizers;
+import com.ticketing.identity.OrganizerLookup;
+import com.ticketing.identity.OrganizerScope;
 import com.ticketing.shared.BusinessException;
 
 /** Mọi câu trả lời lấy từ bảng tại chỗ: không DB, không gọi mạng, nên hỏi mỗi giây cũng rẻ. */
 @RestController
-class DashboardController {
+class DashboardController implements OrganizerLookup {
 
     private static final int MAX_LISTED = 100;
 
@@ -59,19 +62,26 @@ class DashboardController {
     record Minute(Instant minute, long orders, long revenue) {
     }
 
+    @ForOrganizers
     @GetMapping("/api/admin/dashboard/performances")
-    Overview overview() {
+    Overview overview(OrganizerScope scope) {
         List<Summary> all = new ArrayList<>();
         try (var rows = this.<Totals>store(DashboardTopology.PERFORMANCES).all()) {
-            rows.forEachRemaining(kv -> all.add(summary(Long.parseLong(kv.key), kv.value)));
+            rows.forEachRemaining(kv -> {
+                long id = Long.parseLong(kv.key);
+                if (scope.covers(Kind.PERFORMANCE, id)) {
+                    all.add(summary(id, kv.value));
+                }
+            });
         }
         return new Overview(sourceAliveAt(), all.stream().sorted(Comparator.comparingLong(Summary::revenue).reversed()
                 .thenComparing(Comparator.comparingLong(Summary::performanceId).reversed())).limit(MAX_LISTED).toList());
     }
 
     /** @param minutes số phút gần nhất; phút không bán được gì thì không có trong danh sách */
-    @GetMapping("/api/admin/dashboard/performances/{id}")
-    Detail detail(@PathVariable long id, @RequestParam(defaultValue = "60") int minutes) {
+    @ForOrganizers
+    @GetMapping("/api/admin/dashboard/performances/{performanceId}")
+    Detail detail(@PathVariable("performanceId") long id, @RequestParam(defaultValue = "60") int minutes) {
         Totals totals = this.<Totals>store(DashboardTopology.PERFORMANCES).get(Long.toString(id));
         if (totals == null) {
             if (reference("performance", id, Rows.Performance.class).isEmpty()) {
@@ -110,6 +120,16 @@ class DashboardController {
                 performance.map(Rows.Performance::startsAt).orElse(null), t.sales().orders(), t.sales().revenue(), t.sales().discount(),
                 zones.stream().mapToLong(Tickets.Zone::issued).sum(), zones.stream().mapToLong(Tickets.Zone::checkedIn).sum(),
                 zones.stream().mapToLong(Tickets.Zone::revoked).sum());
+    }
+
+    /** Bảng tại chỗ theo sau core một chút: vừa giao sự kiện cho ban khác thì đôi giây sau mới đổi. */
+    @Override
+    public Optional<Long> organizerOf(Kind kind, long id) {
+        return switch (kind) {
+            case EVENT -> reference("event", id, Rows.Event.class).map(Rows.Event::organizerId);
+            case PERFORMANCE -> reference("performance", id, Rows.Performance.class).flatMap(p -> organizerOf(Kind.EVENT, p.eventId()));
+            case PRICE_ZONE -> Optional.empty();
+        };
     }
 
     private Instant sourceAliveAt() {

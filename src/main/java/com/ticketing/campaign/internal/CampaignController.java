@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketing.campaign.SalePhase;
+import com.ticketing.identity.ForOrganizers;
 import com.ticketing.shared.BusinessException;
 
 /** Admin (P1 chưa có auth). Đọc đợt bán: xem GET /api/performances/{id}. */
@@ -34,6 +35,7 @@ class CampaignController {
             Instant registrationEndsAt, Integer winnerCount) {
     }
 
+    @ForOrganizers
     @PostMapping("/api/admin/performances/{performanceId}/sale-phases")
     @ResponseStatus(HttpStatus.CREATED)
     SalePhase create(@PathVariable long performanceId, @RequestBody CreateSalePhase req) {
@@ -50,6 +52,7 @@ class CampaignController {
     }
 
     /** Loại đợt không đổi được: xoá đi rồi tạo lại. Đợt đã mở thì chỉ đổi được {@code endsAt}, giờ đã qua là đóng ngay. */
+    @ForOrganizers
     @PutMapping("/api/admin/performances/{performanceId}/sale-phases/{salePhaseId}")
     SalePhase update(@PathVariable long performanceId, @PathVariable long salePhaseId, @RequestBody CampaignService.Edit req) {
         if (req.startsAt() == null || req.endsAt() == null) {
@@ -58,6 +61,7 @@ class CampaignController {
         return campaign.updatePhase(performanceId, salePhaseId, req);
     }
 
+    @ForOrganizers
     @DeleteMapping("/api/admin/performances/{performanceId}/sale-phases/{salePhaseId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@PathVariable long performanceId, @PathVariable long salePhaseId) {

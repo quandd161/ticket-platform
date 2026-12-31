@@ -33,6 +33,7 @@ import org.testcontainers.redpanda.RedpandaContainer;
 
 import com.ticketing.RedisKafkaContainers;
 import com.ticketing.TicketingPlatformApplication;
+import com.ticketing.identity.OrganizerLookup;
 import com.ticketing.inventory.HoldExpiryGuard;
 import com.ticketing.inventory.HoldSettlement;
 import com.ticketing.shared.Topics;
@@ -529,6 +530,19 @@ abstract class SplitFlowTests {
         assertThat(call(HttpMethod.POST, "/api/auth/logout-everywhere", USER, null, "Authorization", authorization).getStatusCode().value()).isEqualTo(204);
         await("refused at queue", () -> call(HttpMethod.GET, queueUrl, USER, null, "Authorization", authorization).getStatusCode().value() == 401);
         await("refused at inventory", () -> tryHold(1, "Authorization", authorization).getStatusCode().value() == 401);
+    }
+
+    /** Phòng chờ nằm ở queue, còn sự kiện của ai thì chỉ core biết. */
+    @Test
+    void queueAsksCoreWhoOwnsAnEvent() {
+        long organizer = id(post("/api/admin/organizers", Map.of("name", "Org " + System.nanoTime())));
+        var lookup = queue.getBean(OrganizerLookup.class);
+        assertThat(lookup.organizerOf(OrganizerLookup.Kind.PERFORMANCE, perf)).isEmpty();
+        long event = ((Number) call(HttpMethod.GET, "/api/performances/" + perf, USER, null).getBody().get("eventId")).longValue();
+        assertThat(call(HttpMethod.PUT, "/api/admin/events/" + event + "/organizer", USER, Map.of("organizerId", organizer)).getStatusCode().value()).isEqualTo(200);
+        assertThat(lookup.organizerOf(OrganizerLookup.Kind.PERFORMANCE, perf)).contains(organizer);
+        assertThat(lookup.organizerOf(OrganizerLookup.Kind.PERFORMANCE, 987_654_321)).isEmpty();
+        assertThat(core.getBean(OrganizerLookup.class).organizerOf(OrganizerLookup.Kind.EVENT, event)).contains(organizer);
     }
 
     @Test

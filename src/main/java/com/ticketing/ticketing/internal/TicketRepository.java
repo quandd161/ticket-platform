@@ -183,6 +183,10 @@ class TicketRepository {
                 .param(performanceId).query(Long.class).list();
     }
 
+    Optional<Long> performanceOf(UUID id) {
+        return jdbc.sql("SELECT performance_id FROM ticket WHERE id = ?").param(id).query(Long.class).optional();
+    }
+
     Optional<String> status(UUID id) {
         return jdbc.sql("SELECT status FROM ticket WHERE id = ?").param(id).query(String.class).optional();
     }

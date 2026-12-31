@@ -32,8 +32,13 @@ class Tokens {
     /**
      * @param verified   đã chứng minh là chủ của email, lúc nhận token
      * @param generation thế hệ phiên của tài khoản lúc nhận token
+     * @param organizerId ban tổ chức mà người này làm việc cho, chỉ với {@code ORGANIZER} và {@code GATE}. null = không thuộc ban nào
      */
-    record Identity(long userId, String role, boolean verified, int generation) {
+    record Identity(long userId, String role, boolean verified, int generation, Long organizerId) {
+
+        Identity(long userId, String role, boolean verified, int generation) {
+            this(userId, role, verified, generation, null);
+        }
     }
 
     private final JwtEncoder encoder;
@@ -58,8 +63,11 @@ class Tokens {
         Instant expiresAt = now.plus(props.tokenTtl());
         var claims = JwtClaimsSet.builder().subject(Long.toString(who.userId())).claim("role", who.role()).claim("verified", who.verified())
                 .claim("gen", who.generation()).issuedAt(now)
-                .expiresAt(expiresAt).build();
-        return new Issued(encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+                .expiresAt(expiresAt);
+        if (who.organizerId() != null) {
+            claims.claim("org", who.organizerId());
+        }
+        return new Issued(encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims.build()))
                 .getTokenValue(), expiresAt);
     }
 
@@ -67,7 +75,8 @@ class Tokens {
         try {
             Jwt jwt = decoder.decode(token);
             return new Identity(Long.parseLong(jwt.getSubject()), jwt.getClaimAsString("role"), Boolean.TRUE.equals(jwt.getClaimAsBoolean("verified")),
-                    jwt.getClaim("gen") instanceof Number gen ? gen.intValue() : 0);
+                    jwt.getClaim("gen") instanceof Number gen ? gen.intValue() : 0,
+                    jwt.getClaim("org") instanceof Number org ? org.longValue() : null);
         } catch (JwtException | NumberFormatException e) {
             throw BusinessException.unauthenticated("Invalid or expired token");
         }

@@ -42,7 +42,9 @@ final class Rows {
     record Performance(long id, long eventId, long venueId, Instant startsAt) {
     }
 
-    record Event(String name) {
+    /** @param organizerId null: chưa giao cho ai, hoặc dòng ghi vào Kafka trước khi có cột này */
+    @JsonNaming(SnakeCaseStrategy.class)
+    record Event(String name, Long organizerId) {
     }
 
     record Venue(String name) {

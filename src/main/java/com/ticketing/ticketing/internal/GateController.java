@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ticketing.identity.ForOrganizers;
+import com.ticketing.identity.OrganizerLookup.Kind;
+import com.ticketing.identity.OrganizerScope;
 import com.ticketing.shared.BusinessException;
 
 /** Cho máy quét (tài khoản GATE) và ban tổ chức (admin). */
@@ -43,16 +46,19 @@ class GateController {
     record Results(List<GateService.Outcome> results) {
     }
 
+    @ForOrganizers
     @GetMapping("/api/gate/performances/{performanceId}/bundle")
     Bundle bundle(@PathVariable long performanceId) {
         return new Bundle(performanceId, clock.instant(), signer.verificationKeys(), repo.dead(performanceId));
     }
 
+    @ForOrganizers
     @PostMapping("/api/gate/check-ins")
-    Results checkIn(@RequestBody CheckIns r) {
+    Results checkIn(OrganizerScope scope, @RequestBody CheckIns r) {
         if (r.performanceId() == null || r.device() == null || r.device().isBlank() || r.device().length() > 100) {
             throw BusinessException.invalid("performanceId and device (1 to 100 characters) are required");
         }
+        scope.require(Kind.PERFORMANCE, r.performanceId());
         if (r.scans() == null || r.scans().isEmpty() || r.scans().size() > MAX_SCANS) {
             throw BusinessException.invalid("scans must have 1 to " + MAX_SCANS + " items");
         }
@@ -65,14 +71,19 @@ class GateController {
         return new Results(gate.checkIn(r.performanceId(), r.device(), r.scans()));
     }
 
+    @ForOrganizers
     @GetMapping("/api/admin/performances/{performanceId}/gate-report")
     TicketRepository.GateReport report(@PathVariable long performanceId) {
         return repo.report(performanceId);
     }
 
     /** Thu hồi vé. Máy quét đang offline chỉ biết sau khi tải lại bundle. */
+    @ForOrganizers
     @PostMapping("/api/admin/tickets/{ticketId}/revoke")
-    void revoke(@PathVariable UUID ticketId) {
+    void revoke(OrganizerScope scope, @PathVariable UUID ticketId) {
+        if (scope.limited()) {
+            scope.require(Kind.PERFORMANCE, repo.performanceOf(ticketId).orElseThrow(OrganizerScope::notYours));
+        }
         if (!repo.revoke(ticketId)) {
             String status = repo.status(ticketId).orElseThrow(() -> BusinessException.notFound("ticket", ticketId));
             if (status.equals("REISSUED")) {

@@ -35,3 +35,4 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0028](0028-ticket-transfer.md) | Tặng vé | Accepted |
 | [0029](0029-tracing.md) | Theo vết request (tracing) | Accepted |
 | [0030](0030-alert-delivery.md) | Cảnh báo phải tới nơi, kể cả khi người canh chết | Accepted |
+| [0031](0031-organizer-permissions.md) | Mỗi ban tổ chức chỉ quản lý sự kiện của mình | Accepted |

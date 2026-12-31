@@ -21,6 +21,7 @@
 8. **Quên mật khẩu bằng mã gửi qua email**: 10 ký tự, dùng một lần trong 30 phút, mỗi phút một thư. API luôn trả `204`, không cho biết email có tài khoản hay không. Mã đến từ hộp thư nên dùng nó
    cũng là xác minh email. Mỗi lần đổi mật khẩu có thư báo cho chủ tài khoản.
 9. **Cấp quyền và khoá qua API admin.** Admin đầu tiên là chủ của `ADMIN_EMAIL`, sau khi đã xác minh email đó. Không ai tự đổi quyền hay khoá mình, nên luôn còn ít nhất một admin.
+   Từ ADR-0031 có thêm role `ORGANIZER`, chỉ quản lý sự kiện của ban mình.
 
 ## Phương án đã cân nhắc
 

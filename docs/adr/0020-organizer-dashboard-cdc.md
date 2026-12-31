@@ -44,7 +44,7 @@ flowchart LR
 - Số liệu trễ và chỉ để xem. Đối soát tiền vẫn phải hỏi Postgres.
 - Đổi tên hoặc xoá cột trong danh sách ở mục 2 là đổi hợp đồng với dashboard.
 - Bật lần đầu phải chụp cả bảng `orders` và `ticket`; nên bật trước giờ mở bán.
-- Trang cho xem mọi suất diễn: chưa có quyền theo ban tổ chức, cũng như các API admin khác.
+- Admin xem mọi suất diễn, ban tổ chức chỉ xem suất của mình (ADR-0031). Chủ của sự kiện cũng đi qua CDC.
 
 ## Kiểm chứng
 

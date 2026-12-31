@@ -105,18 +105,29 @@ class CatalogRepository {
         return jdbc.sql("SELECT count(*) FROM venue WHERE id = ?").param(id).query(Long.class).single() > 0;
     }
 
-    long insertEvent(String name, String description, String organizer) {
-        return jdbc.sql("INSERT INTO event (name, description, organizer, status) VALUES (?, ?, ?, 'PUBLISHED') RETURNING id")
-                .params(name, description, organizer).query(Long.class).single();
+    long insertEvent(String name, String description, String organizer, Long organizerId) {
+        return jdbc.sql("INSERT INTO event (name, description, organizer, organizer_id, status) VALUES (?, ?, ?, ?, 'PUBLISHED') RETURNING id")
+                .params(name, description, organizer, organizerId).query(Long.class).single();
     }
 
-    List<EventSummary> events(ListedStatus status, long beforeId, Instant now, int limit) {
+    /** @param name tên người mua đọc; null = giữ tên cũ. @return false nếu không có sự kiện này */
+    boolean assign(long eventId, Long organizerId, String name) {
+        return jdbc.sql("UPDATE event SET organizer_id = ?, organizer = coalesce(?, organizer) WHERE id = ?").params(organizerId, name, eventId).update() == 1;
+    }
+
+    /** @param organizerId null = của mọi ban tổ chức */
+    List<EventSummary> events(ListedStatus status, Long organizerId, long beforeId, Instant now, int limit) {
+        var params = new ArrayList<Object>(List.of(Timestamp.from(now), status.name(), beforeId));
+        if (organizerId != null) {
+            params.add(organizerId);
+        }
+        params.add(limit);
         return jdbc.sql("""
                 SELECT e.id, e.name, e.organizer, e.status,
                        (SELECT min(p.starts_at) FROM performance p
                         WHERE p.event_id = e.id AND p.starts_at > ? AND p.status <> 'CANCELLED')
-                FROM event e WHERE e.status = ? AND e.id < ? ORDER BY e.id DESC LIMIT ?""")
-                .params(Timestamp.from(now), status.name(), beforeId, limit)
+                FROM event e WHERE e.status = ? AND e.id < ?%s ORDER BY e.id DESC LIMIT ?""".formatted(organizerId == null ? "" : " AND e.organizer_id = ?"))
+                .params(params)
                 .query((rs, i) -> {
                     Timestamp next = rs.getTimestamp(5);
                     return new EventSummary(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
@@ -126,13 +137,13 @@ class CatalogRepository {
     }
 
     Optional<EventView> event(long id) {
-        return jdbc.sql("SELECT id, name, description, organizer, status FROM event WHERE id = ?")
+        return jdbc.sql("SELECT id, name, description, organizer, status, organizer_id FROM event WHERE id = ?")
                 .param(id)
                 .query((rs, i) -> new EventView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                        rs.getString(5), List.of()))
+                        rs.getString(5), List.of(), rs.getObject(6, Long.class)))
                 .optional()
                 .map(e -> new EventView(e.id(), e.name(), e.description(), e.organizer(), e.status(),
-                        performancesOf(e.id())));
+                        performancesOf(e.id()), e.organizerId()));
     }
 
     private List<PerformanceSummary> performancesOf(long eventId) {

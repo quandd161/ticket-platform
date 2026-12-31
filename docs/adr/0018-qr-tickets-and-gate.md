@@ -22,7 +22,7 @@
 5. **Một API cho cả hai trường hợp**: quét online gửi lô một lượt, máy vừa có mạng lại gửi lô tới 500 lượt.
 6. **Idempotent theo `scanId`** do máy quét sinh. Mất câu trả lời thì gửi lại và vẫn nhận `ACCEPTED`, không bị báo nhầm là vé đã dùng.
 7. **Vé offline trùng thì không từ chối được nữa, vì người đã vào.** Server ghi thành sự cố (`gate_incident`) để ban tổ chức xử lý.
-8. **Tài khoản riêng cho máy quét** (role `GATE`): mất máy quét không mất quyền admin.
+8. **Tài khoản riêng cho máy quét** (role `GATE`): mất máy quét không mất quyền admin. Gắn máy với một ban tổ chức thì nó chỉ quét được vé của ban đó (ADR-0031).
 
 ## Phương án đã cân nhắc
 

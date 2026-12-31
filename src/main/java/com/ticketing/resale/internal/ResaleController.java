@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ticketing.identity.ForOrganizers;
 import com.ticketing.resale.internal.ResaleRepository.Listing;
 import com.ticketing.resale.internal.ResaleRepository.Report;
 import com.ticketing.resale.internal.ResaleRepository.ResaleOrder;
@@ -130,6 +131,7 @@ class ResaleController {
 
     // ---------- ban tổ chức ----------
 
+    @ForOrganizers
     @GetMapping("/api/admin/performances/{performanceId}/resale-report")
     Report report(@PathVariable long performanceId) {
         return repo.report(performanceId);

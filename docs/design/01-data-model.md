@@ -106,7 +106,9 @@ section      (id BIGSERIAL PK, venue_id FK, code TEXT, name TEXT,
 seat         (id BIGSERIAL PK, section_id FK, row_label TEXT, seat_number INT,
               x INT, y INT,                                 -- toạ độ vẽ seat map
               UNIQUE (section_id, row_label, seat_number))
-event        (id BIGSERIAL PK, name TEXT, description TEXT NULL, organizer TEXT,
+organizer    (id BIGINT IDENTITY PK, name TEXT, created_at)   -- V27: UNIQUE lower(name) (ADR-0031)
+event        (id BIGSERIAL PK, name TEXT, description TEXT NULL, organizer TEXT,   -- organizer: tên người mua đọc
+              organizer_id FK NULL,                         -- V27: ban quản lý, NULL = chỉ admin
               status TEXT CHECK (status IN ('DRAFT','PUBLISHED','CANCELLED')), created_at)
 performance  (id BIGSERIAL PK, event_id FK, venue_id FK, starts_at TIMESTAMPTZ,
               status TEXT CHECK (status IN ('SCHEDULED','ON_SALE','SOLD_OUT','ENDED','CANCELLED')))
@@ -161,7 +163,8 @@ hết hạn/huỷ. Một câu UPDATE có điều kiện → không cần lock ri
 user_account (id BIGINT IDENTITY PK,                         -- V10: bắt đầu từ 1 tỉ, để không trùng id tự chọn khi dev và load test
               email TEXT UNIQUE CHECK (email = lower(email)), password_hash TEXT,
               email_verified_at NULL,                        -- V22: chưa xác minh thì chưa lấy được vé
-              role TEXT CHECK (role IN ('USER','ADMIN','GATE')), created_at)   -- V13: GATE = máy quét, chỉ gọi được /api/gate/**
+              role TEXT CHECK (role IN ('USER','ADMIN','ORGANIZER','GATE')), created_at,   -- V13: GATE = máy quét, chỉ gọi được /api/gate/**
+              organizer_id FK NULL,                          -- V27: ORGANIZER phải có; GATE có thì chỉ quét vé của ban đó; USER, ADMIN không được có
               session_generation INT, sessions_ended_at NULL,  -- V25: token có gen nhỏ hơn thì hết hiệu lực (ADR-0015 mục 7)
               locked_at NULL)                                -- V25
 password_reset (user_id PK FK, code, sent_at, expires_at)    -- V25: mã đặt lại mật khẩu đang chờ

@@ -110,7 +110,9 @@ const messages = {
   'already-offered': 'Vé này đang được mời người khác, rút lại trước đã',
   'transfer-closed': 'Đã quá giờ đổi chủ vé của suất này',
   // trang ban tổ chức
-  'admin-only': 'Tài khoản này không có quyền của ban tổ chức',
+  'admin-only': 'Việc này cần tài khoản quản trị viên',
+  'not-your-event': 'Đây không phải sự kiện của ban tổ chức bạn',
+  'organizer-exists': 'Đã có ban tổ chức tên này',
   'own-account': 'Không tự đổi quyền hay khoá tài khoản của mình được',
   'sale-phase-overlap': 'Đợt này chồng giờ với một đợt khác',
   'sale-phase-started': 'Đợt này đã mở hoặc sắp mở trong vài giây nữa, chỉ còn đổi được giờ đóng',

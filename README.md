@@ -106,7 +106,7 @@ cat scripts/check-invariants.sql scripts/check-invariants-payment.sql \
 src/main/java/com/ticketing/
   shared/      ID (UUIDv7), lỗi nghiệp vụ → problem+json, Clock
   catalog/     venue, section, seat, event, performance, khu giá và lịch sử giá
-  identity/    tài khoản, JWT, rate limit
+  identity/    tài khoản, JWT, quyền của từng ban tổ chức, rate limit
   campaign/    đợt bán, giới hạn vé, presale, bốc thăm Verified Fan
   waitingroom/ phòng chờ trước khi mua
   inventory/   kho ghế / vé đứng, hold, sweeper, giới hạn vé mỗi user, chiến lược trừ kho (v0 → v3)

@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,25 +35,29 @@ import com.ticketing.campaign.CampaignApi;
 import com.ticketing.catalog.PriceChange;
 import com.ticketing.catalog.PriceZoneInfo;
 import com.ticketing.catalog.internal.CatalogDtos.PriceList;
+import com.ticketing.identity.Organizers;
 import com.ticketing.inventory.InventoryApi;
 import com.ticketing.shared.BusinessException;
 
 @Service
 class CatalogService implements CatalogApi {
 
+    private static final Logger log = LoggerFactory.getLogger(CatalogService.class);
     private static final int MAX_SEATS = 200_000;
 
     private final CatalogRepository repo;
     private final PriceBoard prices;
     private final InventoryApi inventory;
     private final CampaignApi campaign;
+    private final Organizers organizers;
     private final Clock clock;
 
-    CatalogService(CatalogRepository repo, PriceBoard prices, InventoryApi inventory, CampaignApi campaign, Clock clock) {
+    CatalogService(CatalogRepository repo, PriceBoard prices, InventoryApi inventory, CampaignApi campaign, Organizers organizers, Clock clock) {
         this.repo = repo;
         this.prices = prices;
         this.inventory = inventory;
         this.campaign = campaign;
+        this.organizers = organizers;
         this.clock = clock;
     }
 
@@ -100,18 +106,35 @@ class CatalogService implements CatalogApi {
         return new VenueView(venueId, req.name(), req.city(), repo.sections(venueId));
     }
 
-    long createEvent(CreateEvent req) {
+    long createEvent(CreateEvent req, Long organizerId) {
         require(req.name(), "event name");
-        require(req.organizer(), "organizer");
-        return repo.insertEvent(req.name(), req.description(), req.organizer());
+        String organizer = organizerId == null ? req.organizer() : nameOf(organizerId);
+        require(organizer, "organizer");
+        return repo.insertEvent(req.name(), req.description(), organizer, organizerId);
     }
 
-    /** Mới nhất trước. Con trỏ thay cho số trang: trang sau không chậm dần, và không lặp khi có sự kiện mới chen vào. */
-    EventPage events(ListedStatus status, Long after, int limit) {
+    EventView assign(long eventId, Long organizerId, long admin) {
+        if (!repo.assign(eventId, organizerId, organizerId == null ? null : nameOf(organizerId))) {
+            throw BusinessException.notFound("event", eventId);
+        }
+        log.warn("Admin {} gave event {} to organizer {}", admin, eventId, organizerId);
+        return event(eventId);
+    }
+
+    private String nameOf(long organizerId) {
+        return organizers.name(organizerId).orElseThrow(() -> BusinessException.notFound("organizer", organizerId));
+    }
+
+    /**
+     * Mới nhất trước. Con trỏ thay cho số trang: trang sau không chậm dần, và không lặp khi có sự kiện mới chen vào.
+     *
+     * @param organizerId null = của mọi ban tổ chức
+     */
+    EventPage events(ListedStatus status, Long organizerId, Long after, int limit) {
         if (limit < 1 || limit > 100) {
             throw BusinessException.invalid("limit must be between 1 and 100");
         }
-        var found = repo.events(status, after == null ? Long.MAX_VALUE : after, clock.instant(), limit + 1);
+        var found = repo.events(status, organizerId, after == null ? Long.MAX_VALUE : after, clock.instant(), limit + 1);
         if (found.size() <= limit) {
             return new EventPage(found, null);
         }

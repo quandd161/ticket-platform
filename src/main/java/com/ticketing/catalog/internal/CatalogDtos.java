@@ -3,6 +3,7 @@ package com.ticketing.catalog.internal;
 import java.time.Instant;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.ticketing.campaign.SalePhase;
 import com.ticketing.inventory.GaAvailability;
 
@@ -32,11 +33,13 @@ final class CatalogDtos {
     record Venues(List<VenueView> venues) {
     }
 
-    record CreateEvent(String name, String description, String organizer) {
+    /** @param organizer tên người mua đọc. Có {@code organizerId} thì luôn là tên của ban đó, để không ban nào mượn tên ban khác */
+    record CreateEvent(String name, String description, String organizer, Long organizerId) {
     }
 
+    /** @param organizerId ban tổ chức quản lý; null = chưa giao cho ai */
     record EventView(long id, String name, String description, String organizer, String status,
-            List<PerformanceSummary> performances) {
+            List<PerformanceSummary> performances, @JsonInclude(JsonInclude.Include.NON_NULL) Long organizerId) {
     }
 
     /** Trạng thái được phép liệt kê công khai (không có DRAFT). */

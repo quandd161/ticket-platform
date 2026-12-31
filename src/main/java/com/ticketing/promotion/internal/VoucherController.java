@@ -11,6 +11,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ticketing.identity.ForOrganizers;
+import com.ticketing.identity.OrganizerLookup.Kind;
+import com.ticketing.identity.OrganizerScope;
 import com.ticketing.promotion.internal.PromotionService.Voucher;
 import com.ticketing.shared.BusinessException;
 
@@ -29,9 +32,16 @@ class VoucherController {
             Instant startsAt, Instant endsAt, int total) {
     }
 
+    @ForOrganizers
     @PostMapping("/api/admin/vouchers")
     @ResponseStatus(HttpStatus.CREATED)
-    Voucher create(@RequestBody CreateVoucher r) {
+    Voucher create(OrganizerScope scope, @RequestBody CreateVoucher r) {
+        if (scope.limited()) { // mã cho mọi suất diễn là giảm cả doanh thu của ban khác
+            if (r.performanceId() == null) {
+                throw BusinessException.invalid("performanceId is required, a code for every performance needs an admin");
+            }
+            scope.require(Kind.PERFORMANCE, r.performanceId());
+        }
         if (r.code() == null || !r.code().strip().matches("[A-Za-z0-9-]{4,40}")) {
             throw BusinessException.invalid("code must have 4 to 40 letters, digits or dashes");
         }
@@ -51,8 +61,16 @@ class VoucherController {
         }
     }
 
+    @ForOrganizers
     @GetMapping("/api/admin/vouchers/{code}")
-    Voucher get(@PathVariable String code) {
-        return promotion.find(code);
+    Voucher get(OrganizerScope scope, @PathVariable String code) {
+        Voucher found = promotion.find(code);
+        if (scope.limited()) {
+            if (found.performanceId() == null) {
+                throw OrganizerScope.notYours();
+            }
+            scope.require(Kind.PERFORMANCE, found.performanceId());
+        }
+        return found;
     }
 }

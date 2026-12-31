@@ -1,4 +1,4 @@
-// Trang ban tổ chức. Ai được làm gì do server quyết định (403 admin-only), trang này chỉ gọi API.
+// Trang quản lý, cho admin và ban tổ chức. Ai được làm gì do server quyết định (403 admin-only, not-your-event); trang này chỉ giấu bớt thứ không dùng được.
 import { api, now, session } from '/api.js';
 import { band, button, day, every, field, form, go, h, hero, money, put, signedIn, start, toast, when } from '/ui.js';
 
@@ -14,6 +14,9 @@ const local = (t) => { const d = new Date(t); return new Date(d - d.getTimezoneO
 const instant = (v) => (v ? new Date(v).toISOString() : null);
 const same = (typed, was) => (typed === local(was) ? was : instant(typed));   // ô nhập chỉ có tới phút: không đụng vào thì giữ nguyên cả giây
 const number = (v) => (v === '' || v == null ? null : Number(v));
+/** Người của một ban tổ chức: chỉ quản lý sự kiện của ban mình. Ở chế độ dev server không kiểm tra quyền, nên hỏi "có bị giới hạn không" chứ không hỏi "có phải admin không". */
+const limited = () => session.get()?.role === 'ORGANIZER';
+const organizerChoice = (f, label, organizers, none, props) => f.choice(label, 'organizerId', [['', none], ...organizers.map((o) => [String(o.id), o.name])], props);
 const count = (n) => n.toLocaleString('vi-VN');
 const later = (days) => { const d = new Date(now() + days * 864e5); d.setMinutes(0, 0, 0); return d; };
 const grid = (...c) => h('div', { class: 'grid' }, ...c);
@@ -28,7 +31,7 @@ function part(title, draw) {
     try { put(box, ...[await draw(load)].flat()); } catch (e) { if (e.status === undefined) console.error(e); put(box, h('p', { class: 'err' }, e.message), button('Thử lại', load)); }
   };
   load();
-  return band(h('h2', {}, title), box);
+  return Object.assign(band(h('h2', {}, title), box), { reload: load });
 }
 
 // ---------- sự kiện ----------
@@ -38,7 +41,7 @@ async function home() {
   const more = button('Xem thêm', () => load(more.dataset.after));
   let status = 'PUBLISHED';
   async function load(after) {
-    const p = await api('GET', `/api/events?status=${status}${after ? `&after=${after}` : ''}`);
+    const p = await api('GET', `/api/admin/events?status=${status}${after ? `&after=${after}` : ''}`);
     if (!after) put(list);
     list.append(...p.items.map((e) => h('li', {}, h('a', { class: 'stub', href: `#/event/${e.id}` }, day(e.nextPerformanceAt), h('div', { class: 'what' }, h('b', {}, e.name), h('span', { class: 'muted' }, e.organizer || '')), h('div', { class: 'side' }, 'Quản lý')))));
     if (!list.children.length) put(list, h('li', { class: 'muted' }, 'Chưa có sự kiện nào ở đây.'));
@@ -50,22 +53,30 @@ async function home() {
     b.setAttribute('aria-pressed', String(s === status));
     return b;
   }));
-  const [{ venues }] = await Promise.all([api('GET', '/api/admin/venues'), load()]);
-  return [hero('Sự kiện', 'Tạo sự kiện, thêm suất diễn, rồi mở đợt bán.'),
+  const [{ venues }, { organizers }] = await Promise.all([api('GET', '/api/admin/venues'), limited() ? { organizers: [] } : api('GET', '/api/admin/organizers'), load()]);
+  const byName = h('div'), drawName = (id) => put(byName, !id && f.text('Tên đơn vị tổ chức (người mua sẽ đọc)', 'organizer'));
+  drawName('');
+  return [hero('Sự kiện', ...(limited() ? [`Của ${session.get().organizer}.`] : []), 'Tạo sự kiện, thêm suất diễn, rồi mở đợt bán.'),
     band(!venues.length && h('div', { class: 'box' }, 'Bước đầu tiên: ', h('a', { href: '#/venues' }, 'tạo một địa điểm'), ', suất diễn nào cũng cần có.'),
-      adding('Tạo sự kiện mới', form(grid(f.text('Tên', 'name'), f.text('Đơn vị tổ chức', 'organizer'), f.text('Giới thiệu', 'description', { required: false })), 'Tạo sự kiện',
-        async (v) => { const e = await api('POST', '/api/admin/events', v, { tries: 1 }); go(`#/event/${e.id}`); }))),
+      adding('Tạo sự kiện mới', form([grid(f.text('Tên', 'name'), f.text('Giới thiệu', 'description', { required: false })),
+        !limited() && organizers.length > 0 && organizerChoice(f, 'Ban tổ chức quản lý', organizers, 'Chưa giao cho ai', { onchange: (e) => drawName(e.target.value) }), !limited() && byName], 'Tạo sự kiện',
+        async (v) => { const e = await api('POST', '/api/admin/events', { ...v, organizerId: number(v.organizerId) }, { tries: 1 }); go(`#/event/${e.id}`); }))),
     band(tabs, list, h('br'), more)];
 }
 
 async function event(id) {
-  const [e, { venues }] = await Promise.all([api('GET', `/api/events/${id}`), api('GET', '/api/admin/venues')]);
+  const [e, { venues }, { organizers }] = await Promise.all([api('GET', `/api/events/${id}`), api('GET', '/api/admin/venues'), limited() ? { organizers: [] } : api('GET', '/api/admin/organizers')]);
+  const f = fields('owner');
+  const owner = organizerChoice(f, 'Ban tổ chức quản lý', organizers, 'Chưa giao cho ai, chỉ quản trị viên');
+  owner.querySelector('select').value = String(e.organizerId ?? '');
   const names = new Map(venues.map((v) => [v.id, `${v.name}, ${v.city}`]));
   return [hero(e.name, e.organizer || ''),
     band(h('h2', {}, 'Suất diễn'), e.performances.length ? h('ul', { class: 'list' }, e.performances.map((p) => h('li', {}, h('a', { class: `stub ${p.status === 'CANCELLED' ? 'dead' : ''}`, href: `#/show/${p.id}` }, day(p.startsAt),
       h('div', { class: 'what' }, h('b', {}, when(p.startsAt)), names.get(p.venueId) || ''), h('div', { class: 'side' }, p.status === 'CANCELLED' ? h('span', { class: 'tag' }, 'Đã huỷ') : 'Quản lý')))))
       : h('p', {}, 'Chưa có suất nào, nên người mua chưa thấy gì để chọn.')),
-    e.status !== 'CANCELLED' && band(h('h2', {}, 'Thêm suất diễn'), venues.length ? newShow(id, venues) : h('p', {}, h('a', { href: '#/venues' }, 'Tạo địa điểm'), ' trước đã.'))];
+    e.status !== 'CANCELLED' && band(h('h2', {}, 'Thêm suất diễn'), venues.length ? newShow(id, venues) : h('p', {}, h('a', { href: '#/venues' }, 'Tạo địa điểm'), ' trước đã.')),
+    organizers.length > 0 && band(h('h2', {}, 'Ai quản lý sự kiện này'), h('p', { class: 'muted' }, 'Người của ban được chọn làm được mọi việc với sự kiện, kể cả huỷ suất và hoàn tiền. Ban cũ mất quyền ngay. Người mua đọc thấy tên ban mới.'),
+      form(owner, 'Giao sự kiện', async (v) => { await api('PUT', `/api/admin/events/${id}/organizer`, { organizerId: number(v.organizerId) }); toast('Đã đổi người quản lý'); go(location.hash); }))].filter(Boolean);
 }
 
 function newShow(eventId, venues) {
@@ -99,8 +110,9 @@ async function show(id, page) {
   const [ev, map] = await Promise.all([api('GET', `/api/events/${perf.eventId}`), api('GET', `/api/performances/${id}/seat-map`)]);
   const gone = perf.status === 'CANCELLED';
   const root = `/api/admin/performances/${id}`;
+  if (limited()) await api('GET', `${root}/changes`);   // của ban khác thì báo một lần cho cả trang
   const zoneName = new Map(perf.priceZones.map((z) => [z.id, z.name]));
-  return [hero(ev.name, when(perf.startsAt), gone && 'Suất này đã bị huỷ'),
+  return [hero(ev.name, when(perf.startsAt), `Suất số ${id}`, gone && 'Suất này đã bị huỷ'),
     band(h('div', { class: 'row' }, h('a', { class: 'button', href: `/#/show/${id}` }, 'Xem như người mua'), h('a', { class: 'button', href: `#/event/${perf.eventId}` }, 'Các suất khác'))),
     part('Tình hình', (load) => numbers(load)),
     !gone && part('Đợt bán', (load) => phases(load)),
@@ -226,7 +238,7 @@ async function show(id, page) {
     const r = await api('GET', `${root}/resale-report`);
     return [h('p', {}, `${count(r.active)} vé đang rao, ${count(r.reserved)} vé đang có người trả tiền, ${count(r.sold)} vé đã bán lại, tổng ${money(r.soldAmount)}.`),
       r.withheldPayouts.length > 0 && [h('p', { class: 'err' }, 'Các khoản đang bị giữ: mã cũ của người bán đã được dùng ở cổng. Xem lại rồi mới trả tiền.'),
-        table(['Đơn', 'Người bán', 'Số tiền', ''], r.withheldPayouts.map((p) => [p.orderId, String(p.sellerId), money(p.amount, p.currency), button('Cho trả tiền', async () => {
+        table(['Đơn', 'Người bán', 'Số tiền', ''], r.withheldPayouts.map((p) => [p.orderId, String(p.sellerId), money(p.amount, p.currency), limited() ? 'Chờ quản trị viên duyệt' : button('Cho trả tiền', async () => {
           await api('POST', `/api/admin/resale/payouts/${p.orderId}/approve`); toast('Sẽ chuyển ở lượt trả tiền tới'); go(location.hash);
         })]))]];
   }
@@ -288,7 +300,7 @@ function vouchers() {
     h('p', {}, `Còn ${count(v.remaining)} trong ${count(v.total)} lượt. Dùng từ ${when(v.startsAt)} tới ${when(v.endsAt)}${v.performanceId ? `, chỉ cho suất ${v.performanceId}` : ''}.`)));
   return [hero('Mã giảm giá'), band(h('h2', {}, 'Tạo mã'), form(grid(f.text('Mã', 'code', { pattern: '[A-Za-z0-9\\-]{4,40}', title: '4 tới 40 chữ, số hoặc dấu gạch ngang' }), f.choice('Giảm theo', 'by', [['percentOff', 'Phần trăm'], ['amountOff', 'Số tiền (đồng)']]),
     f.number('Giảm bao nhiêu', 'value'), f.number('Giảm tối đa (đồng)', 'maxDiscount', { required: false }), f.number('Cho đơn từ (đồng)', 'minOrderAmount', { min: '0', required: false }), f.number('Số lượt', 'total', { value: '100' }),
-    f.time('Từ', 'startsAt', new Date(now())), f.time('Tới', 'endsAt', later(30)), f.number('Chỉ cho suất số', 'performanceId', { required: false, placeholder: 'để trống là mọi suất' })), 'Tạo mã', async (v) => {
+    f.time('Từ', 'startsAt', new Date(now())), f.time('Tới', 'endsAt', later(30)), f.number('Chỉ cho suất số', 'performanceId', limited() ? {} : { required: false, placeholder: 'để trống là mọi suất' })), 'Tạo mã', async (v) => {
     card(await api('POST', '/api/admin/vouchers', { code: v.code, [v.by]: Number(v.value), maxDiscount: number(v.maxDiscount), minOrderAmount: number(v.minOrderAmount), total: Number(v.total), startsAt: instant(v.startsAt), endsAt: instant(v.endsAt),
       performanceId: number(v.performanceId) }, { tries: 1 }));
     toast('Đã tạo mã');
@@ -324,17 +336,37 @@ function money_() {
 }
 
 // ---------- tài khoản ----------
-const roles = { USER: 'Người mua', GATE: 'Soát vé', ADMIN: 'Ban tổ chức' };
-function users() {
-  const f = fields('user'), box = h('div', { 'aria-live': 'polite' });
-  const card = (u) => put(box, h('div', { class: 'box' }, h('p', {}, h('b', {}, u.email), h('br'), `${roles[u.role] || u.role}, ${u.emailVerified ? 'đã' : 'chưa'} xác minh email, tạo ${when(u.createdAt)}`), u.locked && h('p', { class: 'err' }, 'Đang bị khoá: không đăng nhập được.'),
+const roles = { USER: 'Người mua', GATE: 'Soát vé', ORGANIZER: 'Ban tổ chức', ADMIN: 'Quản trị viên' };
+async function users() {
+  const f = fields('user'), g = fields('org'), box = h('div', { 'aria-live': 'polite' });
+  let organizers = [];
+  const list = part('Các ban tổ chức', async (load) => {
+    ({ organizers } = await api('GET', '/api/admin/organizers'));
+    return [organizers.length ? table(['Tên', 'Người'], organizers.map((o) => [o.name, o.members.map((m) => `${m.email} (${roles[m.role].toLowerCase()})`).join(', ') || 'chưa có ai'])) : h('p', {}, 'Chưa có ban nào. Tạo một ban, rồi giao sự kiện và thêm người cho họ.'),
+      adding('Thêm ban tổ chức', form(g.text('Tên (người mua sẽ đọc)', 'name', { maxlength: '200' }), 'Thêm', async (v) => { await api('POST', '/api/admin/organizers', v, { tries: 1 }); toast('Đã thêm ban tổ chức'); await load(); }))];
+  });
+  const card = (u) => put(box, h('div', { class: 'box' }, h('p', {}, h('b', {}, u.email), h('br'), `${roles[u.role] || u.role}${u.organizer ? ` của ${u.organizer}` : ''}, ${u.emailVerified ? 'đã' : 'chưa'} xác minh email, tạo ${when(u.createdAt)}`), u.locked && h('p', { class: 'err' }, 'Đang bị khoá: không đăng nhập được.'),
     u.id === session.get()?.userId ? h('p', { class: 'muted' }, 'Đây là tài khoản của bạn, nhờ người khác đổi giúp.')
-      : h('div', { class: 'row' }, Object.entries(roles).filter(([r]) => r !== u.role).map(([r, label]) => button(`Đổi thành ${label.toLowerCase()}`, async () => { card(await api('PUT', `/api/admin/users/${u.id}/role`, { role: r })); toast('Đã đổi quyền, người này phải đăng nhập lại'); })),
-        u.locked ? button('Mở khoá', async () => { card(await api('DELETE', `/api/admin/users/${u.id}/lock`)); toast('Đã mở khoá'); }) : button('Khoá tài khoản', async () => { card(await api('PUT', `/api/admin/users/${u.id}/lock`)); toast('Đã khoá, mọi thiết bị của người này bị đăng xuất'); }))));
-  return [hero('Tài khoản', 'Cấp quyền cho người soát vé và ban tổ chức, khoá tài khoản gian lận.'),
-    h('div', { class: 'band narrow' }, form(f.text('Email', 'email', { type: 'email' }), 'Tìm', async (v) => card(await api('GET', `/api/admin/users?email=${encodeURIComponent(v.email.trim())}`))), h('br'), box)];
+      : [roleForm(u), h('p', { class: 'after' }, u.locked ? button('Mở khoá', async () => { card(await api('DELETE', `/api/admin/users/${u.id}/lock`)); toast('Đã mở khoá'); }) : button('Khoá tài khoản', async () => { card(await api('PUT', `/api/admin/users/${u.id}/lock`)); toast('Đã khoá, mọi thiết bị của người này bị đăng xuất'); }))]));
+  function roleForm(u) {
+    const where = h('div'), r = fields('role');
+    const draw = (role) => {
+      const pick = role === 'ORGANIZER' ? r.choice('Của ban nào', 'organizerId', organizers.map((o) => [String(o.id), o.name]), { required: true })
+        : role === 'GATE' && organizerChoice(r, 'Soát vé cho', organizers, 'Mọi sự kiện');
+      if (pick && u.organizerId) pick.querySelector('select').value = String(u.organizerId);
+      put(where, pick, role === 'ORGANIZER' && !organizers.length && h('p', { class: 'err' }, 'Chưa có ban tổ chức nào, thêm ở phần dưới trước đã.'));
+    };
+    const role = r.choice('Quyền', 'role', Object.entries(roles), { onchange: (e) => draw(e.target.value) });
+    role.querySelector('select').value = u.role;
+    draw(u.role);
+    return form([grid(role, where)], 'Lưu quyền', async (v) => {
+      card(await api('PUT', `/api/admin/users/${u.id}/role`, { role: v.role, organizerId: number(v.organizerId) })); toast('Đã đổi quyền, người này phải đăng nhập lại'); await list.reload();
+    });
+  }
+  return [hero('Tài khoản', 'Cấp quyền cho ban tổ chức và người soát vé, khoá tài khoản gian lận.'),
+    h('div', { class: 'band narrow' }, form(f.text('Email', 'email', { type: 'email' }), 'Tìm', async (v) => card(await api('GET', `/api/admin/users?email=${encodeURIComponent(v.email.trim())}`))), h('br'), box), list];
 }
 
 const guarded = (page) => (id, p) => (signedIn() ? page(id, p) : null);
 start(Object.fromEntries(Object.entries({ '': home, event, show, venues, vouchers, money: money_, users }).map(([name, page]) => [name, guarded(page)])),
-  () => [['#/', 'Sự kiện'], ['#/venues', 'Địa điểm'], ['#/vouchers', 'Mã giảm giá'], ['#/money', 'Đối soát'], ['#/users', 'Tài khoản'], ['/#/', 'Trang bán vé']].map(([href, label]) => h('a', { href }, label)));
+  () => [['#/', 'Sự kiện'], ['#/venues', 'Địa điểm'], ['#/vouchers', 'Mã giảm giá'], ...(limited() ? [] : [['#/money', 'Đối soát'], ['#/users', 'Tài khoản']]), ['/#/', 'Trang bán vé']].map(([href, label]) => h('a', { href }, label)));

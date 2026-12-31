@@ -219,6 +219,7 @@ Mở http://localhost:8080, tạo tài khoản, bấm "Xem hộp thư giả lậ
 khoản khác để thử tặng vé hoặc bán lại. Code của trang ở [static/](../src/main/resources/static).
 
 Muốn tự dựng sự kiện thì mở http://localhost:8080/admin.html (trang ban tổ chức): tạo địa điểm, sự kiện, suất diễn, rồi mở đợt bán. Ở chế độ dev, tài khoản nào cũng vào được trang này.
+Tắt chế độ dev thì admin thấy mọi sự kiện, còn mỗi ban tổ chức chỉ thấy sự kiện của mình ([ADR-0031](adr/0031-organizer-permissions.md)).
 
 Các bước dưới đây làm cùng việc đó bằng `curl`, để thấy từng lời gọi API.
 
@@ -614,6 +615,7 @@ Mã của lệnh hoàn chính là id của vé, nên mỗi vé được hoàn t�
 
 Cộng doanh thu bằng SQL ngay lúc mở bán thì rất đắt: 10 người xem làm số đơn mỗi giây giảm khoảng 80%. Vì vậy Debezium đọc nhật ký ghi (WAL) của Postgres, đẩy vào Kafka,
 rồi Kafka Streams cộng dồn. Dashboard không hỏi Postgres câu nào, đổi lại số liệu trễ khoảng 1,5 giây ([ADR-0020](adr/0020-organizer-dashboard-cdc.md)).
+Mỗi ban tổ chức chỉ thấy suất diễn của mình.
 
 ---
 
@@ -771,7 +773,8 @@ Quy ước đầy đủ nằm ở [CLAUDE.md](../CLAUDE.md). Những điều d�
 
 | Muốn | Làm |
 |---|---|
-| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V27. `db/migration` đã đóng |
+| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V28. `db/migration` đã đóng |
+| Thêm API quản lý (`/api/admin/...`) | Mặc định chỉ admin gọi được. Ban tổ chức cũng cần thì gắn `@ForOrganizers`; test liệt kê mọi API loại này sẽ đỏ cho tới khi bạn ghi rõ nó thuộc nhóm nào |
 | Thêm module | Tạo package dưới `com.ticketing`, khai báo trong `DeploymentFilter`. Quên thì app không khởi động |
 | Thêm API cho `inventory` hoặc `queue` | Thêm đường dẫn vào [nginx.conf](../infra/gateway/nginx.conf) để bản tách service gửi đúng nơi |
 | Thêm API cho người đã có đơn hay vé | Thêm vào cửa riêng của `core` trong cùng file, và vào `InFlightLimit` cho monolith (test sẽ đỏ nếu hai nơi lệch nhau), để đám đông đang xem sự kiện không chen mất chỗ ([lý do](benchmarks/2026-12-30-many-connections.md)) |
@@ -791,7 +794,7 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 | `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY` | Ai có khoá riêng thì in được vé |
 | `INTERNAL_TOKEN` (bản tách), `REGION_TOKEN` (nhiều vùng) | Như trên |
 | Tắt cổng thanh toán và email giả lập | `ticketing.payment.mock-gateway-enabled`, `ticketing.notification.mock-mail-enabled` |
-| `ADMIN_EMAIL` | Tài khoản đầu tiên được làm admin. Đăng ký email này, xác minh, rồi cấp quyền cho người khác ở trang ban tổ chức |
+| `ADMIN_EMAIL` | Tài khoản đầu tiên được làm admin. Đăng ký email này, xác minh, rồi vào trang ban tổ chức, mục Tài khoản: thêm từng ban, cấp quyền cho người của ban đó |
 | `ALERT_EMAIL`, `SMTP_*` | Không đặt thì cảnh báo chỉ nằm trong Mailpit |
 | `HEARTBEAT_URL` | Cả máy chết thì chỉ dịch vụ canh nhịp tim bên ngoài báo được |
 
@@ -801,13 +804,13 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 
 Đây là dự án học, chưa phải sản phẩm. Các điểm nên biết trước khi dựa vào nó:
 
-- **Bên ngoài chỉ là giả lập**: chưa nối cổng thanh toán hay nhà cung cấp email thật. Hai trang web chỉ đủ để thử: mọi admin thấy mọi sự kiện.
+- **Bên ngoài chỉ là giả lập**: chưa nối cổng thanh toán hay nhà cung cấp email thật. Hai trang web chỉ đủ để thử.
 - **v3 có thể mất hold** khi Redis chuyển sang máy dự phòng. Có một lượt chaos test và một lượt đo nhiều instance cho kết quả xấu mà chưa rõ nguyên nhân.
 - **Chuyển sang máy dự phòng là do script hoặc người trực**, chưa có Sentinel hay Patroni.
 - **Với v2b, thêm instance `inventory` chỉ để bền hơn, không nhanh hơn**: trần nằm ở Postgres.
 - **Vết request bị đứt** ở đường ghi sổ của v3 và ở các job nền ([ADR-0029](adr/0029-tracing.md)).
 - **Hòm thư hỏng thì không có cảnh báo nào tới**: mọi thư đi chung một tài khoản SMTP. Cả máy chết thì chỉ được báo nếu đã đặt `HEARTBEAT_URL`.
-- **Admin chưa có đăng nhập hai lớp.**
+- **Admin chưa có đăng nhập hai lớp**, và ban tổ chức muốn thêm người thì phải nhờ admin.
 
 Danh sách đầy đủ ở [HANDOFF.md §10, "Việc tiếp theo"](../HANDOFF.md).
 
@@ -825,6 +828,7 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 | `403 queue-required` | Suất này có phòng chờ | Xếp hàng, gửi `X-Queue-Pass` |
 | `403 sale-access-required` | Chưa có quyền ở presale hoặc Verified Fan | Nhập mã, hoặc chờ đợt sau |
 | `403 email-not-verified` | Tài khoản chưa xác minh email | Nhập mã trong thư, dùng token mới |
+| `403 not-your-event` | Sự kiện này không thuộc ban tổ chức của bạn, hoặc không tồn tại | Admin giao sự kiện cho ban đó |
 | `403 account-locked` | Tài khoản bị khoá | Admin mở khoá ở trang ban tổ chức |
 | `422 orphan-seat` | Cách chọn để lại một ghế lẻ | Lấy thêm ghế trong `seatIds` hoặc dời sang bên |
 | `409 sold-out`, `409 seat-unavailable` | Hết vé, ghế đã mất | Chọn chỗ khác |

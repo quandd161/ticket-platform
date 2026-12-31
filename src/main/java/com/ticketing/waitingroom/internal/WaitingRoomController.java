@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ticketing.identity.ForOrganizers;
 import com.ticketing.shared.BusinessException;
 import com.ticketing.waitingroom.Room;
 
@@ -31,6 +32,7 @@ class WaitingRoomController {
         this.rooms = rooms;
     }
 
+    @ForOrganizers
     @PutMapping("/api/admin/performances/{performanceId}/waiting-room")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void save(@PathVariable long performanceId, @RequestBody RoomRequest r) {
@@ -41,12 +43,14 @@ class WaitingRoomController {
     }
 
     /** Bỏ phòng chờ: ai cũng mua thẳng được. */
+    @ForOrganizers
     @GetMapping("/api/admin/performances/{performanceId}/waiting-room")
     RoomRequest settings(@PathVariable long performanceId) {
         Room r = rooms.room(performanceId);
         return new RoomRequest(r.opensAt(), r.admitPerSecond(), r.maxActive(), r.passTtl().toSeconds());
     }
 
+    @ForOrganizers
     @DeleteMapping("/api/admin/performances/{performanceId}/waiting-room")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@PathVariable long performanceId) {

@@ -9,7 +9,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,6 +26,9 @@ import com.ticketing.catalog.internal.CatalogDtos.PerformanceView;
 import com.ticketing.catalog.internal.CatalogDtos.PriceList;
 import com.ticketing.catalog.internal.CatalogDtos.Venues;
 import com.ticketing.catalog.internal.CatalogDtos.VenueView;
+import com.ticketing.identity.ForOrganizers;
+import com.ticketing.identity.OrganizerLookup.Kind;
+import com.ticketing.identity.OrganizerScope;
 
 @RestController
 class CatalogController {
@@ -34,8 +39,9 @@ class CatalogController {
         this.catalog = catalog;
     }
 
-    // ---------- admin (P1 chưa có auth) ----------
+    // ---------- quản lý ----------
 
+    @ForOrganizers(shared = true)
     @PostMapping("/api/admin/venues")
     @ResponseStatus(HttpStatus.CREATED)
     VenueView createVenue(@RequestBody CreateVenue req) {
@@ -43,20 +49,42 @@ class CatalogController {
     }
 
     /** 200 địa điểm mới nhất, để chọn khi tạo suất diễn. */
+    @ForOrganizers(shared = true)
     @GetMapping("/api/admin/venues")
     Venues venues() {
         return new Venues(catalog.venues());
     }
 
+    @ForOrganizers
     @PostMapping("/api/admin/events")
     @ResponseStatus(HttpStatus.CREATED)
-    Map<String, Long> createEvent(@RequestBody CreateEvent req) {
-        return Map.of("id", catalog.createEvent(req));
+    Map<String, Long> createEvent(OrganizerScope scope, @RequestBody CreateEvent req) {
+        return Map.of("id", catalog.createEvent(req, scope.limited() ? scope.organizerId() : req.organizerId()));
     }
 
+    /** Như {@code GET /api/events}, nhưng ban tổ chức chỉ thấy sự kiện của mình. */
+    @ForOrganizers
+    @GetMapping("/api/admin/events")
+    EventPage managedEvents(OrganizerScope scope, @RequestParam(defaultValue = "PUBLISHED") ListedStatus status,
+            @RequestParam(required = false) Long after, @RequestParam(defaultValue = "20") int limit) {
+        return catalog.events(status, scope.organizerId(), after, limit);
+    }
+
+    /** @param organizerId trống = chỉ admin quản lý */
+    record Assignment(Long organizerId) {
+    }
+
+    /** Giao sự kiện cho một ban tổ chức. Chỉ admin: đây là việc cho người khác quyền. */
+    @PutMapping("/api/admin/events/{eventId}/organizer")
+    EventView assign(@PathVariable long eventId, @RequestHeader("X-User-Id") long admin, @RequestBody Assignment req) {
+        return catalog.assign(eventId, req.organizerId(), admin);
+    }
+
+    @ForOrganizers
     @PostMapping("/api/admin/performances")
     @ResponseStatus(HttpStatus.CREATED)
-    PerformanceView createPerformance(@RequestBody CreatePerformance req) {
+    PerformanceView createPerformance(OrganizerScope scope, @RequestBody CreatePerformance req) {
+        scope.require(Kind.EVENT, req.eventId());
         return catalog.createPerformance(req);
     }
 
@@ -65,7 +93,7 @@ class CatalogController {
     @GetMapping("/api/events")
     EventPage events(@RequestParam(defaultValue = "PUBLISHED") ListedStatus status,
             @RequestParam(required = false) Long after, @RequestParam(defaultValue = "20") int limit) {
-        return catalog.events(status, after, limit);
+        return catalog.events(status, null, after, limit);
     }
 
     @GetMapping("/api/events/{eventId}")

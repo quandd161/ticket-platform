@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ticketing.identity.ForOrganizers;
 import com.ticketing.inventory.InventoryApi;
 import com.ticketing.inventory.StockAudit;
 
@@ -31,6 +32,7 @@ class InvariantController {
             List<StockAudit.Redis> redis) {
     }
 
+    @ForOrganizers
     @GetMapping("/api/admin/invariants/{performanceId}")
     Report check(@PathVariable long performanceId) {
         StockAudit stock = inventory.audit(performanceId);
