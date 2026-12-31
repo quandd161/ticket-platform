@@ -31,11 +31,13 @@ public class IdentityFilter extends OncePerRequestFilter {
     static final String VERIFIED_ATTRIBUTE = IdentityFilter.class.getName() + ".verified";
 
     private final Tokens tokens;
+    private final EndedSessionCache ended;
     private final IdentityProperties props;
     private final HandlerExceptionResolver errors;
 
-    IdentityFilter(Tokens tokens, IdentityProperties props, @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors) {
+    IdentityFilter(Tokens tokens, EndedSessionCache ended, IdentityProperties props, @Qualifier("handlerExceptionResolver") HandlerExceptionResolver errors) {
         this.tokens = tokens;
+        this.ended = ended;
         this.props = props;
         this.errors = errors;
     }
@@ -54,6 +56,9 @@ public class IdentityFilter extends OncePerRequestFilter {
                 throw BusinessException.unauthenticated("Only Bearer tokens are supported");
             }
             who = tokens.verify(authorization.substring(7).strip());
+            if (ended.ended(who)) {
+                throw BusinessException.unauthenticated("This session has ended, sign in again");
+            }
         } catch (BusinessException e) {
             errors.resolveException(request, response, null, e); // cùng định dạng lỗi với controller
             return;

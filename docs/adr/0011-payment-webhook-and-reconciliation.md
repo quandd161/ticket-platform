@@ -63,6 +63,7 @@ không. Monolith cũng đi qua trạng thái này nhưng trong cùng một trans
 - Đơn vừa được trả xong đúng lúc user bấm "thanh toán" lần nữa vẫn có thể sinh thêm một giao dịch. Nếu user trả tiếp thì khoản
   đó được hoàn.
 - Khoá webhook mặc định chỉ dành cho dev; đổi bằng biến `PAYMENT_WEBHOOK_SECRET`.
+- **Đơn 0 đồng không gửi sang cổng** (2026-12-31): voucher giảm hết thì mở thanh toán là chốt đơn luôn, `redirectUrl` trống. Hoàn và đối chiếu sao kê cũng bỏ qua khoản này.
 - Hoàn tiền xong thì báo cho user (ADR-0019). Chưa có giới hạn số lần thử hoàn.
 
 ## Kiểm chứng

@@ -356,7 +356,10 @@ abstract class SplitFlowTests {
                 .query(Integer.class).single()).isEqualTo(2);
         UUID basket = created(tryHold(2), "holdId"); // hạn mức cũng được trả lại
 
+        openRoom();
+        await("gate closed", () -> "queue-required".equals(tryHold(1).getBody().get("title")));
         assertThat(post(admin + "/cancel", Map.of("reason", "Bão")).getStatusCode().value()).isEqualTo(202);
+        await("nobody waits for a cancelled show", () -> call(HttpMethod.GET, "/api/performances/" + perf + "/queue/progress", USER, null).getStatusCode().value() == 404);
         assertThat(post("/api/holds/" + basket + "/checkout", null).getBody()).containsEntry("title", "performance-cancelled");
         await("everything refunded", () -> orderStatus(standing).equals("REFUNDED") && orderStatus(seated).equals("REFUNDED")
                 && paymentStatus(standing).equals("REFUNDED") && paymentStatus(seated).equals("REFUNDED"));
@@ -509,11 +512,28 @@ abstract class SplitFlowTests {
         assertThat(tryHold(1).getStatusCode().value()).isEqualTo(201);
     }
 
-    @Test
-    void waitingRoomAtQueueGuardsHoldsAtInventory() {
+    private void openRoom() {
         assertThat(call(HttpMethod.PUT, "/api/admin/performances/" + perf + "/waiting-room", USER, Map.of("opensAt",
                 Instant.now().minusSeconds(1).toString(), "admitPerSecond", 10, "maxActive", 10, "passTtlSeconds", 60))
                 .getStatusCode().value()).isEqualTo(204);
+    }
+
+    /** Tài khoản nằm ở core; token bị thu hồi thì inventory và queue cũng từ chối. */
+    @Test
+    void anEndedSessionIsRefusedByEveryService() {
+        Map session = post("/api/auth/register", Map.of("email", "s" + System.nanoTime() + "@example.com", "password", "correct horse")).getBody();
+        String authorization = "Bearer " + session.get("accessToken");
+        String queueUrl = "/api/performances/" + perf + "/queue";
+        assertThat(call(HttpMethod.GET, queueUrl, USER, null, "Authorization", authorization).getStatusCode().value()).isEqualTo(404);
+        assertThat(tryHold(1, "Authorization", authorization).getStatusCode().value()).isEqualTo(201);
+        assertThat(call(HttpMethod.POST, "/api/auth/logout-everywhere", USER, null, "Authorization", authorization).getStatusCode().value()).isEqualTo(204);
+        await("refused at queue", () -> call(HttpMethod.GET, queueUrl, USER, null, "Authorization", authorization).getStatusCode().value() == 401);
+        await("refused at inventory", () -> tryHold(1, "Authorization", authorization).getStatusCode().value() == 401);
+    }
+
+    @Test
+    void waitingRoomAtQueueGuardsHoldsAtInventory() {
+        openRoom();
         await("gate closed", () -> "queue-required".equals(tryHold(5).getBody().get("title"))); // 5 > giới hạn: không bao giờ giữ được vé
         String queueUrl = "/api/performances/" + perf + "/queue";
         call(HttpMethod.POST, queueUrl, USER, null);

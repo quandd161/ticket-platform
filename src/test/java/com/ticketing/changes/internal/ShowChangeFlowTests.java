@@ -87,6 +87,10 @@ abstract class ShowChangeFlowTests extends SaleFlowTest {
     }
 
     void pay(Map payment) {
+        if (payment.get("redirectUrl") == null) {
+            assertThat(payment).as("đơn 0 đồng không qua cổng").containsEntry("amount", 0).containsEntry("status", "SUCCEEDED");
+            return;
+        }
         ok(http.post().uri(payment.get("redirectUrl") + "?outcome=SUCCESS").retrieve().toEntity(Map.class));
     }
 
@@ -227,7 +231,9 @@ abstract class ShowChangeFlowTests extends SaleFlowTest {
         Object used = ticket(ticketsOf(seated, BOB).get(0), BOB).get("qr");
         assertThat(scan(used)).isEqualTo("ACCEPTED"); // mở cổng rồi mới huỷ
 
+        jdbc.sql("INSERT INTO waiting_room (performance_id, opens_at, admit_per_second, max_active, pass_ttl_seconds) VALUES (?, now(), 1, 1, 60)").param(perf).update();
         Map change = ok(cancelShow());
+        await("waiting room closed", () -> jdbc.sql("SELECT count(*) FROM waiting_room WHERE performance_id = ?").param(perf).query(Integer.class).single() == 0);
         assertThat(change).containsEntry("kind", "CANCELLED").containsEntry("madeBy", (int) ADMIN).containsEntry("reason", "Bão số 9");
         assertProblem(post("/api/performances/" + perf + "/holds", 4005, Map.of("gaInventoryId", ga, "quantity", 1)), 403, "sale-not-open");
         assertProblem(checkout(basket, 4001, "basket-" + perf), 409, "performance-cancelled");

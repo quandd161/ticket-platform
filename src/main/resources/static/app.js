@@ -1,111 +1,13 @@
 import { api, newKey, now, session } from '/api.js';
-
-// ---------- dựng trang ----------
-// Mọi nội dung đi qua text node hoặc thuộc tính, không ghép chuỗi HTML: tên sự kiện do người khác nhập.
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k in el && typeof v !== 'string') el[k] = v;
-    else if (v != null && v !== false) el.setAttribute(k, v);
-  }
-  el.append(...solid(children));
-  return el;
-}
-const solid = (children) => children.flat().filter((c) => c != null && c !== false);   // DOM in cả chữ "false" ra trang
-const put = (el, ...children) => el.replaceChildren(...solid(children));
-const main = document.getElementById('main');
-const toastBox = document.getElementById('toast');
-let toastTimer;
-function toast(text) {
-  toastBox.textContent = text;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastBox.textContent = ''; }, 6000);
-}
-
-const money = (n, c = 'VND') => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: c }).format(n);
-const when = (t) => new Date(t).toLocaleString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); const d = Math.floor(s / 86400);
-  const p = (n) => String(n).padStart(2, '0'); const hh = Math.floor(s / 3600) % 24;
-  return `${d ? `${d} ngày ` : ''}${d || hh ? `${p(hh)}:` : ''}${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; };
-const day = (t) => h('div', { class: 'day' }, h('b', {}, t ? String(new Date(t).getDate()).padStart(2, '0') : '–'), t ? `tháng ${new Date(t).getMonth() + 1}` : 'chưa có lịch');
-
-/** Nút tự khoá trong lúc chạy, để bấm đúp không gửi hai lần, và báo lỗi bằng lời. */
-function button(label, run, cls) {
-  const b = h('button', { type: 'button', class: cls, onclick: () => act(b, run) }, label);
-  return b;
-}
-async function act(el, run) {
-  if (el.disabled) return;
-  el.disabled = true;
-  toastBox.textContent = '';   // thông báo của bước trước
-  try { await run(); } catch (e) { fail(e); } finally { el.disabled = false; }
-}
-function fail(e) {
-  if (e.type === 'email-not-verified' || e.type === 'unauthenticated') { signIn(); }
-  if (!(e instanceof Error) || e.status === undefined) console.error(e);
-  toast(e.message);
-}
-function form(fields, submit, run) {
-  const b = h('button', { class: 'main' }, submit);
-  const f = h('form', { onsubmit: (ev) => { ev.preventDefault(); act(b, () => run(Object.fromEntries(new FormData(f)))); } }, fields, b);
-  return f;
-}
-const field = (label, name, props = {}) => h('label', {}, label, h('input', { name, id: `f-${name}`, required: true, ...props }));
-const hero = (title, ...lines) => h('section', { class: 'hero' }, h('h1', {}, title), lines.map((l) => h('p', {}, l)));
-const band = (...c) => h('section', { class: 'band' }, ...c);
-
-// ---------- điều hướng ----------
-let page = { alive: false };   // trang đang mở; trang cũ thấy alive = false thì ngừng hẹn giờ
-const routes = { '': home, event, show, hold, order, resale, tickets, ticket, login, verify };
-async function open() {
-  page.alive = false;
-  page.close?.();
-  const mine = page = { alive: true };
-  const [name, id] = location.hash.replace(/^#\/?/, '').split('/');
-  scrollTo(0, 0);
-  try {
-    const content = await (routes[name] || home)(id, mine);
-    if (mine.alive && content) { put(main, ...[content].flat()); main.focus({ preventScroll: true }); }
-  } catch (e) {
-    if (!mine.alive) return;
-    if (e.status === undefined) console.error(e);
-    put(main, band(h('h1', {}, e.status === 404 ? 'Không tìm thấy' : 'Chưa tải được'), h('p', { class: 'err' }, e.message), button('Thử lại', open)));
-    if (e.type === 'unauthenticated') signIn();
-  }
-}
-const go = (hash) => { if (location.hash === hash) open(); else location.hash = hash; };
-function signIn() {
-  if (!/^#\/(login|verify)/.test(location.hash)) sessionStorage.setItem('back', location.hash);
-  go(session.get() ? '#/verify' : '#/login');
-}
-const signedIn = () => { const s = session.get(); if (!s) signIn(); return s; };
-/** Gọi lại {@code tick} mỗi {@code ms} khi trang này còn mở. */
-function every(p, ms, tick) {
-  const loop = async () => { if (!p.alive) return; let next = ms; try { next = (await tick()) ?? ms; } catch (e) { if (e.status === undefined) console.error(e); }
-    if (p.alive && next) setTimeout(loop, next); };
-  setTimeout(loop, ms);
-}
-function countdown(p, until, done) {
-  const el = h('div', { class: 'clock', role: 'timer' });
-  const draw = () => { const left = new Date(until) - now(); el.textContent = clock(left); el.classList.toggle('low', left < 60e3);
-    if (left <= 0) { done(); return 0; } return 250; };
-  if (draw()) every(p, 250, draw);
-  return el;
-}
-function nav() {
-  const s = session.get();
-  put(document.getElementById('nav'), h('a', { href: '#/' }, 'Sự kiện'), h('a', { href: '#/tickets' }, 'Vé của tôi'),
-    s ? h('button', { onclick: () => { session.set(null); go('#/'); } }, 'Đăng xuất ', h('span', { class: 'who' }, s.email || '')) : h('a', { href: '#/login' }, 'Đăng nhập'));
-}
+import { band, button, clock, countdown, day, every, field, form, go, h, hero, money, open, put, signedIn, start, toast, when } from '/ui.js';
 
 // ---------- tài khoản ----------
 function enter(s, email) {
   session.set({ ...s, email });
   if (!s.emailVerified) return go('#/verify');
-  const back = sessionStorage.getItem('back');
+  const back = sessionStorage.getItem('back') || '/#/';
   sessionStorage.removeItem('back');
-  go(back || '#/');
+  if (back.startsWith('/#')) go(back.slice(1)); else location.href = back;
 }
 function login() {
   const fields = () => [field('Email', 'email', { type: 'email', autocomplete: 'email' }), field('Mật khẩu', 'password', { type: 'password', minLength: 8, autocomplete: 'current-password' })];
@@ -114,24 +16,49 @@ function login() {
   const draw = (isNew) => put(box, h('h1', {}, isNew ? 'Tạo tài khoản' : 'Đăng nhập'),
     isNew && h('p', { class: 'muted' }, 'Mật khẩu từ 8 ký tự. Bạn sẽ nhận một mã 6 số qua email.'),
     form(fields(), isNew ? 'Tạo tài khoản' : 'Đăng nhập', submit(isNew ? 'register' : 'login')),
-    h('p', {}, h('br'), button(isNew ? 'Đã có tài khoản' : 'Tạo tài khoản mới', () => draw(!isNew))));
+    h('div', { class: 'row after' }, button(isNew ? 'Đã có tài khoản' : 'Tạo tài khoản mới', () => draw(!isNew)), !isNew && h('a', { href: '#/forgot' }, 'Quên mật khẩu')));
   draw(false);
+  return box;
+}
+/** Chỉ có ở bản chạy thử: thư không ra ngoài mà nằm trong hộp thư giả lập. */
+function trialMail(email) {
+  const box = h('div');
+  const inbox = () => api('GET', `/mock-mail/inbox?to=${encodeURIComponent(email)}`, undefined, { tries: 1 });
+  inbox().then(() => put(box, h('div', { class: 'box' }, h('b', {}, 'Bản chạy thử: '), 'thư không được gửi đi thật. ', button('Xem hộp thư giả lập', async () => {
+    const list = await inbox();
+    toast(list.length ? `${list.at(-1).subject}. ${list.at(-1).body}` : 'Thư chưa tới, thử lại sau một giây');
+  })))).catch(() => {});
   return box;
 }
 async function verify() {
   const s = session.get();
   if (!s) { go('#/login'); return null; }
-  const trial = h('div');
-  // Chỉ có ở bản chạy thử: thư không ra ngoài mà nằm trong hộp thư giả lập
-  api('GET', `/mock-mail/inbox?to=${encodeURIComponent(s.email)}`, undefined, { tries: 1 }).then((mails) => put(trial,
-    h('div', { class: 'box' }, h('b', {}, 'Bản chạy thử: '), 'thư không được gửi đi thật. ', button('Xem hộp thư giả lập', async () => {
-      const list = await api('GET', `/mock-mail/inbox?to=${encodeURIComponent(s.email)}`);
-      toast(list.length ? list.at(-1).subject : 'Thư chưa tới, thử lại sau một giây');
-    })))).catch(() => {});
   return h('div', { class: 'band narrow' }, h('h1', {}, 'Xác minh email'), h('p', {}, `Nhập mã 6 số vừa gửi tới ${s.email}.`),
     form(field('Mã xác minh', 'code', { inputMode: 'numeric', autocomplete: 'one-time-code', pattern: '\\s*[0-9]{6}\\s*' }), 'Xác minh',
       async ({ code }) => { enter(await api('POST', '/api/auth/verify-email', { code }), s.email); toast('Đã xác minh, bạn có thể mua vé'); }),
-    h('p', {}, h('br'), button('Gửi lại mã', async () => { await api('POST', '/api/auth/email-code'); toast('Đã gửi mã mới'); })), trial);
+    h('div', { class: 'row after' }, button('Gửi lại mã', async () => { await api('POST', '/api/auth/email-code'); toast('Đã gửi mã mới'); }), button('Đăng xuất', signOut)), trialMail(s.email));
+}
+const newPassword = (name, label) => field(label, name, { type: 'password', minLength: 8, autocomplete: 'new-password' });
+function forgot() {
+  const box = h('div', { class: 'band narrow' });
+  const typeCode = (email) => put(box, h('h1', {}, 'Đặt mật khẩu mới'), h('p', {}, `Nếu ${email} có tài khoản, một mã 10 ký tự vừa được gửi tới đó. Mã dùng được trong 30 phút.`),
+    form([field('Mã trong thư', 'code', { autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: 'false' }), newPassword('password', 'Mật khẩu mới')], 'Đổi mật khẩu',
+      async ({ code, password }) => { enter(await api('POST', '/api/auth/reset-password', { email, code: code.trim(), password }, { tries: 1 }), email); toast('Đã đổi mật khẩu. Mọi thiết bị khác đã bị đăng xuất'); }),
+    h('div', { class: 'row after' }, button('Gửi lại thư', async () => { await api('POST', '/api/auth/forgot-password', { email }); toast('Đã gửi lại, xem cả hộp thư rác'); })), trialMail(email));
+  put(box, h('h1', {}, 'Quên mật khẩu'), h('p', {}, 'Nhập email của tài khoản để nhận mã đặt lại mật khẩu.'),
+    form(field('Email', 'email', { type: 'email', autocomplete: 'email' }), 'Gửi mã', async ({ email }) => { const to = email.trim().toLowerCase(); await api('POST', '/api/auth/forgot-password', { email: to }); typeCode(to); }));
+  return box;
+}
+function signOut() { session.set(null); go('#/'); }
+function account() {
+  const s = signedIn();
+  if (!s) return null;
+  return h('div', { class: 'band narrow' }, h('h1', {}, 'Tài khoản'), h('p', {}, s.email || '', !s.emailVerified && h('span', {}, ' (chưa xác minh, ', h('a', { href: '#/verify' }, 'nhập mã'), ')')),
+    h('div', { class: 'row after' }, button('Đăng xuất', signOut),
+      button('Đăng xuất mọi thiết bị', async () => { await api('POST', '/api/auth/logout-everywhere'); signOut(); toast('Đã đăng xuất ở mọi thiết bị'); })),
+    h('h2', { class: 'after' }, 'Đổi mật khẩu'),
+    form([field('Mật khẩu hiện tại', 'currentPassword', { type: 'password', autocomplete: 'current-password' }), newPassword('newPassword', 'Mật khẩu mới')], 'Đổi mật khẩu',
+      async (v) => { session.set({ ...await api('POST', '/api/auth/change-password', v, { tries: 1 }), email: s.email }); toast('Đã đổi mật khẩu. Mọi thiết bị khác đã bị đăng xuất'); open(); }));
 }
 
 // ---------- sự kiện ----------
@@ -498,7 +425,6 @@ async function ticket(id, p) {
       button('Trả vé này', async () => { const r = await api('POST', `/api/tickets/${id}/refund`); done(`Đã nhận vé, đang hoàn ${money(r.amount, r.currency)}`); })))];
 }
 
-addEventListener('hashchange', open);
-addEventListener('session', nav);
-nav();
-open();
+start({ '': home, event, show, hold, order, resale, tickets, ticket, login, forgot, verify, account }, (s) => [h('a', { href: '#/' }, 'Sự kiện'), h('a', { href: '#/tickets' }, 'Vé của tôi'),
+  s?.role === 'ADMIN' && h('a', { href: '/admin.html' }, 'Ban tổ chức'),
+  s ? h('a', { href: '#/account' }, 'Tài khoản') : h('a', { href: '#/login' }, 'Đăng nhập')]);

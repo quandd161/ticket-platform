@@ -146,6 +146,10 @@ ticketing:
     token-ttl: 12h
     # true: tin header X-User-Id do client tự gửi và mở API admin cho mọi người. Chỉ cho dev/load test.
     trust-user-header: ${TRUST_USER_HEADER:true}
+    # Tài khoản đã xác minh có email này thành ADMIN khi đăng nhập; từ đó cấp quyền cho người khác qua /api/admin/users
+    admin-email: ${ADMIN_EMAIL:}
+    # Token bị thu hồi (đổi mật khẩu, đổi quyền, khoá) còn dùng được tối đa chừng này
+    ended-sessions-refresh: 2s
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}   # cần Redis; Redis chết thì cho qua
     # Mỗi luật là một token bucket: dồn tối đa `burst` lần, hồi `per-second` lần mỗi giây. by: USER hoặc IP.
@@ -170,6 +174,9 @@ ticketing:
       - { endpoint: "POST /api/auth/register", by: IP, burst: 20, per-second: 0.2 }
       - { endpoint: "POST /api/auth/login", by: IP, burst: 30, per-second: 1 }
       - { endpoint: "POST /api/auth/verify-email", by: USER, burst: 10, per-second: 0.2 }
+      - { endpoint: "POST /api/auth/change-password", by: USER, burst: 5, per-second: 0.05 }
+      - { endpoint: "POST /api/auth/forgot-password", by: IP, burst: 20, per-second: 0.2 }
+      - { endpoint: "POST /api/auth/reset-password", by: IP, burst: 20, per-second: 0.2 }
   in-flight:
     # Chỉ monolith (bản tách có max_conns ở gateway): số request xử lý cùng lúc, quá thì trả 503 ngay. 0 = không giới hạn. Database chỉ có 20 kết nối nên
     # cho vào nhiều hơn không nhanh hơn, chỉ xếp hàng lâu hơn (docs/benchmarks/2026-12-30-monolith-limit.md)
@@ -261,6 +268,9 @@ ticketing:
     # Nhắc N người mất N / rate-per-second giây: 180.000 người là đủ 15 phút
     reminder-lead: 15m
     restock-interval: 10s
+    # Thư đã xong (gửi được, hỏng, quá hạn) thì xoá sau chừng này. Khoá chống gửi trùng nằm trong dòng đó, nên phải dài hơn mọi lần thử lại.
+    keep-for: 60d
+    cleanup-interval: 1h
     restock-batch: 100
 
 logging:

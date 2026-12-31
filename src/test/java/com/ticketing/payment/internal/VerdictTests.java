@@ -76,6 +76,7 @@ class VerdictTests {
         var free = new Theirs(TxnStatus.SUCCEEDED, 0, 0, "VND");
         for (var status : List.of(Payment.Status.SUCCEEDED, Payment.Status.REFUNDED)) {
             assertThat(Verdict.moneyIn(new Ours(status, 0, "VND", 0, 0, NOW), free, NOW)).as("%s", status).isEqualTo(Verdict.OK);
+            assertThat(Verdict.moneyIn(new Ours(status, 0, "VND", 0, 0, NOW), null, NOW)).as("%s, không qua cổng", status).isEqualTo(Verdict.OK);
         }
     }
 

@@ -218,6 +218,8 @@ scripts/demo-data.py        # tạo 3 sự kiện mẫu: bán thường, có mã
 Mở http://localhost:8080, tạo tài khoản, bấm "Xem hộp thư giả lập" để lấy mã xác minh, rồi chọn ghế và trả tiền ở cổng giả lập. Mở thêm một cửa sổ ẩn danh với tài
 khoản khác để thử tặng vé hoặc bán lại. Code của trang ở [static/](../src/main/resources/static).
 
+Muốn tự dựng sự kiện thì mở http://localhost:8080/admin.html (trang ban tổ chức): tạo địa điểm, sự kiện, suất diễn, rồi mở đợt bán. Ở chế độ dev, tài khoản nào cũng vào được trang này.
+
 Các bước dưới đây làm cùng việc đó bằng `curl`, để thấy từng lời gọi API.
 
 ### Bước 1. Dựng một buổi diễn
@@ -705,7 +707,8 @@ lúc đang bán thì số liệu có thể lệch tạm thời.
 | `scripts/bench-waiting-room.sh` | 500.000 người vào hàng |
 | `scripts/chaos.sh` | Giết từng thứ lúc đang bán |
 
-**Theo dõi lúc chạy:** Grafana ở http://localhost:53000 (dashboard "Ticketing — Overview"), Prometheus ở http://localhost:59090. Có sẵn cảnh báo cho trường hợp Redis sắp đầy.
+**Theo dõi lúc chạy:** Grafana ở http://localhost:53000 (dashboard "Ticketing — Overview"), Prometheus ở http://localhost:59090. Prometheus báo khi app chết, Redis sắp đầy, cổng thanh toán
+hỏng hoặc có khoản tiền lệch, và **Alertmanager** gửi thư đi. Mặc định thư vào hộp thư thử Mailpit ở http://localhost:58025; đặt `ALERT_EMAIL` và `SMTP_*` trong `.env` để nhận thật.
 
 ### Đọc số đo cho đúng
 
@@ -764,7 +767,7 @@ Quy ước đầy đủ nằm ở [CLAUDE.md](../CLAUDE.md). Những điều d�
 
 | Muốn | Làm |
 |---|---|
-| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V25. `db/migration` đã đóng |
+| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V26. `db/migration` đã đóng |
 | Thêm module | Tạo package dưới `com.ticketing`, khai báo trong `DeploymentFilter`. Quên thì app không khởi động |
 | Thêm API cho `inventory` hoặc `queue` | Thêm đường dẫn vào [nginx.conf](../infra/gateway/nginx.conf) để bản tách service gửi đúng nơi |
 | Thêm API cho người đã có đơn hay vé | Thêm vào cửa riêng của `core` trong cùng file, và vào `InFlightLimit` cho monolith (test sẽ đỏ nếu hai nơi lệch nhau), để đám đông đang xem sự kiện không chen mất chỗ ([lý do](benchmarks/2026-12-30-many-connections.md)) |
@@ -784,8 +787,8 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 | `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY` | Ai có khoá riêng thì in được vé |
 | `INTERNAL_TOKEN` (bản tách), `REGION_TOKEN` (nhiều vùng) | Như trên |
 | Tắt cổng thanh toán và email giả lập | `ticketing.payment.mock-gateway-enabled`, `ticketing.notification.mock-mail-enabled` |
-
-Trong compose hiện tại, `PAYMENT_WEBHOOK_SECRET` chưa được chuyển vào container, nên đặt trong `.env` thôi là chưa đủ.
+| `ADMIN_EMAIL` | Tài khoản đầu tiên được làm admin. Đăng ký email này, xác minh, rồi cấp quyền cho người khác ở trang ban tổ chức |
+| `ALERT_EMAIL`, `SMTP_*` | Không đặt thì cảnh báo chỉ nằm trong Mailpit |
 
 ---
 
@@ -793,12 +796,13 @@ Trong compose hiện tại, `PAYMENT_WEBHOOK_SECRET` chưa được chuyển và
 
 Đây là dự án học, chưa phải sản phẩm. Các điểm nên biết trước khi dựa vào nó:
 
-- **Bên ngoài chỉ là giả lập**: chưa nối cổng thanh toán hay nhà cung cấp email thật; trang mua vé chỉ đủ để thử, chưa có trang cho ban tổ chức.
+- **Bên ngoài chỉ là giả lập**: chưa nối cổng thanh toán hay nhà cung cấp email thật. Hai trang web chỉ đủ để thử: chưa sửa được đợt bán đã tạo, và mọi admin thấy mọi sự kiện.
 - **v3 có thể mất hold** khi Redis chuyển sang máy dự phòng. Có một lượt chaos test và một lượt đo nhiều instance cho kết quả xấu mà chưa rõ nguyên nhân.
 - **Chuyển sang máy dự phòng là do script hoặc người trực**, chưa có Sentinel hay Patroni.
 - **Với v2b, thêm instance `inventory` chỉ để bền hơn, không nhanh hơn**: trần nằm ở Postgres.
-- **Vết request bị đứt** ở đường ghi sổ của v3 và ở các job nền ([ADR-0029](adr/0029-tracing.md)). Cảnh báo chỉ hiện trên màn hình chứ chưa gửi cho ai.
-- **Tài khoản còn sơ sài**: chưa đổi được mật khẩu; muốn cấp quyền `ADMIN` hay `GATE` phải sửa trong DB.
+- **Vết request bị đứt** ở đường ghi sổ của v3 và ở các job nền ([ADR-0029](adr/0029-tracing.md)).
+- **Không ai canh người canh**: Prometheus hoặc Alertmanager chết thì không có thư nào. Ở bản tách, một service chết trong khi service khác còn sống cũng chưa có cảnh báo.
+- **Admin chưa có đăng nhập hai lớp.**
 
 Danh sách đầy đủ ở [HANDOFF.md §10, "Việc tiếp theo"](../HANDOFF.md).
 
@@ -816,6 +820,7 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 | `403 queue-required` | Suất này có phòng chờ | Xếp hàng, gửi `X-Queue-Pass` |
 | `403 sale-access-required` | Chưa có quyền ở presale hoặc Verified Fan | Nhập mã, hoặc chờ đợt sau |
 | `403 email-not-verified` | Tài khoản chưa xác minh email | Nhập mã trong thư, dùng token mới |
+| `403 account-locked` | Tài khoản bị khoá | Admin mở khoá ở trang ban tổ chức |
 | `422 orphan-seat` | Cách chọn để lại một ghế lẻ | Lấy thêm ghế trong `seatIds` hoặc dời sang bên |
 | `409 sold-out`, `409 seat-unavailable` | Hết vé, ghế đã mất | Chọn chỗ khác |
 | `422 limit-exceeded` | Quá giới hạn mỗi người | |
@@ -839,9 +844,11 @@ Lỗi có dạng `application/problem+json`; trường `title` là mã ổn đ�
 | Dịch vụ | Địa chỉ |
 |---|---|
 | App, trang mua vé | http://localhost:8080 |
+| Trang ban tổ chức | http://localhost:8080/admin.html |
 | Jaeger (profile `tracing`) | http://localhost:56686 |
 | Grafana / Prometheus | http://localhost:53000 / http://localhost:59090 |
-| Dashboard ban tổ chức | http://localhost:58081/dashboard |
+| Alertmanager / hộp thư thử Mailpit | http://localhost:59093 / http://localhost:58025 |
+| Dashboard doanh thu trực tiếp | http://localhost:58081/dashboard |
 | Postgres | `localhost:55432`, tên DB, user và mật khẩu đều là `ticketing` |
 | Redis / Kafka | `localhost:56379` / `localhost:59092` |
 

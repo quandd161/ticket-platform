@@ -1,0 +1,44 @@
+# Gửi cảnh báo của Prometheus đi. Các chỗ @...@ do start.sh điền từ biến môi trường (compose.yaml, .env).
+# Mặc định thư vào Mailpit (http://localhost:58025), không ra ngoài. Muốn nhận thật thì đặt SMTP_* và ALERT_EMAIL trong .env.
+global:
+  smtp_smarthost: "@SMTP_HOST@"
+  smtp_from: "@SMTP_FROM@"
+  smtp_require_tls: @SMTP_TLS@
+  smtp_auth_username: "@SMTP_USER@"
+  smtp_auth_password_file: /tmp/smtp-password
+
+route:
+  receiver: on-call
+  group_by: [alertname]
+  group_wait: 5s        # Redis đi từ 80% tới đầy trong 30 giây: đợi lâu để gom thư là mất cơ hội
+  group_interval: 1m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="critical"]
+      receiver: on-call
+      group_wait: 0s
+      repeat_interval: 30m
+
+# Đã đầy thì khỏi báo "sắp đầy"
+inhibit_rules:
+  - source_matchers: [alertname="RedisFull"]
+    target_matchers: [alertname=~"RedisFillingUp|RedisAlmostFull"]
+  - source_matchers: [alertname="RedisAlmostFull"]
+    target_matchers: [alertname="RedisFillingUp"]
+
+receivers:
+  - name: on-call
+    email_configs:
+      - to: "@ALERT_EMAIL@"
+        send_resolved: true
+        headers:
+          Subject: '{{ if eq .Status "firing" }}[{{ .CommonLabels.severity }}]{{ else }}[đã hết]{{ end }} {{ (index .Alerts 0).Annotations.summary }}'
+        text: |-
+          {{ range .Alerts }}{{ .Annotations.summary }}
+
+          {{ .Annotations.description }}
+
+          Bắt đầu: {{ .StartsAt | tz "Asia/Ho_Chi_Minh" | date "15:04:05 02/01/2006" }}{{ if eq .Status "resolved" }}
+          Hết lúc: {{ .EndsAt | tz "Asia/Ho_Chi_Minh" | date "15:04:05 02/01/2006" }}{{ end }}
+          {{ end }}
+        html: ""

@@ -30,9 +30,9 @@ cấp email giới hạn tốc độ và thỉnh thoảng lỗi.
 - Tốc độ gửi tính cho mỗi instance. Chạy N instance thì chia `rate-per-second` cho N.
 - Nhắc N người mất N / tốc độ giây. Mặc định 200 thư/giây và nhắc trước 15 phút thì kịp 180.000 người; nhiều hơn phải nhắc sớm hơn hoặc tăng tốc độ.
 - Thư gấp liên tục nhiều hơn tốc độ gửi thì thư hàng loạt không đi được. Chấp nhận, vì nó có hạn dùng.
-- Bảng `notification` chưa có việc dọn thư cũ.
+- Thư đã xong bị xoá sau 60 ngày (`ticketing.notification.keep-for`), thư chưa gửi thì giữ. Khoá chống trùng mất theo.
 - Thư báo vé không kèm mã QR: thư bị lộ thì vé không lộ theo.
-- Chỉ có email. Đăng ký tài khoản chưa xác minh email, nên có thể gửi tới địa chỉ không phải của người đó.
+- Chỉ có email.
 
 ## Kiểm chứng
 

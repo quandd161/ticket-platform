@@ -54,7 +54,11 @@ export async function api(method, path, body, { headers = {}, key, blob, tries =
       return json;
     }
     if (res) error = new ApiError(res.status, await res.json().catch(() => null));
-    if (error.status === 401 && s && !path.startsWith('/api/auth/login')) session.set(null);
+    if (error.status === 401 && path === '/api/auth/login') throw new ApiError(401, { title: 'wrong-login' });
+    if (error.status === 401 && s) {
+      session.set(null);
+      if (method === 'GET') continue;   // phiên đã bị đóng ở nơi khác: trang công khai vẫn phải xem được
+    }
     if (attempt >= tries || !(error.status === 0 || again.has(error.type) || (error.status >= 502 && !error.type))) throw error;
     await sleep((Number(res?.headers.get('Retry-After')) || 0.4 * 2 ** attempt) * 1000 * (0.7 + Math.random() * 0.6)); // lệch nhau, để không cùng quay lại một lúc
   }
@@ -67,7 +71,10 @@ const messages = {
   unauthenticated: 'Bạn cần đăng nhập lại',
   'email-taken': 'Email này đã có tài khoản',
   'email-not-verified': 'Cần xác minh email trước khi lấy vé',
-  'wrong-code': 'Mã chưa đúng',
+  'wrong-code': 'Mã chưa đúng hoặc đã hết hạn',
+  'wrong-login': 'Email hoặc mật khẩu chưa đúng',
+  'wrong-password': 'Mật khẩu hiện tại chưa đúng',
+  'account-locked': 'Tài khoản này đang bị khoá, hãy liên hệ ban tổ chức',
   'code-expired': 'Mã đã hết hạn hoặc sai quá nhiều lần, hãy xin mã mới',
   'code-just-sent': 'Mã vừa được gửi, chờ một phút rồi hãy xin lại',
   'seat-unavailable': 'Có người vừa lấy ghế này, chọn ghế khác nhé',
@@ -101,4 +108,15 @@ const messages = {
   'recipient-not-found': 'Chưa có tài khoản nào đã xác minh với email này',
   'already-offered': 'Vé này đang được mời người khác, rút lại trước đã',
   'transfer-closed': 'Đã quá giờ đổi chủ vé của suất này',
+  // trang ban tổ chức
+  'admin-only': 'Tài khoản này không có quyền của ban tổ chức',
+  'own-account': 'Không tự đổi quyền hay khoá tài khoản của mình được',
+  'sale-phase-overlap': 'Đợt này chồng giờ với một đợt khác',
+  'sale-closed': 'Suất này không bán nữa',
+  'price-out-of-range': 'Giá đang nằm ngoài khoảng cho phép: sửa khoảng giá động hoặc đổi giá trước',
+  'price-change-too-slow': 'Chưa đổi được giá vì hệ thống đang bận, thử lại nhé',
+  'voucher-exists': 'Mã này đã có rồi',
+  'payout-not-withheld': 'Khoản này không còn bị giữ',
+  'ticket-already-used': 'Vé đã vào cửa nên không thu hồi được',
+  'ticket-reissued': 'Vé này đã đổi chủ, hãy thu hồi vé mới thay cho nó',
 };

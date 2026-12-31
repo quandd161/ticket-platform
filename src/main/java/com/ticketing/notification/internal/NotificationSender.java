@@ -30,6 +30,8 @@ class NotificationSender {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationSender.class);
 
+    private static final int CLEANUP_BATCH = 5_000;
+
     private final NotificationQueue queue;
     private final MailProvider provider;
     private final UserDirectory users;
@@ -69,6 +71,16 @@ class NotificationSender {
         if (!batch.isEmpty()) {
             send(batch, now);
         }
+    }
+
+    /** Từng lô nhỏ, để không giữ khoá lâu và không dồn WAL. */
+    @Scheduled(fixedDelayString = "${ticketing.notification.cleanup-interval}")
+    void forgetOld() {
+        Instant before = clock.instant().minus(props.keepFor());
+        int deleted;
+        do {
+            deleted = queue.deleteFinished(before, CLEANUP_BATCH);
+        } while (deleted == CLEANUP_BATCH);
     }
 
     private void send(List<Claimed> batch, Instant now) {

@@ -27,6 +27,7 @@ import com.ticketing.payment.PaymentApi;
 import com.ticketing.resale.ResaleApi;
 import com.ticketing.shared.LocalTimes;
 import com.ticketing.ticketing.TicketingApi;
+import com.ticketing.waitingroom.WaitingRoomApi;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -49,6 +50,7 @@ class ChangeWorker {
     private final PaymentApi payments;
     private final TicketingApi tickets;
     private final ResaleApi resale;
+    private final WaitingRoomApi waitingRooms;
     private final Notifications notifications;
     private final ChangesProperties props;
     private final TransactionTemplate tx;
@@ -58,7 +60,7 @@ class ChangeWorker {
     private final Map<Long, Instant> restingUntil = new ConcurrentHashMap<>();
 
     ChangeWorker(ChangeRepository repo, TicketReturnService returns, CatalogApi catalog, OrderApi orders, PaymentApi payments, TicketingApi tickets,
-            ResaleApi resale, Notifications notifications, ChangesProperties props, TransactionTemplate tx, Clock clock, MeterRegistry meters) {
+            ResaleApi resale, WaitingRoomApi waitingRooms, Notifications notifications, ChangesProperties props, TransactionTemplate tx, Clock clock, MeterRegistry meters) {
         this.repo = repo;
         this.returns = returns;
         this.catalog = catalog;
@@ -66,6 +68,7 @@ class ChangeWorker {
         this.payments = payments;
         this.tickets = tickets;
         this.resale = resale;
+        this.waitingRooms = waitingRooms;
         this.notifications = notifications;
         this.props = props;
         this.tx = tx;
@@ -117,6 +120,7 @@ class ChangeWorker {
 
     private boolean drain(Change c, PerformanceInfo show) {
         long performanceId = c.performanceId();
+        boolean roomClosed = closeWaitingRoom(performanceId);
         orders.cancelUnpaid(performanceId);
         boolean failed = false;
         List<SoldOrder> sold;
@@ -134,7 +138,18 @@ class ChangeWorker {
         tellAll(tickets.revokedGiftHolders(performanceId), "cancelled-gift:" + performanceId, "Suất diễn bị huỷ: " + show.eventName(),
                 "%s, %s, tại %s không diễn ra: %s. Vé bạn được tặng không còn hiệu lực. Tiền vé được hoàn cho người đã mua."
                         .formatted(show.eventName(), LocalTimes.format(show.startsAt()), show.venueName(), c.reason()));
-        return !failed && sold.isEmpty() && late == 0 && marketClosed && !orders.hasOpenOrders(performanceId);
+        return !failed && sold.isEmpty() && late == 0 && marketClosed && roomClosed && !orders.hasOpenOrders(performanceId);
+    }
+
+    /** Service queue đang chết thì vòng sau thử lại; không vì nó mà chậm hoàn tiền. */
+    private boolean closeWaitingRoom(long performanceId) {
+        try {
+            waitingRooms.close(performanceId);
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("The waiting room of cancelled performance {} will be closed later: {}", performanceId, e.toString());
+            return false;
+        }
     }
 
     /** @return số đơn đã hoàn */

@@ -53,22 +53,30 @@ cache được mãi; availability nhỏ và đổi liên tục.
 
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/admin/venues` | Tạo venue + sections (+ sinh ghế theo hàng/số ghế) |
+| POST | `/api/admin/venues` | Tạo venue + sections (+ sinh ghế theo hàng/số ghế, tối đa 200.000 ghế mỗi khu) |
+| GET | `/api/admin/venues` | 200 địa điểm mới nhất kèm các khu |
 | POST | `/api/admin/events` | Tạo event |
 | POST | `/api/admin/performances` | Tạo suất, khu giá, gán ghế/khu GA vào khu giá, **khởi tạo inventory** |
 | POST | `/api/admin/performances/{perfId}/sale-phases` | Tạo đợt bán `{kind, startsAt, endsAt, perUserLimit}`. `kind`: `GENERAL` (mặc định), `PRESALE` (thêm `accessCode`), `VERIFIED_FAN` (thêm `registrationEndsAt`, `winnerCount`). `409 sale-phase-overlap` nếu chồng giờ với đợt khác |
 | PUT | `/api/admin/price-zones/{zoneId}/price` | Đặt giá `{ "price" }` → `{ "price", "effectiveAt" }`, có hiệu lực sau 2 giây; `effectiveAt` null nếu giá vốn đã vậy. `409 price-out-of-range` nếu ngoài khoảng của luật, `503 price-change-too-slow` thì gọi lại |
 | PUT, DELETE | `/api/admin/price-zones/{zoneId}/pricing-rule` | Bật/sửa giá động `{minPrice, maxPrice, sellOutBy, maxStepPercent = 10, intervalSeconds = 60}`, hoặc bỏ nó (giá đứng yên ở mức hiện tại). Giá hiện tại phải nằm trong khoảng, nếu không `409 price-out-of-range` |
 | GET | `/api/admin/performances/{perfId}/pricing` | Các luật và 1.000 lần đổi giá gần nhất, kèm lý do |
-| PUT, DELETE | `/api/admin/performances/{perfId}/waiting-room` | Bật/sửa phòng chờ `{opensAt, admitPerSecond, maxActive, passTtlSeconds}`, hoặc bỏ nó. `opensAt` nên trùng giờ mở đợt bán |
+| PUT, GET, DELETE | `/api/admin/performances/{perfId}/waiting-room` | Bật/sửa phòng chờ `{opensAt, admitPerSecond, maxActive, passTtlSeconds}`, hoặc bỏ nó. `opensAt` nên trùng giờ mở đợt bán |
 
 ## 2b. Tài khoản, quyền mua, phòng chờ (P4)
 
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/auth/register`, `/api/auth/login` | `{email, password}` → `{ "userId", "accessToken", "expiresAt", "emailVerified" }`. `409 email-taken`, `401 unauthenticated` |
+| POST | `/api/auth/register`, `/api/auth/login` | `{email, password}` → `{ "userId", "accessToken", "expiresAt", "emailVerified", "role" }`. `403 account-locked`, `409 email-taken`, `401 unauthenticated` |
 | POST | `/api/auth/email-code` | Gửi lại mã xác minh → `204`. `429 code-just-sent` |
 | POST | `/api/auth/verify-email` | `{ "code" }` → phiên mới như khi đăng nhập; token cũ vẫn là "chưa xác minh". `422 wrong-code`, `410 code-expired` |
+| POST | `/api/auth/forgot-password` | `{ "email" }` → luôn `204`, có tài khoản thì gửi mã |
+| POST | `/api/auth/reset-password` | `{ "email", "code", "password" }` → phiên mới, email coi như đã xác minh. `422 wrong-code` |
+| POST | `/api/auth/change-password` | `{ "currentPassword", "newPassword" }` → phiên mới, mọi phiên cũ hết hiệu lực. `422 wrong-password` |
+| POST | `/api/auth/logout-everywhere` | Mọi token đã cấp hết hiệu lực sau tối đa khoảng 2 giây → `204` |
+| GET | `/api/admin/users?email=`, `/api/admin/users/{id}` | `{ "id", "email", "role", "emailVerified", "locked", "createdAt" }` |
+| PUT | `/api/admin/users/{id}/role` | `{ "role": "USER" \| "ADMIN" \| "GATE" }`. `409 own-account` |
+| PUT, DELETE | `/api/admin/users/{id}/lock` | Khoá, mở khoá. `409 own-account` |
 | POST | `/api/sale-phases/{id}/access` | Presale: nhập mã `{accessCode}` một lần → `204`. `403 invalid-access-code` |
 | POST, GET | `/api/sale-phases/{id}/registration` | Verified Fan: đăng ký (cần `X-Device-Id`) / xem kết quả → `{ "status": "PENDING" \| "WON" \| "LOST" }`. `409 registration-closed` |
 | GET | `/api/sale-phases/{id}/lottery` | Công khai: `seedHash` (từ đầu), `seed` (sau khi bốc thăm), số người đăng ký |
@@ -145,7 +153,7 @@ bằng cách tạo đơn). `410 hold-expired` nếu hold đã hết hạn.
 
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/orders/{orderId}/payments` | Mở giao dịch (hoặc lấy lại giao dịch đang mở) → `{ "paymentId", "orderId", "status", "amount", "currency", "redirectUrl" }`. Không cần `Idempotency-Key`. `410 order-expired`, `409 order-not-payable`, `503 gateway-unavailable` (gọi lại được) |
+| POST | `/api/orders/{orderId}/payments` | Mở giao dịch (hoặc lấy lại giao dịch đang mở) → `{ "paymentId", "orderId", "status", "amount", "currency", "redirectUrl" }`. Không cần `Idempotency-Key`. Đơn 0 đồng chốt luôn, `redirectUrl` là null. `410 order-expired`, `409 order-not-payable`, `503 gateway-unavailable` (gọi lại được) |
 
 **Mock gateway** (package `payment.mockgateway`, giả lập VNPay/MoMo, cấu hình được):
 

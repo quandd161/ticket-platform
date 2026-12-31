@@ -88,6 +88,13 @@ class NotificationQueue implements Notifications {
         }
     }
 
+    /** Id chứa giờ tạo nên lọc bằng khoá chính. @return số dòng đã xoá */
+    int deleteFinished(Instant createdBefore, int limit) {
+        return jdbc.sql("""
+                DELETE FROM notification WHERE id = ANY(ARRAY(SELECT id FROM notification WHERE id < ? AND status <> 'PENDING' ORDER BY id LIMIT ?))""")
+                .params(Ids.firstAt(createdBefore), limit).update();
+    }
+
     void retryAt(UUID id, Instant at, String error) {
         jdbc.sql("UPDATE notification SET send_at = ?, last_error = ? WHERE id = ? AND status = 'PENDING'")
                 .params(Timestamp.from(at), error, id).update();

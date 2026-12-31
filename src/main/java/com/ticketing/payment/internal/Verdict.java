@@ -48,6 +48,9 @@ enum Verdict {
         if (ours == null) {
             return gatewayHoldsIt ? UNKNOWN : OK;
         }
+        if (ours.amount() == 0 && theirs == null) {
+            return OK; // voucher giảm hết: không gửi sang cổng
+        }
         return switch (ours.status()) {
             case INITIATED, FAILED -> collected && theirs.status() == TxnStatus.SUCCEEDED ? APPLY : OK;
             case RECEIVED, SUCCEEDED -> !collected ? MISSING_AT_GATEWAY

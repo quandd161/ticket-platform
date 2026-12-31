@@ -45,6 +45,7 @@ Lúc mở bán, số người tới nhiều hơn hẳn số người hệ thốn
   Lúc quá tải thì 1/3 vẫn là nhiều: `queue` 0,25 CPU dùng 750, và 500.000 người thì người cuối hàng biết số thứ tự sau ~11 phút.
 - Pass hết hạn thì gửi lại request giữ vé cũ (cùng Idempotency-Key) cũng bị `403`.
 - Redis mất dữ liệu thì mất hàng đợi, mọi người phải xếp lại. Bật/tắt phòng chờ có hiệu lực ở instance khác sau tối đa 2 giây.
+- Huỷ suất diễn thì phòng chờ tự đóng (ADR-0026).
 - Phòng chờ không kiểm tra quyền mua: ở đợt presale, người không có mã vẫn xếp hàng được rồi mới bị từ chối.
 
 ## Kiểm chứng

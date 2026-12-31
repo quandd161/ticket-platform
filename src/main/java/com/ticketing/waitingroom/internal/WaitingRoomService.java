@@ -13,10 +13,11 @@ import org.springframework.stereotype.Service;
 
 import com.ticketing.shared.BusinessException;
 import com.ticketing.waitingroom.Room;
+import com.ticketing.waitingroom.WaitingRoomApi;
 
 
 @Service
-class WaitingRoomService {
+class WaitingRoomService implements WaitingRoomApi {
 
     private static final Logger log = LoggerFactory.getLogger(WaitingRoomService.class);
     private static final long MIN_POLL_MS = 1_000;
@@ -72,7 +73,8 @@ class WaitingRoomService {
         rooms.load();
     }
 
-    void delete(long performanceId) {
+    @Override
+    public void close(long performanceId) {
         repo.delete(performanceId);
         rooms.load();
     }
@@ -123,7 +125,7 @@ class WaitingRoomService {
         return new Progress(room.opensAt(), admitted.getOrDefault(performanceId, 0L), room.admitPerSecond(), clock.instant());
     }
 
-    private Room room(long performanceId) {
+    Room room(long performanceId) {
         return rooms.find(performanceId)
                 .orElseThrow(() -> BusinessException.notFound("waiting room for performance", performanceId));
     }

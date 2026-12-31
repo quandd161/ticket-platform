@@ -42,7 +42,7 @@ class WaitingRoomTests extends SaleFlowTest {
 
     @AfterEach
     void removeRoom() {
-        rooms.delete(perf);
+        rooms.close(perf);
     }
 
     private Room open(long opensInSeconds, int perSecond, int maxActive, int passTtlSeconds) {
@@ -219,5 +219,9 @@ class WaitingRoomTests extends SaleFlowTest {
         var ok = Map.of("opensAt", Instant.now().toString(), "admitPerSecond", 1, "maxActive", 1, "passTtlSeconds", 1);
         assertProblem(call(HttpMethod.PUT, path.formatted(999_999_999), 0, "-", ok), 404, "not-found");
         assertProblem(join(1), 404, "not-found");
+        assertProblem(call(HttpMethod.GET, path.formatted(perf), 0, "-", null), 404, "not-found");
+        open(60, 7, 9, 30);
+        assertThat(call(HttpMethod.GET, path.formatted(perf), 0, "-", null).getBody()).containsEntry("admitPerSecond", 7).containsEntry("maxActive", 9)
+                .containsEntry("passTtlSeconds", 30);
     }
 }

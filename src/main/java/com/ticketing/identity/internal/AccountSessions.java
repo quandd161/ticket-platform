@@ -1,0 +1,80 @@
+package com.ticketing.identity.internal;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+import com.ticketing.identity.EndedSessions;
+import com.ticketing.shared.BusinessException;
+
+/** Mở phiên (cấp token) và kết thúc mọi phiên của một tài khoản (ADR-0015 mục 7). */
+@Component
+class AccountSessions implements EndedSessions {
+
+    private static final Logger log = LoggerFactory.getLogger(AccountSessions.class);
+
+    /** @param emailVerified chưa thì gọi {@code verify-email} rồi dùng token mới: token này không giữ được vé */
+    record Session(long userId, String accessToken, Instant expiresAt, boolean emailVerified, String role) {
+    }
+
+    private record Row(String role, boolean verified, int generation, boolean locked) {
+    }
+
+    private final JdbcClient jdbc;
+    private final Tokens tokens;
+    private final IdentityProperties props;
+    private final Clock clock;
+
+    AccountSessions(JdbcClient jdbc, Tokens tokens, IdentityProperties props, Clock clock) {
+        this.jdbc = jdbc;
+        this.tokens = tokens;
+        this.props = props;
+        this.clock = clock;
+    }
+
+    /** Bên gọi đã xác thực người này. */
+    Session open(long userId) {
+        appointFirstAdmin(userId);
+        Row a = jdbc.sql("SELECT role, email_verified_at IS NOT NULL, session_generation, locked_at IS NOT NULL FROM user_account WHERE id = ?").param(userId)
+                .query((rs, i) -> new Row(rs.getString(1), rs.getBoolean(2), rs.getInt(3), rs.getBoolean(4))).optional()
+                .orElseThrow(() -> BusinessException.unauthenticated("This account does not exist"));
+        if (a.locked()) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "account-locked", "This account is locked, contact support");
+        }
+        var token = tokens.issue(new Tokens.Identity(userId, a.role(), a.verified(), a.generation()));
+        return new Session(userId, token.accessToken(), token.expiresAt(), a.verified(), a.role());
+    }
+
+    /** Hệ thống mới chưa có admin nào để cấp quyền cho ai: chủ của {@code ADMIN_EMAIL} là người đầu tiên. */
+    private void appointFirstAdmin(long userId) {
+        if (!props.adminEmail().isBlank() && jdbc.sql("""
+                UPDATE user_account SET role = 'ADMIN' WHERE id = ? AND email = lower(?) AND email_verified_at IS NOT NULL AND role <> 'ADMIN'""")
+                .params(userId, props.adminEmail().strip()).update() == 1) {
+            log.warn("Account {} is now an admin (ticketing.identity.admin-email)", userId);
+        }
+    }
+
+    /** Mọi token đã cấp thôi có hiệu lực, ở mọi service, sau tối đa một vòng làm mới của {@link EndedSessionCache}. */
+    void end(long userId) {
+        jdbc.sql("UPDATE user_account SET session_generation = session_generation + 1, sessions_ended_at = ? WHERE id = ?")
+                .params(Timestamp.from(clock.instant()), userId).update();
+    }
+
+    @Override
+    public Map<Long, Integer> endedSince(Instant since) {
+        Map<Long, Integer> found = new HashMap<>();
+        jdbc.sql("SELECT id, session_generation FROM user_account WHERE sessions_ended_at >= ?").param(Timestamp.from(since))
+                .query(rs -> {
+                    found.put(rs.getLong(1), rs.getInt(2));
+                });
+        return found;
+    }
+}

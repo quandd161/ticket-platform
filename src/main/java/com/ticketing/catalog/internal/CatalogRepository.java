@@ -2,7 +2,9 @@ package com.ticketing.catalog.internal;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,6 +24,7 @@ import com.ticketing.catalog.internal.CatalogDtos.PerformanceSummary;
 import com.ticketing.catalog.internal.CatalogDtos.ZoneName;
 import com.ticketing.catalog.internal.CatalogDtos.SectionKind;
 import com.ticketing.catalog.internal.CatalogDtos.SectionView;
+import com.ticketing.catalog.internal.CatalogDtos.VenueView;
 import com.ticketing.inventory.SeatPosition;
 
 @Repository
@@ -41,6 +44,22 @@ class CatalogRepository {
     long insertSection(long venueId, String code, String name, SectionKind kind, int capacity) {
         return jdbc.sql("INSERT INTO section (venue_id, code, name, kind, capacity) VALUES (?, ?, ?, ?, ?) RETURNING id")
                 .params(venueId, code, name, kind.name(), capacity).query(Long.class).single();
+    }
+
+    List<VenueView> venues(int limit) {
+        var found = new LinkedHashMap<Long, VenueView>();
+        jdbc.sql("""
+                SELECT v.id, v.name, v.city, s.id, s.code, s.name, s.kind, s.capacity
+                FROM (SELECT id, name, city FROM venue ORDER BY id DESC LIMIT ?) v JOIN section s ON s.venue_id = v.id ORDER BY v.id DESC, s.id""")
+                .param(limit)
+                .query(rs -> {
+                    long id = rs.getLong(1);
+                    if (!found.containsKey(id)) {
+                        found.put(id, new VenueView(id, rs.getString(2), rs.getString(3), new ArrayList<>()));
+                    }
+                    found.get(id).sections().add(new SectionView(rs.getLong(4), rs.getString(5), rs.getString(6), SectionKind.valueOf(rs.getString(7)), rs.getInt(8)));
+                });
+        return List.copyOf(found.values());
     }
 
     /** Sinh ghế bằng một câu SQL (50k ghế không cần 50k round-trip). Hàng A, B, ... AA. */

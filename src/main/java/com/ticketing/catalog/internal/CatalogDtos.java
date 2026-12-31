@@ -29,6 +29,9 @@ final class CatalogDtos {
     record VenueView(long id, String name, String city, List<SectionView> sections) {
     }
 
+    record Venues(List<VenueView> venues) {
+    }
+
     record CreateEvent(String name, String description, String organizer) {
     }
 

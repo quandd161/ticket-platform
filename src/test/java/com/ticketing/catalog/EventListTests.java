@@ -87,6 +87,41 @@ class EventListTests {
                 .get("nextPerformanceAt")).isNull();
     }
 
+    private ResponseEntity<Map> create(String path, Map<String, ?> body) {
+        return http.post().uri("/api/admin" + path).body(body).retrieve().toEntity(Map.class);
+    }
+
+    private static Map<String, Object> seated(String code, int rows, int seats) {
+        return Map.of("code", code, "name", "Hall " + code, "kind", "SEATED", "rows", rows, "seatsPerRow", seats);
+    }
+
+    @Test
+    void theOrganizerSeesTheVenuesWithTheirSections() {
+        var ga = Map.of("code", "GA", "name", "Floor", "kind", "GA", "capacity", 50);
+        Object id = create("/venues", Map.of("name", "Opera", "city", "HN", "sections", List.of(seated("A", 2, 3), ga))).getBody().get("id");
+        var venue = ((List<Map>) http.get().uri("/api/admin/venues").retrieve().body(Map.class).get("venues")).getFirst();
+        assertThat(venue).containsEntry("id", id).containsEntry("name", "Opera");
+        assertThat((List<Map>) venue.get("sections")).extracting(s -> s.get("code") + " " + s.get("capacity")).containsExactly("A 6", "GA 50");
+    }
+
+    /** Thiếu trường nào thì người nhập phải biết, không phải nhận 500. */
+    @Test
+    void whatTheOrganizerForgotIsNamed() {
+        var venue = Map.of("name", "Opera", "city", "HN", "sections", List.of(seated("A", 2, 3)));
+        long venueId = ((Number) create("/venues", venue).getBody().get("id")).longValue();
+        long eventId = event("Gala", "PUBLISHED");
+        String at = java.time.Instant.now().plusSeconds(86_400).toString();
+        var zone = Map.of("code", "Z", "name", "All", "price", 1, "sectionCodes", List.of("A"));
+        Map.<String, List<Map<String, ?>>>of(
+                "/venues", List.of(Map.of("name", "Opera", "sections", List.of(seated("A", 2, 3))), Map.of("name", " ", "city", "HN", "sections", List.of(seated("A", 2, 3))),
+                        Map.of("name", "Opera", "city", "HN", "sections", List.of(seated("A", 2, 3), seated("A", 1, 1))),
+                        Map.of("name", "Opera", "city", "HN", "sections", List.of(seated("A", 100_000, 100_000)))),
+                "/events", List.of(Map.of("name", "Gala"), Map.of("organizer", "Org")),
+                "/performances", List.of(Map.of("eventId", eventId, "venueId", venueId, "priceZones", List.of(zone)), Map.of("eventId", eventId, "venueId", venueId, "startsAt", at),
+                        Map.of("eventId", eventId, "venueId", venueId, "startsAt", at, "priceZones", List.of(Map.of("code", "Z", "name", "All", "price", 1)))))
+                .forEach((path, bodies) -> bodies.forEach(b -> assertThat(create(path, b).getBody()).as("%s %s", path, b).containsEntry("title", "invalid-request")));
+    }
+
     @Test
     void rejectsBadParameters() {
         assertThat(list("?limit=0").getStatusCode().value()).isEqualTo(400);

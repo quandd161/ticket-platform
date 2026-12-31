@@ -71,7 +71,7 @@ Không vẽ, vì đứng riêng hoặc chỉ gắn với user và suất diễn:
 |---|---|---|
 | `catalog` | `venue`, `section`, `seat`, `event`, `performance`, `price_zone`, `price_change` | Read-heavy, gần như bất biến sau khi publish; giá đổi bằng cách ghi thêm vào `price_change` |
 | `pricing` | `pricing_rule` | Luật giá động (ADR-0023) |
-| `identity` | `user_account` | Tài khoản; `user_id` ở module khác không có FK tới đây |
+| `identity` | `user_account`, `email_verification`, `password_reset` | Tài khoản; `user_id` ở module khác không có FK tới đây |
 | `waitingroom` | `waiting_room` | Cấu hình; hàng đợi ở Redis (`wr:*`) |
 | `campaign` | `sale_phase`, `sale_phase_access`, `sale_phase_registration`, `sale_closed` | Presale, Verified Fan (ADR-0013); suất đã huỷ (ADR-0026) |
 | `inventory` ⭐ | `seat_inventory`, `ga_inventory`, `ga_inventory_bucket`, `hold`, `hold_item`, `user_purchase`, `returned_ticket` | Lõi contention |
@@ -161,6 +161,9 @@ user_account (id BIGINT IDENTITY PK,                         -- V10: bắt đầ
               email TEXT UNIQUE CHECK (email = lower(email)), password_hash TEXT,
               email_verified_at NULL,                        -- V22: chưa xác minh thì chưa lấy được vé
               role TEXT CHECK (role IN ('USER','ADMIN','GATE')), created_at)   -- V13: GATE = máy quét, chỉ gọi được /api/gate/**
+              session_generation INT, sessions_ended_at NULL,  -- V25: token có gen nhỏ hơn thì hết hiệu lực (ADR-0015 mục 7)
+              locked_at NULL)                                -- V25
+password_reset (user_id PK FK, code, sent_at, expires_at)    -- V25: mã đặt lại mật khẩu đang chờ
 email_verification (user_id PK FK, code TEXT, attempts INT, sent_at, expires_at)   -- V22: mã đang chờ, mỗi tài khoản một mã
 waiting_room (performance_id PK FK, opens_at TIMESTAMPTZ,    -- V9. Có dòng ở đây thì phải qua phòng chờ mới giữ được vé
               admit_per_second INT,                          -- tốc độ cho vào của cả hệ thống, không phải của từng instance

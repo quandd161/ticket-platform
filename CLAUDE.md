@@ -67,7 +67,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`, `dashboard`; mặc định `monolith`). Module mới phải khai báo trong
   `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
-- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V25.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V26.
 - Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
 - Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
@@ -96,8 +96,9 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Tặng vé (ADR-0028, module `transfer`): tìm khoản tiền của một vé theo `OwnedTicket.paidAs`, không theo id vé. Vé có `giftFrom` thì không bán, không tặng tiếp, không hoàn tiền.
 - Ghế lẻ (ADR-0012 mục 9): test và script giữ ghế rải rác thì tắt bằng `SEAT_AVOID_ORPHANS=false`, nếu không nhận `422 orphan-seat`.
 - Xác minh email (ADR-0015 mục 6): API mới cho người ta lấy vé thì thêm đường dẫn vào `AccessConfig.VerifiedOnly`. Không áp dụng khi `TRUST_USER_HEADER=true`.
+- Thu hồi token (ADR-0015 mục 7): việc gì làm phiên cũ không còn đúng (đổi quyền, khoá, đổi mật khẩu) thì gọi `AccountSessions.end` trong cùng transaction. Token bị từ chối sau tối đa ~2 giây, qua `EndedSessionCache`; đừng hỏi DB theo từng request.
 - Theo vết (ADR-0029): URL gọi đi dùng tham số mẫu (`/holds/{id}`), không cộng chuỗi. Việc ghi vào DB để luồng khác làm tiếp thì cất `TraceLink.current()` rồi `resume`. Tắt khi benchmark.
-- Trang mua vé (`static/`): JS thuần, không có bước build. Dựng DOM bằng `h()`/`put()`, không dùng `innerHTML`; CSP cấm script và style viết thẳng trong HTML. Mã lỗi mới mà người mua gặp được thì thêm câu tiếng Việt vào `api.js`.
+- Trang mua vé (`app.js`) và trang ban tổ chức (`admin.js`) trong `static/`, dùng chung `ui.js` và `api.js`: JS thuần, không có bước build. Dựng DOM bằng `h()`/`put()`, không dùng `innerHTML`; CSP cấm script và style viết thẳng trong HTML. Mã lỗi mới mà người mua gặp được thì thêm câu tiếng Việt vào `api.js`.
 - Giá (ADR-0023): giá của đơn tính theo **lúc giữ vé** (`HeldTickets.heldAt`), hỏi qua `CatalogApi.prices(zones, heldAt)`. Đổi giá chỉ qua `CatalogApi.changePrice`; không sửa
   `price_zone.price` khi đã mở bán và không ghi `price_change` có giờ ở quá khứ. Giá không được nằm trong thứ gì cache lâu hơn 1 giây.
 - Gửi thư (ADR-0019): gọi `Notifications` trong cùng transaction với việc chính, không gọi thẳng nhà cung cấp.
@@ -119,7 +120,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 
 ## Bẫy đã gặp
 
-- Sửa `infra/prometheus/*.yml` thì phải `docker compose restart prometheus`: file được mount riêng lẻ, và Prometheus chỉ đọc lúc khởi động.
+- Sửa `infra/alertmanager/` thì `docker compose up -d --force-recreate alertmanager`. Sửa `infra/prometheus/*.yml` thì phải `docker compose restart prometheus`: file được mount riêng lẻ, và Prometheus chỉ đọc lúc khởi động.
 - **Benchmark chỉ so trong cùng một batch, trên cùng một máy.** Số đo dao động ±20–30% giữa các phiên; mỗi batch có
   `machine.json`. Lần chạy < 15s thì số Prometheus (scrape 5s) không tin được.
 - **SSD máy chính ghi vài GB là sụp** (fsync 0,7 → 5–40 ms, chập chờn vài phút, `docs/benchmarks/2026-12-30-slow-disk.md`). Đo ghi đĩa thì chạy nhiều lượt và xem `slowPct` của từng lượt; lượt chậm bất thường thì xem nó trước khi đi tìm lỗi trong code.

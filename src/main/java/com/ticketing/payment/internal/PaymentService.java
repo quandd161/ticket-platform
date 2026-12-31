@@ -99,6 +99,10 @@ class PaymentService implements PaymentApi {
                 return repo.findOpen(orderId).orElseThrow(() -> e); // bấm hai lần: dùng chung giao dịch của bản thắng
             }
         });
+        if (payment.amount() == 0) { // voucher giảm hết: không có gì để thu, cũng không phụ thuộc cổng còn sống hay không
+            tx.executeWithoutResult(status -> applyResult(payment.id(), TxnStatus.SUCCEEDED, 0));
+            return repo.find(payment.id()).orElseThrow();
+        }
         if (payment.redirectUrl() == null) {
             standby.awaitCopied(); // từ đây khách trả tiền được: vùng nào lên thay cũng phải biết giao dịch này để đối soát
             Txn txn = gateway.create(new CreateTxn(payment.id(), payment.amount(), payment.currency(), order.expiresAt(), props.webhookUrl()));
@@ -241,6 +245,10 @@ class PaymentService implements PaymentApi {
     int reconcile() {
         Instant before = clock.instant().minus(props.reconcileAfter());
         return forEach("INITIATED", false, (Payment after, Integer limit) -> repo.unfinished(Status.INITIATED, before, after, limit), p -> {
+            if (p.amount() == 0) { // app chết ngay trước lúc chốt
+                tx.executeWithoutResult(s -> applyResult(p.id(), TxnStatus.SUCCEEDED, 0));
+                return;
+            }
             gateway.awaitClosed(props.jobInterval()); // bỏ cả vòng thì webhook mất bị phát hiện muộn hơn ân hạn của đơn, và vé đã trả tiền bị thu hồi
             var txn = gateway.find(p.id());
             // Cổng không biết giao dịch: lời gọi tạo chưa từng tới nơi, nên user chưa thể trả tiền.
@@ -257,6 +265,10 @@ class PaymentService implements PaymentApi {
     int refundPending() {
         Instant before = clock.instant();
         return forEach("REFUND_PENDING", true, (Payment after, Integer limit) -> repo.unfinished(Status.REFUND_PENDING, before, after, limit), p -> {
+            if (p.amount() == 0) {
+                repo.transition(p.id(), Set.of(Status.REFUND_PENDING), Status.REFUNDED, null);
+                return;
+            }
             gateway.refundRest(p.id());
             tx.executeWithoutResult(s -> {
                 if (repo.transition(p.id(), Set.of(Status.REFUND_PENDING), Status.REFUNDED, null)) {

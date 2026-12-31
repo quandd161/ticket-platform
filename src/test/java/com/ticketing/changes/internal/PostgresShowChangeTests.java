@@ -238,7 +238,10 @@ class PostgresShowChangeTests extends ShowChangeFlowTests {
     @Test
     void freeTicketsAreReturnedWithoutMoney() {
         returnsOpen(0);
+        gateway(1, 0); // cổng chết cũng không sao: không có tiền nào phải thu
         UUID order = bought(hold(ALICE, 2), ALICE, voucher(100));
+        assertThat(jdbc.sql("SELECT count(*) FROM mock_gateway_payment g JOIN payment p ON p.id = g.merchant_ref WHERE p.order_id = ?").param(order)
+                .query(Integer.class).single()).isZero();
         assertThat(ok(giveBack(ticketsOf(order, ALICE).get(0), ALICE))).containsEntry("amount", 0).containsEntry("status", "SENT");
         assertThat(jdbc.sql("SELECT count(*) FROM refund").query(Integer.class).single()).isEqualTo(
                 jdbc.sql("SELECT count(*) FROM refund r JOIN payment p ON p.id = r.payment_id WHERE p.order_id <> ?").param(order).query(Integer.class).single());

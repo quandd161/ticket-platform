@@ -31,7 +31,7 @@ Khi tách service, một lần trả tiền đi qua cổng, `core`, Kafka, `inve
 ## Hệ quả
 
 - **Ba chỗ vết bị đứt**: event kho của v3 (Redis → Kafka → Postgres), việc do job tự tìm ra (phát vé, gửi thư), và webhook của cổng giả lập, vốn mở một vết mới.
-- Client gửi sẵn header `traceparent` thì app theo quyết định của họ: người ngoài ép được app ghi vết cho mọi request của mình. Chạy thật phải bỏ header này ở gateway.
+- Client gửi sẵn header `traceparent` thì app theo quyết định của họ, tức người ngoài ép được app ghi vết. Gateway và cửa vào của bản nhiều vùng vì thế bỏ header này; monolith đứng một mình thì vẫn nhận.
 - Jaeger giữ vết trong RAM, khởi động lại là mất. Đủ cho dev.
 - Mỗi hàng outbox to thêm 55 byte khi bật.
 

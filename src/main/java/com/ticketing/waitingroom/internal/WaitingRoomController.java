@@ -41,10 +41,16 @@ class WaitingRoomController {
     }
 
     /** Bỏ phòng chờ: ai cũng mua thẳng được. */
+    @GetMapping("/api/admin/performances/{performanceId}/waiting-room")
+    RoomRequest settings(@PathVariable long performanceId) {
+        Room r = rooms.room(performanceId);
+        return new RoomRequest(r.opensAt(), r.admitPerSecond(), r.maxActive(), r.passTtl().toSeconds());
+    }
+
     @DeleteMapping("/api/admin/performances/{performanceId}/waiting-room")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@PathVariable long performanceId) {
-        rooms.delete(performanceId);
+        rooms.close(performanceId);
     }
 
     @PostMapping("/api/performances/{performanceId}/queue")

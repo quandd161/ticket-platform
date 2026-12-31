@@ -103,6 +103,17 @@ class NotificationTests extends SaleFlowTest {
         assertThat(count("PENDING")).isEqualTo(1); // hẹn ngày mai
     }
 
+    @Test
+    void oldMailIsForgottenButNotWhatIsStillWaiting() {
+        enqueue(message(1, Priority.HIGH), new Message(USER, Priority.BULK, run + ":later", "subject " + run, "tomorrow", Instant.now().plusSeconds(86_400), null));
+        await("sent", () -> count("SENT") == 1);
+        queue.deleteFinished(Instant.now().minusSeconds(3_600), 1_000);
+        assertThat(count("SENT")).as("còn mới").isEqualTo(1);
+        while (queue.deleteFinished(Instant.now().plusSeconds(1), 1_000) > 0) { }
+        assertThat(count("SENT")).isZero();
+        assertThat(count("PENDING")).isEqualTo(1);
+    }
+
     /** App chết sau khi nhận việc: hết hạn thuê thì việc quay lại hàng. */
     @Test
     void workOfACrashedSenderIsPickedUpAgain() {

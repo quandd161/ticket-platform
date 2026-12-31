@@ -131,6 +131,7 @@ class StatementRepository {
                             OR p.status IN ('REFUND_PENDING', 'REFUNDED') AND l.refunded = l.amount)) IS NOT TRUE
                 UNION ALL
                 SELECT p.id FROM payment p WHERE p.id >= ? AND p.id < ? AND p.status IN ('RECEIVED', 'SUCCEEDED', 'REFUND_PENDING', 'REFUNDED')
+                                             AND p.amount > 0 -- khoản 0 đồng không gửi sang cổng
                                              AND NOT EXISTS (SELECT 1 FROM statement_line l WHERE l.reference = p.id)""")
                 .params(Timestamp.from(refundDue), Ids.firstAt(from), Ids.firstAt(to)).query(UUID.class).list();
     }

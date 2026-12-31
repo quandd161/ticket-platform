@@ -66,7 +66,8 @@ Chợ bán lại: người mua lại nhận đúng số tiền họ trả, kho�
 
 - `orders.refunded_amount` chỉ gồm tiền **các vé đã trả lại**. Doanh thu là `total_amount - refunded_amount`, tính cả ở dashboard.
 - Job quét cả bảng `orders` mỗi vòng (0,2–0,3 giây với 700.000 đơn), nên bảng càng lớn càng tốn. Hết việc mà chưa xong thì 15 giây mới xem lại một lần.
-- Còn hở: phòng chờ của suất diễn đã huỷ không tự đóng; dời giờ diễn không dời các đợt bán; ban tổ chức có thể đóng sớm hoặc đặt phí cho cửa sổ trả vé mà việc dời đã mở, hệ thống không chặn;
+- Huỷ thì đóng luôn phòng chờ. `queue` không trả lời thì việc huỷ chưa được coi là xong, nhưng tiền vẫn hoàn như thường.
+- Còn hở: dời giờ diễn không dời các đợt bán; ban tổ chức có thể đóng sớm hoặc đặt phí cho cửa sổ trả vé mà việc dời đã mở, hệ thống không chặn;
   vé trả lại làm tốc độ bán đo được thấp đi, nên giá động có thể hạ giá; không trả lại hạn mức mua lại; thư báo hoàn tiền xếp sau thư báo vé và có thể đến chậm hơn tiền.
 
 ## Kiểm chứng

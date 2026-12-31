@@ -22,6 +22,7 @@ import com.ticketing.catalog.internal.CatalogDtos.EventView;
 import com.ticketing.catalog.internal.CatalogDtos.ListedStatus;
 import com.ticketing.catalog.internal.CatalogDtos.PerformanceView;
 import com.ticketing.catalog.internal.CatalogDtos.PriceList;
+import com.ticketing.catalog.internal.CatalogDtos.Venues;
 import com.ticketing.catalog.internal.CatalogDtos.VenueView;
 
 @RestController
@@ -39,6 +40,12 @@ class CatalogController {
     @ResponseStatus(HttpStatus.CREATED)
     VenueView createVenue(@RequestBody CreateVenue req) {
         return catalog.createVenue(req);
+    }
+
+    /** 200 địa điểm mới nhất, để chọn khi tạo suất diễn. */
+    @GetMapping("/api/admin/venues")
+    Venues venues() {
+        return new Venues(catalog.venues());
     }
 
     @PostMapping("/api/admin/events")

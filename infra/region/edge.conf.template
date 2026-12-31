@@ -92,6 +92,10 @@ server {
     proxy_set_header X-From-Edge $edge_token;
     proxy_set_header X-Cell $cell;
     proxy_set_header X-Region-Token "";
+    # Client tự gửi traceparent thì ép được app ghi vết cho mọi request của họ (ADR-0029)
+    proxy_set_header traceparent "";
+    proxy_set_header tracestate "";
+    proxy_set_header baggage "";
     add_header X-Served-By "${REGION} $target" always;
 
     # POST không tự gửi lại sang nơi khác: có thể đã được xử lý, client gửi lại với cùng Idempotency-Key

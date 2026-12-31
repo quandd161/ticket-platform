@@ -56,6 +56,10 @@ public final class ServiceClient {
         return call(http -> http.post().uri(path, vars).body(body).retrieve().body(type));
     }
 
+    public void delete(String path, Object... vars) {
+        call(http -> http.delete().uri(path, vars).retrieve().toBodilessEntity());
+    }
+
     private <T> T call(Function<RestClient, T> request) {
         try {
             return request.apply(http);

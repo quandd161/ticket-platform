@@ -64,3 +64,25 @@ tests:
       - { expr: 'count(ALERTS{alertname="PaymentGatewayDown", alertstate="firing"})', eval_time: 80s, exp_samples: [] }
       - { expr: 'count(ALERTS{alertname="PaymentGatewayDown", alertstate="firing"})', eval_time: 95s, exp_samples: [{ labels: "{}", value: 1 }] }
       - { expr: 'count(ALERTS{alertname="PaymentGatewayDown", alertstate="firing"})', eval_time: 140s, exp_samples: [] }
+
+  - name: Khoản lệch với sao kê; job đối chiếu vừa chạy xong đã hết thì không báo
+    interval: 1m
+    input_series:
+      - { series: 'ticketing_payment_issues{kind="UNKNOWN",instance="a"}', values: "0 3x10 0x5" }
+      - { series: 'ticketing_payment_issues{kind="UNKNOWN",instance="b"}', values: "0 3x10 0x5" }
+      - { series: 'ticketing_payment_issues{kind="REFUND_NOT_DONE",instance="a"}', values: "0 1 1 0x13" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="PaymentIssuesOpen", alertstate="firing"})', eval_time: 5m, exp_samples: [] }
+      - { expr: 'ALERTS{alertname="PaymentIssuesOpen", alertstate="firing"}', eval_time: 7m, exp_samples: [{ labels: 'ALERTS{alertname="PaymentIssuesOpen", alertstate="firing", kind="UNKNOWN", severity="warning"}', value: 1 }] }
+      - { expr: 'count(ALERTS{alertname="PaymentIssuesOpen"})', eval_time: 13m, exp_samples: [] }
+
+  - name: App chết thì báo; máy chưa từng chạy app, hoặc còn một instance sống, thì không
+    interval: 15s
+    input_series:
+      - { series: 'up{job="ticketing-app",instance="app:8080"}', values: "1x10 0x60" }
+      - { series: 'up{job="ticketing-app",instance="host.docker.internal:8080"}', values: "0x5 1x10 0x55" }
+      - { series: 'up{job="ticketing-app",instance="dashboard:8080"}', values: "0x70" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="AppDown"})', eval_time: 3m45s, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="AppDown", alertstate="firing"})', eval_time: 4m30s, exp_samples: [{ labels: "{}", value: 1 }] }
+      - { expr: 'count(ALERTS{alertname="AppDown"})', eval_time: 15m, exp_samples: [] }

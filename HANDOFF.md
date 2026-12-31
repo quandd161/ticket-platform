@@ -424,19 +424,29 @@ Không đo hiệu năng ở phiên này, theo yêu cầu của user. Migration `
 - **Tracing** (ADR-0029): OpenTelemetry + Jaeger, mặc định tắt, nối liền qua outbox và Kafka.
 - Sửa test lúc đỏ lúc xanh có từ trước: `ShowChangeFlowTests` (best available chọn ngẫu nhiên trúng ghế mà test khác cần).
 
+### Đã xong (phiên 2026-12-31, phần 2 — các chỗ hở khi dùng thật)
+
+Không đo, theo yêu cầu của user. Migration `V25`. Tổng 449 test pass.
+
+- **Trang ban tổ chức** (`/admin.html`, cần quyền `ADMIN`): địa điểm, sự kiện, suất diễn, đợt bán, phòng chờ, giá và giá động, hạn trả vé, dời và huỷ, mã giảm giá, đối soát tiền, tài khoản.
+  API mới `GET /api/admin/venues` và `GET .../waiting-room`; thiếu trường khi tạo thì trả 400 thay vì 500. Đã đi hết bằng Chrome, gồm huỷ suất diễn trong lúc app bị giết rồi mở lại.
+- **Tài khoản** (ADR-0015 mục 7–9): đổi và quên mật khẩu, đăng xuất mọi thiết bị, khoá, cấp quyền; token bị thu hồi ở mọi service sau khoảng 2 giây. Admin đầu tiên lấy từ `ADMIN_EMAIL`.
+- **Cảnh báo gửi qua email**: Alertmanager + Mailpit chạy cùng `docker compose up -d`. Luật mới `AppDown`, `PaymentIssuesOpen`. Thử giết app thật: 19 giây sau có thư.
+- Đơn 0 đồng không qua cổng; huỷ suất thì đóng phòng chờ; thư cũ xoá sau 60 ngày; gateway bỏ `traceparent` của client; `PAYMENT_WEBHOOK_SECRET` vào được container.
+- **Máy khác sau khi pull:** `docker compose up -d` để có thêm hai container, rồi `docker compose restart prometheus`.
+
 ### Việc tiếp theo
 
 1. **Các phần chức năng ở §7 đã xong**, kể cả ba phần mở rộng và UI tối giản. Việc hoãn lại là đo: chi phí của tracing khi bật, của luật ghế lẻ và của `ticket_user_idx` lúc phát vé;
    cảnh báo và breaker lúc cổng chết giữa bão. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
+3. Còn hở, chưa làm: Prometheus hoặc Alertmanager chết thì không ai biết; ở bản tách, một service chết mà service khác còn sống thì chưa có cảnh báo; đợt bán đã tạo không sửa hay xoá được; mọi admin thấy mọi sự kiện, chưa có đăng nhập hai lớp; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
 4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; bản nhiều vùng chưa đo đông đúng lúc chuyển vùng, và `app` ở đó chết thì không tự bật lại;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.
-5. Còn hở từ P6: máy quét offline không biết vé đã dùng ở cổng khác; thư đã gửi chưa được dọn; tốc độ gửi thư tính theo từng instance; đơn 0 đồng vẫn đi qua
-   cổng thanh toán; dashboard Grafana chưa có panel cho P6; chưa đo voucher khi Postgres có hơn 2 CPU.
+5. Còn hở từ P6: máy quét offline không biết vé đã dùng ở cổng khác; tốc độ gửi thư tính theo từng instance; dashboard Grafana chưa có panel cho P6; chưa đo voucher khi Postgres có hơn 2 CPU.
 6. Còn hở từ P7: v3 vẫn mất hold khi Redis failover (sao chép bất đồng bộ); chuyển sang replica là do script, chưa có Sentinel/Patroni; vết request đứt ở đường ghi sổ v3 và ở job nền;
    dashboard chưa phân quyền theo ban tổ chức và chưa có panel Grafana; bản tách tốn CPU Postgres nhiều hơn mà chưa rõ vì sao; job gửi thư hỏi DB 20 lần/giây lúc không có thư.
 7. Còn hở từ resale: chưa giới hạn số vé một người được tặng; giới hạn vé mua lại tính riêng với đợt bán chính;
@@ -444,8 +454,7 @@ Không đo hiệu năng ở phiên này, theo yêu cầu của user. Migration `
 8. Còn hở từ giá động: chu kỳ đầu sau khi mở bán giá bị hạ oan vì đếm vé từ lúc checkout chứ không từ lúc giữ; chưa đo khi tách service hay nhiều instance.
 9. Còn hở từ nhiều vùng: tài khoản và voucher theo từng cụm; hàng đợi phòng chờ mất khi chuyển vùng; chỉ chạy với monolith
    và kho trong Postgres; chuyển vùng do người ra lệnh; chưa có dashboard ở chế độ này.
-10. Còn hở từ đối chiếu sao kê: khách được hoàn mà ta không biết là ai thì không nhận được thư; khoản cũ hơn 24 giờ mới đổi thì phải chạy tay với khoảng dài hơn; chưa có panel Grafana hay
-   cảnh báo cho `ticketing.payment.issues`.
-11. Còn hở từ huỷ/dời/trả vé: phòng chờ của suất đã huỷ không tự đóng; dời giờ không dời đợt bán; thư báo hoàn tiền có thể đến sau tiền nhiều phút (200 thư/giây); vé trả lại làm giá động thấy bán chậm đi;
+10. Còn hở từ đối chiếu sao kê: khách được hoàn mà ta không biết là ai thì không nhận được thư; khoản cũ hơn 24 giờ mới đổi thì phải chạy tay với khoảng dài hơn; chưa có panel Grafana cho `ticketing.payment.issues`.
+11. Còn hở từ huỷ/dời/trả vé: dời giờ không dời đợt bán; thư báo hoàn tiền có thể đến sau tiền nhiều phút (200 thư/giây); vé trả lại làm giá động thấy bán chậm đi;
    chưa đo huỷ ở bản tách, v3 hay nhiều suất cùng lúc.
 12. SSD máy chính sụp sau vài GB ghi (đã biết, phiên 30/12). Chưa biết nó đã làm lệch các benchmark cũ bao nhiêu; kết luận nào dựa trên một lượt duy nhất thì đo lại trước khi tin.

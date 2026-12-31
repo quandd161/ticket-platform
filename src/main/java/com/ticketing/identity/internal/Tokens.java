@@ -22,15 +22,18 @@ import org.springframework.stereotype.Component;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.ticketing.shared.BusinessException;
 
-/** JWT HS256. Kiểm tra không cần DB hay Redis; đổi lại, token chỉ hết hiệu lực khi hết hạn. */
+/** JWT HS256. Kiểm tra không cần DB hay Redis; token bị thu hồi trước hạn thì xem {@link EndedSessionCache}. */
 @Component
 class Tokens {
 
     record Issued(String accessToken, Instant expiresAt) {
     }
 
-    /** @param verified đã chứng minh là chủ của email, lúc nhận token */
-    record Identity(long userId, String role, boolean verified) {
+    /**
+     * @param verified   đã chứng minh là chủ của email, lúc nhận token
+     * @param generation thế hệ phiên của tài khoản lúc nhận token
+     */
+    record Identity(long userId, String role, boolean verified, int generation) {
     }
 
     private final JwtEncoder encoder;
@@ -53,7 +56,8 @@ class Tokens {
     Issued issue(Identity who) {
         Instant now = clock.instant();
         Instant expiresAt = now.plus(props.tokenTtl());
-        var claims = JwtClaimsSet.builder().subject(Long.toString(who.userId())).claim("role", who.role()).claim("verified", who.verified()).issuedAt(now)
+        var claims = JwtClaimsSet.builder().subject(Long.toString(who.userId())).claim("role", who.role()).claim("verified", who.verified())
+                .claim("gen", who.generation()).issuedAt(now)
                 .expiresAt(expiresAt).build();
         return new Issued(encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
                 .getTokenValue(), expiresAt);
@@ -62,7 +66,8 @@ class Tokens {
     Identity verify(String token) {
         try {
             Jwt jwt = decoder.decode(token);
-            return new Identity(Long.parseLong(jwt.getSubject()), jwt.getClaimAsString("role"), Boolean.TRUE.equals(jwt.getClaimAsBoolean("verified")));
+            return new Identity(Long.parseLong(jwt.getSubject()), jwt.getClaimAsString("role"), Boolean.TRUE.equals(jwt.getClaimAsBoolean("verified")),
+                    jwt.getClaim("gen") instanceof Number gen ? gen.intValue() : 0);
         } catch (JwtException | NumberFormatException e) {
             throw BusinessException.unauthenticated("Invalid or expired token");
         }

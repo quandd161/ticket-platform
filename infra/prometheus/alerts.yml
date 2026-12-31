@@ -1,4 +1,5 @@
-# Cảnh báo Redis sắp đầy (ADR-0027). Xem ở http://localhost:59090/alerts và dashboard Grafana. Test: infra/prometheus/alerts.test.yml
+# Cảnh báo gửi qua email bởi infra/alertmanager (dev: http://localhost:58025). Xem ở http://localhost:59090/alerts và dashboard Grafana.
+# Redis: ADR-0027. Test: infra/prometheus/alerts.test.yml
 # v3 bán nhanh nhất ~9.400 hold/giây: từ rỗng tới đầy chưa tới 3 phút, từ 80% tới đầy khoảng 30 giây. Nên phải báo theo tốc độ tăng, không chỉ theo mức.
 groups:
   - name: redis
@@ -51,3 +52,23 @@ groups:
         annotations:
           summary: "Cổng thanh toán không trả lời đã hơn một phút"
           description: "Khách giữ được vé nhưng không trả tiền được. App tự thử lại mỗi 5 giây và tự đối soát khi cổng sống lại; việc cần làm là hỏi nhà cung cấp. Đơn hết hạn trong lúc này sẽ trả vé về kho."
+
+      # Mỗi instance tự báo số của nó, cùng đọc từ một bảng
+      - alert: PaymentIssuesOpen
+        expr: max by (kind) (ticketing_payment_issues) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} khoản tiền không khớp với sao kê ({{ $labels.kind }})"
+          description: "Xem GET /api/admin/payment-issues. Khoản khách đã trả mà ta không có thì duyệt hoàn bằng POST /api/admin/payment-issues/refund (ADR-0025)."
+
+  - name: app
+    rules:
+      # Chỉ kêu trong 10 phút sau khi app chết: máy dev thường chạy hạ tầng mà không chạy app. Bản tách mà chỉ chết một service thì luật này không thấy
+      - alert: AppDown
+        expr: max(up{job="ticketing-app"}) == 0 and max(max_over_time(up{job="ticketing-app"}[10m])) == 1
+        for: 15s
+        labels: { severity: critical }
+        annotations:
+          summary: "Không còn app nào trả lời"
+          description: "docker compose ps và docker compose logs --tail 100 app. Hết RAM thì docker inspect có OOMKilled=true mà log không ghi gì."

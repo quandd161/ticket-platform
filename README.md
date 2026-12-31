@@ -89,7 +89,7 @@ SCENARIOS="v3:redis-failover" scripts/chaos.sh    # một kịch bản; danh sá
 ```
 
 Redis chỉ dùng nửa RAM của container, đầy thì từ chối hold mới (ADR-0027). Đổi mức RAM bằng `REDIS_MEMORY`; đo lại mức một nửa: `scripts/bench-redis-headroom.sh`.
-Sắp đầy thì có cảnh báo ở dashboard Grafana và http://localhost:59090/alerts, kèm lệnh nới RAM ngay lúc đang bán (`scripts/bench-redis-alert.sh` đo nó đến sớm bao nhiêu).
+Sắp đầy thì có thư báo (Mailpit, http://localhost:58025) và cảnh báo ở dashboard Grafana, kèm lệnh nới RAM ngay lúc đang bán (`scripts/bench-redis-alert.sh` đo nó đến sớm bao nhiêu).
 
 Chiến lược app dùng: `ticketing.inventory.ga-strategy` (`GA_STRATEGY=... docker compose --profile app up -d app`). Kiểm tra invariant bằng SQL:
 
@@ -121,7 +121,7 @@ src/main/java/com/ticketing/
   dashboard/   số liệu bán vé cho ban tổ chức: đọc thay đổi từ Kafka, cộng dồn bằng Kafka Streams
   region/      nhiều vùng: app là chủ hay bản sao, chờ vùng kia có dữ liệu, gọi sang cụm khác
   remote/      nối các service khi chạy tách: HTTP nội bộ, outbox, saga qua Kafka
-src/main/resources/static/   trang mua vé: HTML, CSS, JS thuần, không có bước build
+src/main/resources/static/   trang mua vé (/) và trang ban tổ chức (/admin.html): HTML, CSS, JS thuần, không có bước build
 src/main/resources/db/   Flyway: migration, core, inventory; baseline = schema ban đầu của từng service
 k6/            kịch bản load test
 infra/         cấu hình Postgres, Prometheus, Grafana, gateway nginx, Debezium, chaos test, nhiều vùng

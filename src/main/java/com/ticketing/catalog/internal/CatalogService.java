@@ -39,6 +39,8 @@ import com.ticketing.shared.BusinessException;
 @Service
 class CatalogService implements CatalogApi {
 
+    private static final int MAX_SEATS = 200_000;
+
     private final CatalogRepository repo;
     private final PriceBoard prices;
     private final InventoryApi inventory;
@@ -53,10 +55,29 @@ class CatalogService implements CatalogApi {
         this.clock = clock;
     }
 
+    List<VenueView> venues() {
+        return repo.venues(200);
+    }
+
+    private static void require(String text, String what) {
+        if (text == null || text.isBlank()) {
+            throw BusinessException.invalid(what + " is required");
+        }
+    }
+
     @Transactional
     VenueView createVenue(CreateVenue req) {
+        require(req.name(), "venue name");
+        require(req.city(), "city");
         if (req.sections() == null || req.sections().isEmpty()) {
             throw BusinessException.invalid("venue needs at least one section");
+        }
+        var codes = new HashSet<String>();
+        for (SectionSpec s : req.sections()) {
+            require(s.name(), "section name");
+            if (s.kind() == null || s.code() == null || s.code().isBlank() || !codes.add(s.code())) {
+                throw BusinessException.invalid("each section needs a kind and its own code");
+            }
         }
         long venueId = repo.insertVenue(req.name(), req.city());
         for (SectionSpec s : req.sections()) {
@@ -69,6 +90,9 @@ class CatalogService implements CatalogApi {
                 if (s.rows() == null || s.seatsPerRow() == null || s.rows() <= 0 || s.seatsPerRow() <= 0) {
                     throw BusinessException.invalid("SEATED section " + s.code() + " needs rows and seatsPerRow > 0");
                 }
+                if ((long) s.rows() * s.seatsPerRow() > MAX_SEATS) { // gõ nhầm vài số 0 là sinh ra hàng tỉ dòng
+                    throw BusinessException.invalid("SEATED section " + s.code() + " has more than " + MAX_SEATS + " seats");
+                }
                 long sectionId = repo.insertSection(venueId, s.code(), s.name(), s.kind(), s.rows() * s.seatsPerRow());
                 repo.generateSeats(sectionId, s.rows(), s.seatsPerRow());
             }
@@ -77,6 +101,8 @@ class CatalogService implements CatalogApi {
     }
 
     long createEvent(CreateEvent req) {
+        require(req.name(), "event name");
+        require(req.organizer(), "organizer");
         return repo.insertEvent(req.name(), req.description(), req.organizer());
     }
 
@@ -100,6 +126,15 @@ class CatalogService implements CatalogApi {
     /** Tạo suất diễn + khu giá + khởi tạo kho (ghế / vé đứng) trong một transaction. */
     @Transactional
     PerformanceView createPerformance(CreatePerformance req) {
+        if (req.startsAt() == null || req.priceZones() == null || req.priceZones().isEmpty()) {
+            throw BusinessException.invalid("startsAt and at least one price zone are required");
+        }
+        for (PriceZoneSpec z : req.priceZones()) {
+            require(z.name(), "price zone name");
+            if (z.code() == null || z.price() < 0 || z.sectionCodes() == null || z.sectionCodes().isEmpty()) {
+                throw BusinessException.invalid("each price zone needs a code, a price >= 0 and at least one section");
+            }
+        }
         repo.event(req.eventId()).orElseThrow(() -> BusinessException.notFound("event", req.eventId()));
         if (!repo.venueExists(req.venueId())) {
             throw BusinessException.notFound("venue", req.venueId());
