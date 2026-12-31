@@ -522,6 +522,15 @@ Không đo hiệu năng, theo yêu cầu của user. ADR-0035, không có migrat
 - Đã thử: cả stack qua HTTPS bằng Chrome (đăng nhập, soát vé bằng camera giả lập), thay chứng chỉ lúc đang có request (500/500 lượt thành công), xin và gia hạn với Pebble.
 - 4.000 kết nối HTTPS tốn 115 MB RAM ở gateway, HTTP chỉ 18 MB; `compose.https.yaml` nâng giới hạn lên 512 MB. Chưa đo CPU cho việc bắt tay TLS lúc mở bán.
 
+### Đã xong (phiên 2026-12-31, phần 11 — máy quét biết vé đã dùng ở cổng khác)
+
+Không đo, theo yêu cầu của user. ADR-0034 mục 10, migration `V30`. Tổng 503 test pass.
+
+- Có mạng thì cứ 5 giây trang soát vé tải các vé vừa dùng ở cổng khác và vé vừa chết. Mất mạng rồi vẫn từ chối được chúng, cả khi đóng trang mở lại, và trang ghi rõ nó biết tới lúc nào.
+- `GET /api/gate/performances/{id}/bundle` nhận thêm `since`, trả thêm `used`, `cursor`, `complete`. Mốc là mã transaction (`ticket.closed_in`, trigger ghi), nên không sót lượt gửi bù mang giờ cũ hay transaction COMMIT muộn.
+- Xem thử một suất 40.000 vé đã vào (không phải bài đo): lần đầu tải 2,1 MB, trang mở sau 1,8 giây bằng Chrome cùng máy; các lần sau khoảng 240 byte.
+- Đã thử bằng Chrome với hai cổng, tắt server giữa chừng. Còn lọt: vé vào ở cổng khác sau lúc máy mất mạng, chỉ biết khi đồng bộ.
+
 ### Việc tiếp theo
 
 1. **Các phần chức năng ở §7 đã xong**, kể cả ba phần mở rộng và UI tối giản. Việc hoãn lại là đo: chi phí của tracing khi bật, của luật ghế lẻ và của `ticket_user_idx` lúc phát vé;
@@ -533,7 +542,7 @@ Không đo hiệu năng, theo yêu cầu của user. ADR-0035, không có migrat
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.
-5. Còn hở từ P6: máy quét offline không biết vé đã dùng ở cổng khác; tốc độ gửi thư tính theo từng instance; dashboard Grafana chưa có panel cho P6; chưa đo voucher khi Postgres có hơn 2 CPU.
+5. Còn hở từ P6: tốc độ gửi thư tính theo từng instance; dashboard Grafana chưa có panel cho P6; chưa đo voucher khi Postgres có hơn 2 CPU.
 6. Còn hở từ P7: v3 vẫn mất hold khi Redis failover (sao chép bất đồng bộ); chuyển sang replica là do script, chưa có Sentinel/Patroni; vết request đứt ở đường ghi sổ v3 và ở job nền;
    dashboard chưa có panel Grafana; bản tách tốn CPU Postgres nhiều hơn mà chưa rõ vì sao; job gửi thư hỏi DB 20 lần/giây lúc không có thư.
 7. Còn hở từ resale: chưa giới hạn số vé một người được tặng; giới hạn vé mua lại tính riêng với đợt bán chính;

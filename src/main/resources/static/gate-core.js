@@ -2,7 +2,6 @@
 import { api, newKey } from '/api.js';
 
 const ASK = 2500;             // chờ server lâu hơn thế này thì tự quyết: người ta đang đứng chờ
-const LISTS_EVERY = 60_000;   // danh sách vé đã chết
 const BATCH = 100;
 
 // ---------- cất trong máy ----------
@@ -51,6 +50,8 @@ export function read(qr) {
   return { qr, all, keyId: hex.slice(2, 10), ticketId: uuid(hex.slice(10, 42)), performanceId: long(21), priceZoneId: long(29), seatId: long(37) || null };
 }
 
+const sameKeys = (a, b) => JSON.stringify(a?.keys) === JSON.stringify(b?.keys);
+
 /** Không tới được server, hoặc server không làm nổi. Lỗi khác là câu trả lời thật và phải nghe theo. */
 export const unreachable = (e) => e.status === 0 || e.status === 429 || e.status >= 500;
 
@@ -59,12 +60,13 @@ export class Gate {
   #perf; #device; #changed;
   #keys = new Map();       // rỗng = không kiểm tra được chữ ký
   #dead = new Set();
-  #used = new Map();
+  #lists = null;           // bản đã tải gần nhất: khoá công khai, vé đã chết, mốc để lần sau chỉ hỏi phần mới
+  #used = new Map();       // vé đã vào, ở máy này hoặc ở cổng khác
   #undecided = new Map();  // vé đã hỏi mà chưa biết kết quả: hỏi lại phải cùng scanId, vì lượt trước có thể đã được tính
   #working = false;
   saved = true;            // cất được dữ liệu trong máy
   online = null;
-  listsAt = null;
+  listsAt = null;          // biết chuyện ở các cổng khác tới lúc nào
   pending = 0;
   late = [];               // vé đã cho vào lúc mất mạng mà server nói là không nên
   stopped = null;          // lỗi khiến máy này không được soát nữa: hết phiên, mất quyền
@@ -98,12 +100,15 @@ export class Gate {
   }
 
   async #take(lists) {
-    const keys = new Map();
-    try {
-      for (const k of lists.keys) keys.set(k.keyId, await crypto.subtle.importKey('spki', bytes(k.publicKey), 'Ed25519', false, ['verify']));
-    } catch { /* trình duyệt cũ không có Ed25519, hoặc trang không mở bằng HTTPS: chỉ soát được khi có mạng */ }
-    this.#keys = keys;
+    if (!sameKeys(lists, this.#lists)) {
+      const keys = new Map();
+      try {
+        for (const k of lists.keys) keys.set(k.keyId, await crypto.subtle.importKey('spki', bytes(k.publicKey), 'Ed25519', false, ['verify']));
+      } catch { /* trình duyệt cũ không có Ed25519, hoặc trang không mở bằng HTTPS: chỉ soát được khi có mạng */ }
+      this.#keys = keys;
+    }
     this.#dead = new Set(lists.revokedTicketIds);
+    this.#lists = lists;
     this.listsAt = lists.asOf;
   }
 
@@ -122,8 +127,8 @@ export class Gate {
     if (genuine) {
       if (t.performanceId !== this.#perf) return { ...t, result: 'WRONG_PERFORMANCE' };
       if (this.#dead.has(t.ticketId)) return { ...t, result: 'REVOKED' };
-      const before = this.#used.get(t.ticketId);
-      if (before) return { ...t, result: 'ALREADY_USED', usedAt: before.at, usedBy: before.by, mine: before.mine };
+      // Đang chờ kết quả của chính vé này thì "đã vào" có thể là lượt của máy này, phải hỏi lại
+      if (this.#used.has(t.ticketId) && !this.#undecided.has(t.ticketId)) return this.#alreadyUsed(t);
     }
     const scan = { scanId: this.#undecided.get(t.ticketId) || uuid(newKey()), qr: t.qr, scannedAt: new Date().toISOString() };
     if (this.online !== false || !this.ready) {
@@ -141,6 +146,9 @@ export class Gate {
       }
     }
     if (!genuine || !this.ready) return { ...t, result: 'CANNOT_CHECK' };
+    // Trong lúc chờ server có thể đã biết thêm: cổng khác vừa cho vé này vào
+    if (this.#dead.has(t.ticketId)) return { ...t, result: 'REVOKED' };
+    if (this.#used.has(t.ticketId) && this.#used.get(t.ticketId).by !== this.#device) return this.#alreadyUsed(t);
     // Ghi xuống đĩa trước, cho vào sau: lượt này là bằng chứng duy nhất vé đã dùng. Không ghi được thì ném lỗi và chưa cho vào.
     const use = { perf: this.#perf, ticket: t.ticketId, at: scan.scannedAt, by: this.#device, mine: true };
     await store(['pending', 'used'], 'readwrite', (pending, used) => { pending.put({ ...scan, perf: this.#perf, device: this.#device }); used.put(use); });
@@ -151,6 +159,10 @@ export class Gate {
     return { ...t, result: 'ACCEPTED', offline: true };
   }
 
+  #alreadyUsed(t) {
+    const { at, by, mine } = this.#used.get(t.ticketId);
+    return { ...t, result: 'ALREADY_USED', usedAt: at, usedBy: by, mine };
+  }
   async #remember(t, use) {
     const row = { perf: this.#perf, ticket: t.ticketId, ...use };
     this.#used.set(t.ticketId, row);
@@ -162,13 +174,13 @@ export class Gate {
     return (await api('POST', '/api/gate/check-ins', body, { tries: 1, timeout })).results;
   }
 
-  /** Gọi định kỳ: báo về các lượt còn nợ, tải lại danh sách vé đã chết, và nhận ra lúc mạng trở lại. */
+  /** Gọi định kỳ: báo về các lượt còn nợ, hỏi các cổng khác có gì mới, và nhận ra lúc mất mạng hay có mạng lại. */
   async contact() {
     if (this.#working) return;
     this.#working = true;
     try {
       if (this.saved) await this.#sync();
-      if (!this.online || !this.listsAt || Date.now() - this.#listsTakenAt > LISTS_EVERY) await this.#refresh();
+      await this.#refresh();
       this.stopped = null;
       this.#online(true);
     } catch (e) {
@@ -179,12 +191,20 @@ export class Gate {
       this.#working = false;
     }
   }
-  #listsTakenAt = 0;
+  /** Lần đầu tải tất cả, sau đó chỉ phần mới. Vé cũ có thể được gửi lại, nên gộp vào chứ không cộng. */
   async #refresh() {
-    const lists = await api('GET', `/api/gate/performances/${this.#perf}/bundle`, undefined, { tries: 1, timeout: 10_000 });
+    const since = this.#lists?.cursor;
+    const { used, ...lists } = await api('GET', `/api/gate/performances/${this.#perf}/bundle${since ? `?since=${since}` : ''}`, undefined, { tries: 1, timeout: since ? 10_000 : 30_000 });
+    const before = this.#lists;
+    if (!lists.complete) lists.revokedTicketIds = [...new Set([...this.#dead, ...lists.revokedTicketIds])];
     await this.#take(lists);
-    this.#listsTakenAt = Date.now();
-    if (this.saved) await keep(`lists:${this.#perf}`, lists).catch((e) => { console.error(e); this.saved = false; });
+    const fresh = used.flatMap((g) => g.ticketIds.map((ticket, i) => ({ perf: this.#perf, ticket, at: new Date(g.at[i]).toISOString(), by: g.by }))).filter((u) => !this.#used.has(u.ticket));
+    fresh.forEach((u) => this.#used.set(u.ticket, u));
+    // Không có gì mới thì không ghi đĩa: mốc cũ trong máy chỉ làm lần sau tải trùng một ít
+    if (!this.saved || (since && !lists.complete && !fresh.length && lists.revokedTicketIds.length === before.revokedTicketIds.length && sameKeys(lists, before))) return;
+    // Mốc và vé phải cùng một transaction: có mốc mà thiếu vé là không bao giờ được gửi lại
+    await store(['kept', 'used'], 'readwrite', (k, all) => { k.put(lists, `lists:${this.#perf}`); fresh.forEach((u) => all.put(u)); })
+      .catch((e) => { console.error(e); this.saved = false; });
   }
 
   /** Gửi trùng không sao (idempotent theo scanId), nên chỉ xoá khỏi máy sau khi có câu trả lời. */

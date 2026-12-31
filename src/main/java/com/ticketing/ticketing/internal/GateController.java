@@ -1,7 +1,5 @@
 package com.ticketing.ticketing.internal;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
@@ -11,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ticketing.identity.ForOrganizers;
@@ -26,18 +25,10 @@ class GateController {
 
     private final GateService gate;
     private final TicketRepository repo;
-    private final TicketSigner signer;
-    private final Clock clock;
 
-    GateController(GateService gate, TicketRepository repo, TicketSigner signer, Clock clock) {
+    GateController(GateService gate, TicketRepository repo) {
         this.gate = gate;
         this.repo = repo;
-        this.signer = signer;
-        this.clock = clock;
-    }
-
-    /** Đủ để soát vé khi mất mạng: khoá công khai và các vé đã chết (bị thu hồi, đã bán lại). Máy quét tải lại định kỳ. */
-    record Bundle(long performanceId, Instant asOf, List<TicketSigner.VerificationKey> keys, List<UUID> revokedTicketIds) {
     }
 
     record CheckIns(Long performanceId, String device, List<GateService.Scan> scans) {
@@ -48,8 +39,8 @@ class GateController {
 
     @ForOrganizers
     @GetMapping("/api/gate/performances/{performanceId}/bundle")
-    Bundle bundle(@PathVariable long performanceId) {
-        return new Bundle(performanceId, clock.instant(), signer.verificationKeys(), repo.dead(performanceId));
+    GateService.Bundle bundle(@PathVariable long performanceId, @RequestParam(required = false) String since) {
+        return gate.bundle(performanceId, since);
     }
 
     @ForOrganizers

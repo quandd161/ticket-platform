@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +45,21 @@ class GateService {
     record Outcome(UUID scanId, Result result, UUID ticketId, Long priceZoneId, Long seatId, Instant usedAt, String usedBy) {
     }
 
+    /**
+     * Đủ để soát vé khi mất mạng. Máy quét tải lại vài giây một lần, nên thường chỉ có phần mới.
+     *
+     * @param complete         có đủ từ đầu; không thì chỉ là phần thêm vào kể từ {@code since}, có thể trùng với lần trước
+     * @param cursor           gửi lại ở lần sau
+     * @param revokedTicketIds bị thu hồi, hoặc đã đổi chủ
+     */
+    record Bundle(long performanceId, Instant asOf, boolean complete, String cursor, List<TicketSigner.VerificationKey> keys,
+            List<UUID> revokedTicketIds, List<UsedAt> used) {
+    }
+
+    /** Gom theo cổng cho gọn: một suất diễn có hàng chục nghìn vé. @param at epoch millis, cùng thứ tự với {@code ticketIds} */
+    record UsedAt(String by, List<UUID> ticketIds, List<Long> at) {
+    }
+
     private final TicketRepository repo;
     private final TicketSigner signer;
     private final TransactionTemplate tx;
@@ -56,6 +72,32 @@ class GateService {
         this.tx = tx;
         this.clock = clock;
         this.meters = meters;
+    }
+
+    Bundle bundle(long performanceId, String since) {
+        String cursor = repo.gateCursor(); // lấy trước khi đọc vé, để vé đổi ở giữa hai câu còn nằm trong lần sau
+        Long from = sinceXid(since, cursor);
+        List<UUID> revoked = new ArrayList<>();
+        Map<String, UsedAt> used = new LinkedHashMap<>();
+        for (var t : repo.closed(performanceId, from)) {
+            if (t.checkedInAt() == null) {
+                revoked.add(t.id());
+            } else {
+                var gate = used.computeIfAbsent(t.checkedInBy(), by -> new UsedAt(by, new ArrayList<>(), new ArrayList<>()));
+                gate.ticketIds().add(t.id());
+                gate.at().add(t.checkedInAt().toEpochMilli());
+            }
+        }
+        return new Bundle(performanceId, clock.instant(), from == null, cursor, signer.verificationKeys(), revoked, List.copyOf(used.values()));
+    }
+
+    /** @return null nếu phải trả lại từ đầu: chưa có mốc, mốc của một DB khác (đã chuyển máy chủ, đã khôi phục từ bản lưu), hoặc mốc hỏng */
+    static Long sinceXid(String since, String now) {
+        if (since == null || !since.matches("[0-9A-F]{8}-\\d{1,18}") || !since.regionMatches(0, now, 0, 9)) {
+            return null;
+        }
+        long xid = Long.parseLong(since.substring(9));
+        return xid <= Long.parseLong(now.substring(9)) ? xid : null;
     }
 
     /** Idempotent theo {@code scanId}: máy quét mất câu trả lời thì gửi lại và vẫn nhận ACCEPTED, không phải "vé đã dùng". */

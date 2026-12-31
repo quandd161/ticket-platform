@@ -151,9 +151,25 @@ class TicketRepository {
                         array("timestamptz", c.stream().map(x -> Timestamp.from(x.scannedAt())))).update();
     }
 
-    /** Bị thu hồi hoặc đã đổi chủ. */
-    List<UUID> dead(long performanceId) {
-        return jdbc.sql("SELECT id FROM ticket WHERE performance_id = ? AND status IN ('VOID', 'REISSUED')").param(performanceId).query(UUID.class).list();
+    /** Vé không còn vào cửa được. checkedIn chỉ có khi vé đã dùng; không có thì vé bị thu hồi hoặc đã đổi chủ. */
+    record ClosedTicket(UUID id, Instant checkedInAt, String checkedInBy) {
+    }
+
+    /**
+     * Mốc cho lần hỏi sau. Transaction nào lúc này chưa thấy được thì có mã từ xmin trở lên, nên hỏi từ đó là không sót, chỉ có thể trùng.
+     * Mã chỉ có nghĩa trong một dòng lịch sử của DB, nên mốc kèm timeline: bản sao lên làm chủ thì timeline đổi.
+     */
+    String gateCursor() {
+        return jdbc.sql("SELECT left(pg_walfile_name(pg_current_wal_lsn()), 8) || '-' || pg_snapshot_xmin(pg_current_snapshot())").query(String.class).single();
+    }
+
+    /** @param sinceXid null = tất cả */
+    List<ClosedTicket> closed(long performanceId, Long sinceXid) {
+        var sql = "SELECT id, checked_in_at, checked_in_by FROM ticket WHERE performance_id = ? AND status <> 'ISSUED'";
+        var query = sinceXid == null ? jdbc.sql(sql).param(performanceId)
+                : jdbc.sql(sql + " AND closed_in >= CAST(? AS xid8)").params(performanceId, sinceXid.toString());
+        return query.query((rs, i) -> new ClosedTicket(rs.getObject(1, UUID.class), rs.getTimestamp(2) == null ? null : rs.getTimestamp(2).toInstant(),
+                rs.getString(3))).list();
     }
 
     /** ISSUED → VOID. */

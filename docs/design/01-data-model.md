@@ -314,6 +314,7 @@ ticket       (id UUID PK, order_id, order_item_id, serial INT, user_id, performa
               replaces UUID NULL UNIQUE,         -- V15: vé mới sau khi đổi chủ trỏ về vé cũ (REISSUED)
               paid_as UUID NULL, gift_from BIGINT NULL,   -- V21: vé lúc được trả tiền, và người đã trả (vé được tặng). NULL = vé mua
               scan_id UUID NULL, checked_in_at NULL, checked_in_by NULL,
+              closed_in XID8 NULL,               -- V30: transaction đưa vé ra khỏi ISSUED, trigger ghi. Máy quét hỏi phần mới theo cột này
               CHECK ((status = 'CHECKED_IN') = (scan_id IS NOT NULL)))
               -- UNIQUE (order_item_id, serial) WHERE status <> 'REISSUED'
               -- UNIQUE (performance_id, seat_id) WHERE status NOT IN ('VOID','REISSUED') AND seat_id IS NOT NULL

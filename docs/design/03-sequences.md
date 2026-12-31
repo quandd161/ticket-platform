@@ -177,13 +177,13 @@ sequenceDiagram
     participant API as API
 
     JOB->>DB: một transaction: khoá đơn PAID (SKIP LOCKED),<br/>ghi vé đã ký, ghi email, đơn → TICKET_ISSUED
-    GATE->>API: tải bundle: khoá công khai, vé bị thu hồi
+    GATE->>API: tải bundle: khoá công khai, vé bị thu hồi, vé đã dùng<br/>(có mạng thì mỗi 5 giây hỏi phần mới)
     alt có mạng
         GATE->>API: check-in {scanId, qr}
         API->>DB: khoá dòng vé, ISSUED → CHECKED_IN
         API-->>GATE: ACCEPTED hoặc ALREADY_USED
     else mất mạng
-        GATE->>GATE: chữ ký đúng, chưa quét ở máy này → cho vào
+        GATE->>GATE: chữ ký đúng, chưa quét ở máy này,<br/>không có trong danh sách đã tải → cho vào
         Note over GATE: có mạng lại
         GATE->>API: lô các lượt đã cho vào (gửi lại được)
         API->>DB: vé đã dùng ở máy khác → ghi sự cố

@@ -7,6 +7,7 @@ import java.security.KeyFactory;
 import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -14,11 +15,13 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.decoder.Decoder;
@@ -30,6 +33,8 @@ class TicketFlowTests extends SaleFlowTest {
 
     @Autowired
     TicketIssuer issuer;
+    @Autowired
+    TransactionTemplate tx;
 
     private UUID paidOrder(long user, int quantity) {
         return pay(order(hold(user, quantity), user), user);
@@ -240,5 +245,59 @@ class TicketFlowTests extends SaleFlowTest {
         jdbc.sql("UPDATE ticket SET status = 'VOID' WHERE qr = ?").param(revoked).update();
         assertThat(results("offline", List.of(scan(revoked, true, doors)))).containsExactly("REVOKED");
         assertThat((List<Map>) gateReport().get("incidents")).extracting(i -> i.get("reason")).containsExactlyInAnyOrder("ALREADY_USED", "REVOKED");
+    }
+
+    // ---------- máy quét biết vé đã dùng ở cổng khác ----------
+
+    private Map bundle(Object since) {
+        return http.get().uri("/api/gate/performances/" + perf + "/bundle" + (since == null ? "" : "?since=" + since)).retrieve().body(Map.class);
+    }
+
+    private static Map<String, List<String>> usedIn(Map bundle) {
+        return ((List<Map>) bundle.get("used")).stream().collect(Collectors.toMap(u -> (String) u.get("by"), u -> (List<String>) u.get("ticketIds")));
+    }
+
+    @Test
+    void aScannerLearnsWhatOtherGatesDidSinceItLastAsked() {
+        var tickets = List.of(issuedTicket(1), issuedTicket(2), issuedTicket(3), issuedTicket(4));
+        var ids = tickets.stream().map(t -> (String) t.get("id")).toList();
+        results("Cổng A", List.of(scan(tickets.get(0).get("qr"), false, Instant.now())));
+        Map first = bundle(null);
+        assertThat(first).containsEntry("complete", true).containsEntry("revokedTicketIds", List.of());
+        assertThat(usedIn(first)).isEqualTo(Map.of("Cổng A", List.of(ids.get(0))));
+
+        // Cổng B mất mạng từ một giờ trước, giờ mới báo về: giờ quét cũ hơn lần hỏi trước, vẫn phải thấy.
+        Instant before = Instant.now().minusSeconds(3_600).truncatedTo(ChronoUnit.MILLIS);
+        results("Cổng B", List.of(scan(tickets.get(1).get("qr"), true, before)));
+        http.post().uri("/api/admin/tickets/" + ids.get(2) + "/revoke").retrieve().toBodilessEntity();
+        Map second = bundle(first.get("cursor"));
+        assertThat(second).containsEntry("complete", false).containsEntry("revokedTicketIds", List.of(ids.get(2)));
+        assertThat(usedIn(second)).containsEntry("Cổng B", List.of(ids.get(1)));
+        assertThat((List<Map>) second.get("used")).filteredOn(u -> u.get("by").equals("Cổng B")).first()
+                .satisfies(u -> assertThat(u.get("at")).isEqualTo(List.of(before.toEpochMilli())));
+
+        // Mốc của DB khác, hoặc mốc hỏng: trả lại từ đầu, không được im lặng bỏ sót
+        String cursor = (String) second.get("cursor");
+        for (String bad : List.of("0000000F" + cursor.substring(8), cursor.substring(0, 9) + "999999999999", "x", "")) {
+            Map all = bundle(bad);
+            assertThat(all).as(bad).containsEntry("complete", true);
+            assertThat(usedIn(all)).as(bad).hasSize(2);
+        }
+    }
+
+    /** Transaction bắt đầu trước mà COMMIT sau lần hỏi: mốc phải lùi lại để lần sau còn thấy nó. */
+    @Test
+    void aSlowCheckInIsNotSkipped() {
+        var slow = UUID.fromString((String) issuedTicket(1).get("id"));
+        Object quick = issuedTicket(2).get("qr");
+        String cursor = tx.execute(s -> {
+            jdbc.sql("UPDATE ticket SET status = 'VOID' WHERE id = ?").param(slow).update();
+            results("Cổng A", List.of(scan(quick, false, Instant.now()))); // mã transaction lớn hơn, COMMIT trước
+            Map seen = bundle(null);
+            assertThat(seen).containsEntry("revokedTicketIds", List.of());
+            assertThat(usedIn(seen)).containsKey("Cổng A");
+            return (String) seen.get("cursor");
+        });
+        assertThat(bundle(cursor)).containsEntry("complete", false).containsEntry("revokedTicketIds", List.of(slow.toString()));
     }
 }

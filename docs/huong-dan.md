@@ -573,8 +573,9 @@ Mã QR chứa id vé, suất diễn, chỗ ngồi và **chữ ký Ed25519**. Má
 máy quét cũng không ai in được vé giả ([ADR-0018](adr/0018-qr-tickets-and-gate.md)).
 
 - Có mạng: server đổi vé sang `CHECKED_IN`; quét lần hai bị từ chối.
-- Mất mạng: máy tự cho vào nếu chữ ký đúng và chính nó chưa quét vé này. Có mạng lại thì gửi bù.
-- **Cái giá:** ảnh chụp mã QR có thể lọt qua hai cổng nếu một cổng đang mất mạng. Server phát hiện sau và ghi thành sự cố, vì người đã vào rồi thì không từ chối
+- Mất mạng: máy tự cho vào nếu chữ ký đúng và nó chưa biết vé này đã dùng. Có mạng lại thì gửi bù.
+- Lúc còn mạng, cứ 5 giây máy tải thêm các vé vừa dùng ở cổng khác. Vé đã vào ở cổng khác trước lúc mất mạng thì máy vẫn từ chối được.
+- **Cái giá:** ảnh chụp mã QR có thể lọt qua hai cổng nếu nó vào cổng kia sau lúc cổng này mất mạng. Server phát hiện sau và ghi thành sự cố, vì người đã vào rồi thì không từ chối
   được nữa.
 
 Người soát mở `/gate.html` trên điện thoại ([ADR-0034](adr/0034-gate-page.md)):
@@ -785,7 +786,7 @@ Quy ước đầy đủ nằm ở [CLAUDE.md](../CLAUDE.md). Những điều d�
 
 | Muốn | Làm |
 |---|---|
-| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V30. `db/migration` đã đóng |
+| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V31. `db/migration` đã đóng |
 | Thêm API quản lý (`/api/admin/...`) | Mặc định chỉ admin gọi được. Ban tổ chức cũng cần thì gắn `@ForOrganizers`; test liệt kê mọi API loại này sẽ đỏ cho tới khi bạn ghi rõ nó thuộc nhóm nào |
 | Thêm module | Tạo package dưới `com.ticketing`, khai báo trong `DeploymentFilter`. Quên thì app không khởi động |
 | Thêm API cho `inventory` hoặc `queue` | Thêm đường dẫn vào [nginx.conf](../infra/gateway/nginx.conf) để bản tách service gửi đúng nơi |

@@ -197,6 +197,7 @@ async function scan(raw, p) {
     put(notes,
       gate.stopped && h('div', { class: 'box' }, h('p', { class: 'err' }, gate.stopped.status === 401 ? 'Phiên đăng nhập đã hết. Đăng nhập lại để soát tiếp; các lượt đã quét vẫn nằm trong máy.' : `Đã ngừng soát: ${gate.stopped.message}`),
         gate.stopped.status === 401 ? button('Đăng nhập lại', signIn, 'main') : h('a', { class: 'button', href: '#/' }, 'Chọn suất khác')),
+      gate.online === false && gate.ready && !gate.stopped && h('p', { class: 'muted' }, `Vé vào ở cổng khác sau ${time(gate.listsAt)} thì máy này chưa biết.`),
       gate.online && !gate.ready && h('p', { class: 'err' }, gate.saved ? 'Trình duyệt này không tự kiểm tra được chữ ký vé, nên mất mạng là phải dừng soát. Cập nhật trình duyệt, hoặc mở trang bằng HTTPS.'
         : 'Trình duyệt không cho cất dữ liệu (đang ở chế độ ẩn danh?), nên mất mạng là phải dừng soát.'),
       gate.late.length > 0 && h('details', { class: 'late' }, h('summary', {}, `${gate.late.length} vé đã cho vào lúc mất mạng nhưng không hợp lệ`), h('p', {}, 'Người đã vào rồi. Ban tổ chức cũng thấy danh sách này.'),

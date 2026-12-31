@@ -18,7 +18,7 @@
 
 ### Soát vé
 
-4. **Máy quét chỉ giữ khoá công khai** và danh sách vé bị thu hồi (`GET /api/gate/performances/{id}/bundle`), nên kiểm tra được vé khi mất mạng.
+4. **Máy quét chỉ giữ khoá công khai** và danh sách vé bị thu hồi hoặc đã dùng (`GET /api/gate/performances/{id}/bundle`), nên kiểm tra được vé khi mất mạng.
 5. **Một API cho cả hai trường hợp**: quét online gửi lô một lượt, máy vừa có mạng lại gửi lô tới 500 lượt.
 6. **Idempotent theo `scanId`** do máy quét sinh. Mất câu trả lời thì gửi lại và vẫn nhận `ACCEPTED`, không bị báo nhầm là vé đã dùng.
 7. **Vé offline trùng thì không từ chối được nữa, vì người đã vào.** Server ghi thành sự cố (`gate_incident`) để ban tổ chức xử lý.
@@ -35,8 +35,8 @@
 
 ## Hệ quả
 
-- **Ảnh chụp QR vào được hai lần nếu có ít nhất một máy offline.** Chỉ phát hiện được sau khi đồng bộ. Có thể giảm bằng cách cho máy quét tải sẵn vé đã
-  dùng ở cổng khác; chưa làm.
+- **Ảnh chụp QR vào được hai lần nếu có ít nhất một máy offline.** Chỉ phát hiện được sau khi đồng bộ. Máy quét tải sẵn vé đã dùng ở cổng khác mỗi 5 giây (ADR-0034 mục 10),
+  nên chỉ còn lọt những vé vào ở cổng khác sau lúc máy đó mất mạng.
 - Máy offline không biết vé vừa bị thu hồi cho tới khi tải lại bundle.
 - Giờ quét offline lấy theo đồng hồ của máy quét, chỉ để tham khảo.
 - **Chạy thật phải đặt** `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY`: khoá mặc định nằm trong repo. Đổi khoá thì đưa khoá công khai cũ vào `retired-public-keys`.

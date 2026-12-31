@@ -207,7 +207,7 @@ ngay) → áp kết quả vào payment và đơn → `200`. Lỗi tạm thời �
 | Method | Path | Mô tả |
 |---|---|---|
 | GET | `/api/gate/performances` | Các suất diễn tài khoản này được soát, từ hôm qua tới 30 ngày nữa, gần nhất trước → `{ "performances": [{ "id", "event", "venue", "startsAt", "status" }] }` |
-| GET | `/api/gate/performances/{perfId}/bundle` | Tải trước để soát vé khi mất mạng → `{ "keys": [{ "keyId", "publicKey" }], "revokedTicketIds", "asOf" }` |
+| GET | `/api/gate/performances/{perfId}/bundle?since=` | Tải trước để soát vé khi mất mạng → `{ "keys": [{ "keyId", "publicKey" }], "revokedTicketIds", "used": [{ "by", "ticketIds", "at" }], "cursor", "complete", "asOf" }`. `at` là epoch millis. Gửi lại `cursor` vào `since` thì chỉ nhận phần mới, có thể trùng một ít; `complete: true` là trả lại từ đầu |
 | POST | `/api/gate/check-ins` | 1–500 lượt quét, xem dưới. Idempotent theo `scanId` |
 
 ```http
