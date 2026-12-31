@@ -33,7 +33,7 @@ x-app-env: &app-env
   SPRING_DATA_REDIS_PORT: 6379
   RATE_LIMIT_ENABLED: "false"
   TRUST_USER_HEADER: "true"
-  # edge coi 503 của app là vùng này hỏng và đẩy người xem sang vùng kia: từ chối bớt đám đông ở đây sẽ dồn họ sang đó (ADR-0016 mục 12)
+  # Đám đông do edge từ chối bớt: app trả 503 thì edge tưởng vùng này hỏng và đẩy người xem sang vùng kia (ADR-0024 mục 13)
   CROWD_LIMIT: 0
   TICKETING_PAYMENT_GATEWAY_URL: http://gateway:8080
   TICKETING_INVENTORY_HOLD_TTL: ${HOLD_TTL:-10m}
@@ -51,7 +51,7 @@ x-edge: &edge
     - ./infra/region/edge.conf.template:/etc/nginx/templates/default.conf.template:ro
     - ./infra/region/writers.sh:/docker-entrypoint.d/05-writers.sh:ro
   cpus: 1   # đổi thì đổi cả writers.sh
-  mem_limit: 64m
+  mem_limit: 128m
 
 services:
   # ---------- vùng vn ----------
@@ -72,7 +72,7 @@ services:
                    TICKETING_REGION_PEERS_1: "http://app-c1-vn:8080", TICKETING_PAYMENT_WEBHOOK_URL: "http://api:8080/api/payments/webhooks/mock?cell=2" }
   edge-vn:
     <<: *edge
-    environment: { REGION: vn, HOME_CELL: 1, PEER_PORT: 8102, EDGE_TOKEN: dev-only-edge-token }
+    environment: { REGION: vn, HOME_CELL: 1, CROWD_LIMIT: "${EDGE_CROWD_LIMIT:-200}", PEER_PORT: 8102, EDGE_TOKEN: dev-only-edge-token }
     ports: ["127.0.0.1:${EDGE_VN_PORT:-58101}:8080"]
 
   # ---------- vùng eu ----------
@@ -93,7 +93,7 @@ services:
                    TICKETING_REGION_PEERS_2: "http://app-c2-eu:8080", TICKETING_PAYMENT_WEBHOOK_URL: "http://api:8080/api/payments/webhooks/mock?cell=1" }
   edge-eu:
     <<: *edge
-    environment: { REGION: eu, HOME_CELL: 2, PEER_PORT: 8101, EDGE_TOKEN: dev-only-edge-token }
+    environment: { REGION: eu, HOME_CELL: 2, CROWD_LIMIT: "${EDGE_CROWD_LIMIT:-200}", PEER_PORT: 8101, EDGE_TOKEN: dev-only-edge-token }
     ports: ["127.0.0.1:${EDGE_EU_PORT:-58102}:8080"]
 
   # ---------- ngoài cả hai vùng ----------

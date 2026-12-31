@@ -407,13 +407,19 @@ Mục tiêu tham khảo: p99 API giữ ghế/đặt chỗ < 200ms, không sập 
 - `bench-seats.sh`, `bench-waiting-room.sh` chạy với `CROWD_LIMIT=0`. Heap đổi nên số tuyệt đối của mọi bài đo monolith không so được với batch cũ.
 - **Máy khác sau khi pull:** chạy lại `./gradlew bootJar && docker compose --profile app up -d --build app`.
 
+### Đã xong (phiên 2026-12-31 — bản nhiều vùng với hàng nghìn kết nối)
+
+- Cửa vào (`infra/region/edge.conf.template`) từ chối bớt đám đông: 200 request cùng lúc cho mỗi app (ADR-0024 mục 13). Code Java của app không đổi.
+- Kết quả (`docs/benchmarks/2026-12-31-region-crowd.md`): 2.000–5.000 kết nối, trước đó app chết ở 3/4 lượt, giờ sống cả bốn; đám đông không còn tràn sang vùng kia.
+- Bài đo mới: `PART=crowd scripts/bench-regions.sh`.
+
 ### Việc tiếp theo
 
 1. **Lộ trình ở §7 đã xong hết**, kể cả ba phần mở rộng tuỳ chọn. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
 3. Còn hở, chưa làm: cảnh báo chỉ hiện trên Prometheus/Grafana, chưa có Alertmanager gửi cho ai; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
-4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; cửa vào của bản nhiều vùng chưa có giới hạn số request, và coi 503 của app là vùng hỏng nên giới hạn đám đông trong app cũng phải tắt ở đó (sửa cửa vào trước, rồi bỏ `CROWD_LIMIT: 0` trong `compose.regions.yaml`);
+4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; bản nhiều vùng chưa đo đông đúng lúc chuyển vùng, và `app` ở đó chết thì không tự bật lại;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa có tracing xuyên service, chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1
    của v2b chậm 4–5 lần ở cả hai bản.

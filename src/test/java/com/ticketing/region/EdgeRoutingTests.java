@@ -6,8 +6,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -35,10 +37,12 @@ class EdgeRoutingTests {
             .withNetworkAliases("app-c1-vn", "app-c2-vn", "wan").withExposedPorts(8080).waitingFor(Wait.forListeningPort())
             .withCopyToContainer(Transferable.of("""
                     server { listen 8080; listen 8102;
+                      location ~ /prices$ { limit_rate 60; return 200 "slow 1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890"; }
+                      location ~ /seat-map$ { return 503 "the app says no"; }
                       location / { return 200 "port=$server_port cell=$http_x_cell edge=$http_x_from_edge ip=$http_x_forwarded_for region=$http_x_region_token"; } }"""),
                     "/etc/nginx/conf.d/default.conf");
     private final GenericContainer<?> edge = new GenericContainer<>("nginx:1.29-alpine").withNetwork(network).withExposedPorts(8080)
-            .withEnv(Map.of("REGION", "vn", "HOME_CELL", "1", "PEER_PORT", "8102", "EDGE_TOKEN", TOKEN))
+            .withEnv(Map.of("REGION", "vn", "HOME_CELL", "1", "CROWD_LIMIT", "2", "PEER_PORT", "8102", "EDGE_TOKEN", TOKEN))
             .withCopyFileToContainer(MountableFile.forHostPath("infra/region/edge.conf.template"), "/etc/nginx/templates/default.conf.template")
             .withCopyFileToContainer(MountableFile.forHostPath("infra/region/writers.sh", 0755), "/docker-entrypoint.d/05-writers.sh")
             .waitingFor(Wait.forHttp("/edge/health"));
@@ -62,8 +66,12 @@ class EdgeRoutingTests {
         Ids.useCell(0);
     }
 
+    private URI uri(String path) {
+        return URI.create("http://" + edge.getHost() + ":" + edge.getMappedPort(8080) + path);
+    }
+
     private HttpResponse<String> call(String method, String path, String... headers) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://" + edge.getHost() + ":" + edge.getMappedPort(8080) + path))
+        var request = HttpRequest.newBuilder(uri(path))
                 .method(method, HttpRequest.BodyPublishers.noBody());
         if (headers.length > 0) {
             request.headers(headers);
@@ -112,6 +120,39 @@ class EdgeRoutingTests {
         assertThat(call("POST", "/api/auth/login?cell=2").body()).contains("port=8102", "cell=2", "edge=" + TOKEN);
         assertThat(servedBy(call("POST", "/api/admin/events", "X-From-Edge", TOKEN, "X-Cell", "2"))).isEqualTo("vn app-c2");
         assertThat(servedBy(call("POST", "/api/performances/2000000000007/holds", "X-From-Edge", TOKEN))).as("không chuyển tiếp lần hai").isEqualTo("vn app-c2");
+    }
+
+    /** Hai người xem chiếm hết chỗ của cụm 1. Người thứ ba bị từ chối ngay tại đây; người đã có vé, cụm kia và vùng kia không bị ảnh hưởng. */
+    @Test
+    void aFullCrowdIsRefusedWithoutBeingSentToTheOtherRegion() throws Exception {
+        var slow = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (int i = 0; i < 2; i++) {
+            slow.add(http.sendAsync(HttpRequest.newBuilder(uri("/api/performances/1000000000007/prices")).build(), HttpResponse.BodyHandlers.ofString()));
+        }
+        HttpResponse<String> refused = call("GET", "/api/events");
+        for (int i = 0; i < 50 && refused.statusCode() == 200; i++) { // hai lượt kia có thể chưa tới nơi
+            refused = call("GET", "/api/events");
+        }
+        assertThat(refused.statusCode()).isEqualTo(503);
+        assertThat(refused.body()).contains("too-busy");
+        assertThat(refused.headers().firstValue("Retry-After")).contains("1");
+        assertThat(call("POST", "/api/performances/1000000000007/holds").statusCode()).as("giữ vé cũng là đám đông").isEqualTo(503);
+
+        assertThat(servedBy(call("GET", "/api/orders/5"))).isEqualTo("vn app-c1");
+        assertThat(call("POST", "/api/holds/5/checkout").statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/api/performances/1000000000007/availability/stream").statusCode()).isEqualTo(200);
+        assertThat(servedBy(call("GET", "/api/events/2000000000007"))).isEqualTo("vn read-c2");
+        assertThat(call("POST", "/api/performances/2000000000007/holds").statusCode()).as("chuyển sang vùng kia thì bên đó đếm").isEqualTo(200);
+        assertThat(slow).noneMatch(CompletableFuture::isDone);
+        for (var s : slow) {
+            assertThat(s.get().statusCode()).isEqualTo(200);
+        }
+        assertThat(call("GET", "/api/events").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void aRefusalByTheAppReachesTheClientUnchanged() throws Exception {
+        assertThat(call("GET", "/api/performances/2000000000007/seat-map").body()).isEqualTo("the app says no");
     }
 
     @Test

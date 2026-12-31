@@ -35,6 +35,19 @@ map "$anywhere $trusted $writer" $go {
 map "$anywhere $cell" $local_app { "1 1" read-c1; "1 2" read-c2; "0 1" app-c1; default app-c2; }
 map $go $target { local $local_app; default peer; }
 
+# --- đám đông: mỗi app ở vùng này chỉ xử lý ${CROWD_LIMIT} request của họ cùng lúc, quá thì cửa vào từ chối ngay (ADR-0024 mục 13) ---
+# Đếm ở đây chứ không để app từ chối: app trả 503 thì cửa vào tưởng nó hỏng và đẩy người xem sang vùng kia. Khoá rỗng là không đếm: request chuyển sang vùng kia
+# (cửa vào bên đó đếm), và của người đã giữ được vé. Cách chia nhóm giống shared/InFlightLimit, InFlightLimitTests so hai nơi.
+map "$go $uri" $crowd {
+    "~^peer "                                                                      "";
+    "~^local /api/(holds|orders|payments|tickets|gate|resale/orders|admin)/"       "";
+    "~^local /api/(resale/listings/[^/]+|performances/[^/]+/resale)/orders$"       "";
+    default                                                                        $cell;
+}
+limit_conn_zone $crowd zone=crowd:1m;
+limit_conn_status 503;
+limit_conn_log_level info;   # quá tải thì hàng nghìn dòng mỗi giây
+
 # keepalive tính theo từng worker, mà ở đây chỉ có một (xem writers.sh). Ít hơn số request cùng lúc thì phải mở rồi đóng liên tục, tới lúc hết cổng.
 upstream app-c1  { zone app-c1 64k;  server app-c1-${REGION}:8080 resolve max_fails=0; keepalive 512; }
 upstream app-c2  { zone app-c2 64k;  server app-c2-${REGION}:8080 resolve max_fails=0; keepalive 512; }
@@ -59,6 +72,14 @@ server {
         return 503 '{"type":"https://ticketing.local/problems/region-unavailable","title":"region-unavailable","status":503,"detail":"The region that owns this event does not answer, retry shortly"}';
     }
 
+    # Chỉ gặp 503 do chính limit_conn: 503 của app đi thẳng về client
+    error_page 503 = @busy;
+    location @busy {
+        default_type application/problem+json;
+        add_header Retry-After 1 always;
+        return 503 '{"type":"https://ticketing.local/problems/too-busy","title":"too-busy","status":503,"detail":"Too many requests at the moment, retry shortly"}';
+    }
+
     location /internal/ { return 404; }
     location /actuator/ { return 404; }
     location /mock-     { return 404; }
@@ -75,5 +96,5 @@ server {
 
     # POST không tự gửi lại sang nơi khác: có thể đã được xử lý, client gửi lại với cùng Idempotency-Key
     location ~ /availability/stream$ { proxy_buffering off; proxy_read_timeout 1h; proxy_pass http://$target; }
-    location / { proxy_next_upstream error timeout http_502 http_503; proxy_pass http://$target; }
+    location / { limit_conn crowd ${CROWD_LIMIT}; proxy_next_upstream error timeout http_502 http_503; proxy_pass http://$target; }
 }

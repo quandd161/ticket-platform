@@ -9,6 +9,7 @@ import exec from 'k6/execution';
 const BASE_URL = __ENV.BASE_URL;
 const int = (name, fallback) => parseInt(__ENV[name] || fallback);
 const [CROWD, BUYS, SECONDS, PERF, GA] = [int('CROWD', '3000'), int('BUYS', '30'), int('SECONDS', '40'), int('PERF'), int('GA')];
+const BANK = __ENV.BANK || BASE_URL; // nơi có cổng thanh toán giả lập
 const TARGET = __ENV.TARGET || 'hold';
 const LABEL = __ENV.LABEL;
 const STEP = 5;
@@ -70,7 +71,7 @@ export function buy() {
   const held = hold('hold', user);
   const order = held && call('checkout', () => post(`/api/holds/${held.json('holdId')}/checkout`, user, null, true));
   const payment = order && call('pay', () => post(`/api/orders/${order.json('orderId')}/payments`, user, null, true));
-  if (payment && call('pay', () => http.post(`${BASE_URL}${payment.json('redirectUrl')}?outcome=SUCCESS`, null, { timeout: '15s' }), true)) {
+  if (payment && call('pay', () => http.post(`${BANK}${payment.json('redirectUrl')}?outcome=SUCCESS`, null, { timeout: '15s' }), true)) {
     paid.add(1);
     buyMs.add(Date.now() - t0);
   }

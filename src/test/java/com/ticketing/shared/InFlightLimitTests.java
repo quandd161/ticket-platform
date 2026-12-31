@@ -120,6 +120,21 @@ class InFlightLimitTests extends SaleFlowTest {
         awaitInFlight("crowd", 0);
     }
 
+    private Set<String> apiPatterns() {
+        return mappings.getHandlerMethods().keySet().stream().flatMap(m -> m.getPatternValues().stream()).filter(p -> p.startsWith("/api/")).collect(Collectors.toSet());
+    }
+
+    /** Bản nhiều vùng: cửa vào đếm đám đông thay cho app. */
+    @Test
+    void lanesMatchTheRegionEdge() throws IOException {
+        String conf = Files.readString(Path.of("infra/region/edge.conf.template"));
+        String map = conf.substring(conf.indexOf("$uri\" $crowd {"), conf.indexOf("limit_conn_zone"));
+        var members = Pattern.compile("\"~(\\^local \\S+)\"").matcher(map).results().map(m -> Pattern.compile(m.group(1))).toList();
+        assertThat(members).hasSize(2);
+        assertThat(apiPatterns()).allSatisfy(pattern -> assertThat(members.stream().anyMatch(m -> m.matcher("local " + pattern.replaceAll("\\{[^}]+}", "1")).find()))
+                .isEqualTo(InFlightLimit.startsWithAny(pattern, InFlightLimit.MEMBER_PATHS)));
+    }
+
     /** Cùng một request phải vào cùng một nhóm, dù chạy monolith hay bản tách. */
     @Test
     void lanesMatchTheGateway() throws IOException {
@@ -129,8 +144,7 @@ class InFlightLimitTests extends SaleFlowTest {
                 .map(m -> Map.entry(Pattern.compile(m.group(1)), m.group(2))).toList();
         assertThat(locations).hasSizeGreaterThan(8);
 
-        Set<String> patterns = mappings.getHandlerMethods().keySet().stream().flatMap(m -> m.getPatternValues().stream())
-                .filter(p -> p.startsWith("/api/") && !p.contains("/queue") && !p.contains("/waiting-room")).collect(Collectors.toSet());
+        Set<String> patterns = apiPatterns().stream().filter(p -> !p.contains("/queue") && !p.contains("/waiting-room")).collect(Collectors.toSet());
         assertThat(patterns).hasSizeGreaterThan(40);
         Map<String, String> different = new TreeMap<>();
         for (String pattern : patterns) {

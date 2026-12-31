@@ -4,6 +4,8 @@
 #   PART=hot       chờ vùng kia ở mọi COMMIT thì một dòng kho nóng bán được bao nhiêu (~3 phút)
 #   PART=outage    vùng chết, mạng đứt, đối chiếu mọi điều đã hứa với khách (~2 phút mỗi kịch bản)
 #     SCENARIOS="kill split standby-dies kill-nowait split-nowait"; -nowait = sao chép kiểu thường, không chờ gì, để so
+#   PART=crowd     hàng nghìn người cùng vào cửa vn trong khi có người mua, và vùng eu phải làm thay bao nhiêu (~1,5 phút mỗi lượt)
+#     RUNS="hold:2000 browse:5000:65535"   loại đám đông : số người : EDGE_CROWD_LIMIT (mặc định 200, 65535 = coi như không giới hạn)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PART=${PART:-latency hot outage}
@@ -57,6 +59,40 @@ hot_part() {
   GA_STRATEGY=V2C_BUCKETED dc up -d --no-deps app-c1-vn >/dev/null 2>&1
   for _ in $(seq 60); do curl -sf -m 2 "localhost:58101/api/events" >/dev/null && dc exec -T edge-vn wget -qO- http://app-c1-vn:8080/actuator/health >/dev/null 2>&1 && break; sleep 1; done
   hot v2c-on-180 180 on
+}
+
+cpu_of() { awk '/^usage_usec/ {printf "%.1f", $2 / 1e6; f = 1} END {if (!f) printf "0"}' "/sys/fs/cgroup/system.slice/docker-$(docker inspect -f '{{.Id}}' "ticketing-regions-$1-1").scope/cpu.stat" 2>/dev/null || printf 0; }
+crowd_k6() { docker run --rm --network ticketing-regions_default --cpus 2.5 --memory 7g -u "$(id -u):$(id -g)" -v "$PWD/k6:/scripts:ro" -v "$PWD/docs/benchmarks/raw:/results" grafana/k6:latest \
+  run -q -e BASE_URL=http://edge-vn:8080 -e BANK=http://gateway:8080 "$@" 2>"$OUT/.k6.log" || { tail -5 "$OUT/.k6.log" >&2; exit 1; }; }
+crowd_run() { # $1 = loại, $2 = số người, $3 = số giây, $4 = file kết quả
+  local ids; ids=$(crowd_k6 /scripts/ga-setup.js | grep '^{'); perf=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["performanceId"])' "$ids"); sleep 2
+  crowd_k6 -e TARGET="$1" -e CROWD="$2" -e SECONDS="$3" -e PERF="$perf" -e GA="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["gaInventoryId"])' "$ids")" -e LABEL="regions-$(date +%s)" -e OUT="$BATCH/$4" /scripts/crowd.js
+}
+crowd_part() {
+  local run target n limit now="" a f fsync c0 c1 names="app-c1-vn app-c1-eu edge-vn"
+  $R down; HOLD_TTL=1h $R up >/dev/null
+  for run in ${RUNS:-hold:2000:65535 hold:2000 browse:5000:65535 browse:5000}; do
+    IFS=: read -r target n limit <<< "$run"; limit=${limit:-200}
+    # App mới cho mỗi lần đổi giới hạn, và khi app đã chết. Làm nóng cả hai bên với nhiều CPU
+    if [ "$limit" != "$now" ] || [ "$(docker inspect -f '{{.State.Running}}' ticketing-regions-app-c1-vn-1)" != true ]; then
+      EDGE_CROWD_LIMIT=$limit HOLD_TTL=1h dc up -d --force-recreate --no-deps edge-vn edge-eu app-c1-vn >/dev/null 2>&1; now=$limit
+      docker update --cpus 4 ticketing-regions-app-c1-vn-1 >/dev/null
+      for _ in $(seq 90); do dc exec -T edge-vn wget -qO- http://app-c1-vn:8080/actuator/health >/dev/null 2>&1 && dc exec -T edge-vn wget -qO- http://127.0.0.1:8080/api/events >/dev/null 2>&1 && break; sleep 1; done
+      crowd_run hold 150 15 .warm.json; crowd_run browse 150 10 .warm.json; docker update --cpus 1.5 ticketing-regions-app-c1-vn-1 >/dev/null
+    fi
+    f=$target-$n-limit$limit; while [ -e "$OUT/$f.json" ]; do f=$f-lai; done
+    python3 scripts/bench_fsync.py wait
+    python3 scripts/bench_fsync.py > "$OUT/.fsync.json" & fsync=$!   # hai database chép cho nhau nên SSD dễ sụp giữa lượt: xem slowPct
+    c0=$(for a in $names; do cpu_of $a; echo; done); crowd_run "$target" "$n" 30 "$f.json"; c1=$(for a in $names; do cpu_of $a; echo; done); kill $fsync; wait $fsync || true
+    python3 - "$OUT/$f" "$names" "$c0" "$c1" "$(docker inspect -f '{{.State.Running}}' ticketing-regions-app-c1-vn-1)" "$(invariants "$perf" 2>/dev/null || echo "không hỏi được")" "$OUT/.fsync.json" <<'PY'
+import json, sys
+f, names, c0, c1, alive, inv, fsync = sys.argv[1:]; r = json.load(open(f + ".json"))
+r.update(appAlive=alive == "true", invariants=inv, fsyncMs=json.load(open(fsync)), cpuS={n: round(float(b) - float(a), 1) if float(b) >= float(a) else None for n, a, b in zip(names.split(), c0.split(), c1.split())}); json.dump(r, open(f + ".json", "w"), indent=1)
+b = r["buyMs"]; codes = {s: v for s, v in r["failed"].items() if v}
+print(f"{f.split('/')[-1]}: xong mỗi giây {[round(x['ok'] / r['step']) for x in r['timeline']]} | mua xong {r['paid']}/{r['buyers']}, một lượt mua p50/p99 "
+      + (f"{b['med'] / 1000:.1f}/{b['p(99)'] / 1000:.1f} giây" if b else "-") + f" | lỗi {codes}\n   app vn còn sống {alive}, CPU-giây {r['cpuS']}, invariant {inv}, slowPct {r['fsyncMs']['slowPct']}", flush=True)
+PY
+  done
 }
 
 settled_sql="select (select count(*) from hold where status = 'ACTIVE') + (select count(*) from orders where status in ('RESERVED', 'PAYMENT_PROCESSING', 'CONFIRMING', 'PAID'))
@@ -147,5 +183,5 @@ PY
 
 python3 scripts/bench_machine.py > "$OUT/machine.json"
 ./gradlew bootJar -q && dc build -q app-c1-vn >/dev/null 2>&1
-for p in $PART; do case $p in latency) latency_part ;; hot) hot_part ;; outage) for s in $SCENARIOS; do outage "$s"; done ;; esac; done
+for p in $PART; do case $p in latency) latency_part ;; hot) hot_part ;; crowd) crowd_part ;; outage) for s in $SCENARIOS; do outage "$s"; done ;; esac; done
 rm -f "$OUT"/.[a-z]*

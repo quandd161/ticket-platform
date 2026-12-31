@@ -51,6 +51,12 @@ COMMIT phải chờ vùng kia xác nhận thì mỗi giây chỉ còn bán đư�
 11. Vùng mới lên thay bỏ qua 1.000 ID kiểu số, để ID mà vùng cũ đã đưa cho khách không bị dùng lại cho thứ khác.
 12. **Ai là chủ thật thì so timeline của Postgres**, không hỏi cửa vào. Bản đầu của script hỏi cửa vào, và trong một lần thử mạng đứt nó đã xoá nhầm vùng mới, mất cả đơn đã trả tiền.
 
+### Khi quá đông
+
+13. **Cửa vào từ chối bớt đám đông** (2026-12-31, [đo](../benchmarks/2026-12-31-region-crowd.md)): mỗi app chỉ nhận 200 request của họ cùng lúc (`EDGE_CROWD_LIMIT`), quá thì `503 too-busy`. Không có nó thì 2.000 người cùng giữ vé làm app chết.
+    Người đã giữ được vé không bị đếm ở đây; app tự giới hạn nhóm này ở 300. Request chuyển sang vùng kia do cửa vào bên đó đếm.
+    Không để app từ chối đám đông như ở bản một vùng (ADR-0016 mục 12): cửa vào coi 503 của app là vùng hỏng và dồn người xem sang vùng kia. Cách chia nhóm phải giống `InFlightLimit`, `InFlightLimitTests` so hai nơi.
+
 ## Phương án đã cân nhắc
 
 | Phương án | Lý do không chọn |

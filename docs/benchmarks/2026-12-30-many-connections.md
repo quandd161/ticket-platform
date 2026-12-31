@@ -79,7 +79,7 @@ Không lần nào có người bỏ cuộc, tiền ↔ đơn ↔ vé khớp ở 
 
 - **Monolith không có gateway đứng trước.** Đã thử sau đó: nó chịu được 5.000 kết nối nhưng chết ở 10.000 ([báo cáo](2026-12-30-monolith-crowd.md)). Giờ app tự giới hạn ([báo cáo](2026-12-30-monolith-limit.md)).
 - Gateway không giới hạn SSE. App chỉ nhận 5.000 người xem mỗi instance (`max-viewers`), nhưng mức đó chưa đo với heap 320 MB của `inventory`.
-- Cửa vào của bản nhiều vùng (`edge.conf.template`) chưa có giới hạn tương tự.
+- Cửa vào của bản nhiều vùng (`edge.conf.template`) lúc đó chưa có giới hạn tương tự; đã thêm sau ([báo cáo](2026-12-31-region-crowd.md)).
 - Bài đo chỉ có hai loại đám đông. Đăng nhập (tốn CPU để băm mật khẩu) và sơ đồ ghế (câu trả lời lớn) chưa đo.
 - `PART=scale` của `bench-inventory-instances.sh` cho 400 người giữ vé cùng lúc, nên với một instance giờ sẽ có lượt bị từ chối và không so được với số cũ. `bench-split.sh` dùng 200, vừa đúng giới hạn; chưa chạy lại.
 - Phần lớn các ô chỉ có một lượt đo 30 giây, k6 cùng máy với hệ thống. Lượt `inventory` mức 400 với 5.000 kết nối trùng lúc ổ đĩa chậm (`slowPct` 24%).

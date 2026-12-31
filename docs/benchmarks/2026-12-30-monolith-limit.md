@@ -70,7 +70,7 @@ Mỗi mức một lượt, nên 5.870 so với 6.514 chưa nói được là hea
 
 ## Còn hở
 
-- **Bản nhiều vùng tắt giới hạn cho đám đông** (`CROWD_LIMIT: 0` trong `compose.regions.yaml`). Cửa vào ở đó coi 503 là vùng hỏng và đẩy người xem sang vùng kia, nên từ chối bớt sẽ dồn họ sang đó. Phải sửa cửa vào trước.
+- **Bản nhiều vùng tắt giới hạn cho đám đông** (`CROWD_LIMIT: 0` trong `compose.regions.yaml`). Cửa vào ở đó coi 503 là vùng hỏng và đẩy người xem sang vùng kia, nên từ chối bớt sẽ dồn họ sang đó. Đã sửa sau đó: cửa vào tự đếm ([báo cáo](2026-12-31-region-crowd.md)).
 - Người gửi hay nhận thật chậm vẫn chiếm một chỗ suốt thời gian đó. Bản tách có nginx đứng trước đệm hộ, monolith thì không. Chưa đo.
 - 5.000 người xem SSE cộng với đám đông trên cùng một app chưa đo.
 - Người đang xếp hàng ở phòng chờ được tính là đám đông, khác bản tách (có cửa riêng). Chưa đo phòng chờ cùng lúc với đám đông trên monolith.

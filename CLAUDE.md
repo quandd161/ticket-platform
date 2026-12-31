@@ -41,7 +41,7 @@ scripts/dashboard.sh up|status|down [db]   # Debezium + service dashboard
 scripts/bench-dashboard.sh        # dashboard qua CDC so với SQL (~8 phút)
 scripts/bench-cost.sh             # CPU/RAM/commit mỗi đơn và lúc yên (~2 phút mỗi cấu hình; JFR=1 ghi hồ sơ CPU)
 scripts/region.sh up|status|cut|kill|failover|rejoin|down   # hai vùng trên một máy, stack riêng (chạy bootJar trước)
-scripts/bench-regions.sh          # nhiều vùng: PART=latency|hot|outage (outage ~2 phút mỗi kịch bản, SCENARIOS="kill split")
+scripts/bench-regions.sh          # nhiều vùng: PART=latency|hot|outage|crowd (outage ~2 phút mỗi kịch bản, SCENARIOS="kill split"; crowd ~1,5 phút mỗi lượt, RUNS="hold:2000 browse:5000:65535")
 scripts/bench-statement.sh        # đối chiếu sao kê cổng thanh toán (PART=scale ~2 phút, PART=sale ~3 phút)
 scripts/bench-cancel.sh           # huỷ suất diễn 50.000 đơn lúc suất khác đang bán, giết app giữa chừng, 10.000 người trả vé (~15 phút; PART=sale|rush|crash)
 scripts/bench-redis-headroom.sh   # Redis dùng bao nhiêu phần RAM thì ghi lại AOF không bị giết (~1 phút)
@@ -102,7 +102,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   instance khác khi gửi hai lần cũng ra cùng kết quả (`POST` mới của `core` như vậy thì thêm vào regex ở cùng file). Job mới phải chịu được nhiều instance chạy cùng lúc.
 - Nhiều vùng (ADR-0024, module `region`): COMMIT mặc định không chờ vùng kia. Việc không rút lại được (nhận tiền, cho xem QR, chuyển tiền ra) phải gọi `Standby.awaitCopied()`
   ngoài transaction, hoặc `commitWhenCopied()` trong transaction **không giữ dòng nóng**. Job mới tự động chỉ chạy ở vùng chủ; job làm mới bộ nhớ cho người xem thì gắn `@RunsOnStandby`.
-  ID mới lấy từ `Ids` hoặc sequence, đừng tự sinh: cửa vào đọc số cụm trong ID. API đọc công khai mới muốn đọc tại chỗ thì thêm vào `edge.conf.template` (`$anywhere`).
+  ID mới lấy từ `Ids` hoặc sequence, đừng tự sinh: cửa vào đọc số cụm trong ID. API đọc công khai mới muốn đọc tại chỗ thì thêm vào `edge.conf.template` (`$anywhere`). Đám đông do cửa vào đếm (`$crowd`), không phải app: app trả 503 cho request đọc là cửa vào đẩy người xem sang vùng kia.
 - Chạy thật phải đặt `JWT_SECRET`, `QUEUE_PASS_SECRET`, `REGION_TOKEN`, `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY`: mặc định trong repo chỉ dùng cho dev.
 - Redis đầy (ADR-0027) thì chỉ việc **mới** bị từ chối. Script Lua hay lệnh ghi nào đưa việc dở dang tới cùng, trả vé hay chuyển event đi thì phải có `RedisStock.EVEN_WHEN_FULL`
   (kể cả lấy khoá: `SET` cũng bị từ chối); script tạo thứ mới thì không, và lệnh ghi đầu tiên của nó phải là lệnh thêm dữ liệu.

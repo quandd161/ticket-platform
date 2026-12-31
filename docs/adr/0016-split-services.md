@@ -97,7 +97,7 @@ không     → [core]      đơn EXPIRED, payment REFUND_PENDING → hoàn tiề
 - Heap 60% thay vì 70%: 10.000 kết nối và v3 cần thêm RAM ngoài heap, để 70% thì container bị giết.
 - Kết quả ([đo](../benchmarks/2026-12-30-monolith-limit.md)): 10.000 kết nối app vẫn sống, một lượt mua khi có 5.000 người cùng giữ vé từ 22,5 giây còn 3,6 giây (p50).
 - Không dùng `max-connections` của Tomcat: nó không phân biệt được ai đang trả tiền, và người đến sau chờ mà không được báo.
-- Bản nhiều vùng tắt giới hạn đám đông: cửa vào ở đó coi 503 là vùng hỏng và dồn người xem sang vùng kia.
+- Bản nhiều vùng tắt giới hạn đám đông trong app và đếm ở cửa vào ([ADR-0024](0024-multi-region.md) mục 13): cửa vào coi 503 của app là vùng hỏng và dồn người xem sang vùng kia.
 
 ## Phương án đã cân nhắc
 
