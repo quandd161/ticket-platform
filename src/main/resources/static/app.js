@@ -187,7 +187,9 @@ async function show(id, p) {
 
   let key = newKey();   // một lần chọn, một khoá: mất mạng rồi bấm lại vẫn là yêu cầu cũ
   paint.push(() => { const choice = JSON.stringify([[...picked].sort(), [...counts]]); if (choice !== p.choice) { p.choice = choice; key = newKey(); } });
+  async function newPhases() { perf.salePhases = (await api('GET', `/api/performances/${id}`)).salePhases; await drawGate(); }
   async function request(body) {
+    if (!sellable() && !cancelled && !p.queued) await newPhases();   // đợt có thể vừa được kéo dài
     if (!sellable()) { toast(p.queued ? 'Vào hàng chờ trước đã' : 'Chưa tới giờ bán'); return; }
     if (!signedIn()) return;
     try {
@@ -196,7 +198,7 @@ async function show(id, p) {
       go(`#/hold/${held.holdId}`);
     } catch (e) {
       key = newKey();
-      if (e.type === 'sale-not-open') { perf.salePhases = (await api('GET', `/api/performances/${id}`)).salePhases; drawGate(); }   // đợt bán vừa bị dời
+      if (e.type === 'sale-not-open') await newPhases();   // đợt bán vừa bị dời hay đóng sớm
       if (e.type === 'queue-required') { pass = null; sessionStorage.removeItem(passKey); drawGate(); }
       if (e.type === 'seat-unavailable') for (const s of e.body.seatIds) { picked.delete(s); taken.add(s); }
       if (e.type === 'orphan-seat') { warned.clear(); e.body.seatIds.forEach((s) => warned.add(s)); }

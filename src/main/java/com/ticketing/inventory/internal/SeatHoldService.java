@@ -215,6 +215,9 @@ class SeatHoldService {
         if (redis.isEmpty()) {
             return work.get();
         }
+        if (RedisStock.quotaMayBeForgotten(r.phase(), props.holdTtl(), r.now()) && quotaCounter.wouldExceed(r.userId(), r.phase(), r.quantity())) {
+            return findReplay(r.userId(), r.idempotencyKey()).orElseThrow(() -> limitExceeded(r));
+        }
         RedisStock stock = redis.get();
         var claim = stock.claimSeatQuota(r.userId(), r.idempotencyKey(), r.holdId(), r.quantity(), r.phase(), props.holdTtl());
         if (claim.outcome() == RedisStock.Outcome.REPLAY) {

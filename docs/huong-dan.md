@@ -461,7 +461,8 @@ WHERE performance_id = :p AND seat_id = ANY(:ids) AND status = 'AVAILABLE';
 
 Không có đợt bán đang mở thì không ai giữ được vé. Mỗi thời điểm một suất diễn chỉ có một đợt mở, nên câu hỏi "áp dụng giới hạn nào" luôn có một đáp án.
 
-Đợt chưa mở thì sửa hoặc xoá được ở trang ban tổ chức. Từ 10 giây trước giờ mở thì không, vì các instance còn nhớ lịch cũ tới 5 giây.
+Đợt chưa mở thì sửa hoặc xoá được ở trang ban tổ chức. Từ 10 giây trước giờ mở thì chỉ còn đổi được giờ đóng, vì các instance còn nhớ lịch cũ tới 5 giây.
+Đợt đang mở thì kéo dài hoặc kết thúc ngay được; người đang giữ vé vẫn trả tiền được. Đợt đã đóng thì không mở lại, hãy tạo đợt mới.
 
 | Loại | Ai mua được |
 |---|---|
@@ -770,7 +771,7 @@ Quy ước đầy đủ nằm ở [CLAUDE.md](../CLAUDE.md). Những điều d�
 
 | Muốn | Làm |
 |---|---|
-| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V26. `db/migration` đã đóng |
+| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V27. `db/migration` đã đóng |
 | Thêm module | Tạo package dưới `com.ticketing`, khai báo trong `DeploymentFilter`. Quên thì app không khởi động |
 | Thêm API cho `inventory` hoặc `queue` | Thêm đường dẫn vào [nginx.conf](../infra/gateway/nginx.conf) để bản tách service gửi đúng nơi |
 | Thêm API cho người đã có đơn hay vé | Thêm vào cửa riêng của `core` trong cùng file, và vào `InFlightLimit` cho monolith (test sẽ đỏ nếu hai nơi lệch nhau), để đám đông đang xem sự kiện không chen mất chỗ ([lý do](benchmarks/2026-12-30-many-connections.md)) |

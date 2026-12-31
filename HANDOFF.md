@@ -444,7 +444,7 @@ Không đo, không có migration. Tổng 459 test pass.
 - Sửa hai lỗi có từ trước, lộ ra vì test lúc đỏ lúc xanh:
   - Trả vé bấm hai lần đúng lúc job ghi nhận lệnh hoàn thì deadlock và trả 500. Job khoá ngược thứ tự; giờ khoá `payment` trước (`RefundLockTests`). Tiền và vé không sai, vì bản kia vẫn xong.
   - v3: đơn 0 đồng thanh toán ngay khi hold chưa vào Postgres thì nhận `503 hold-not-settled`; trang mua vé giờ tự gửi lại.
-- Đã thử bằng Chrome. Còn hở: đợt **đang mở** thì chưa kết thúc sớm hay kéo dài được; giờ mở của phòng chờ phải tự sửa theo; đợt bị xoá thì người đã đặt nhắc không được báo.
+- Đã thử bằng Chrome. Còn hở: giờ mở của phòng chờ phải tự sửa theo; đợt bị xoá thì người đã đặt nhắc không được báo.
 
 ### Đã xong (phiên 2026-12-31, phần 4 — cảnh báo khi service hoặc người canh chết)
 
@@ -455,6 +455,16 @@ Không đo hiệu năng, không đổi code Java, không có migration.
 - `scripts/check-alerts.sh` giết từng thứ ở stack riêng: thư tới sau 21–40 giây, riêng `watchdog` chết 70 giây, mất nhịp tim khoảng 3 phút.
 - Đổi hành vi: `AppDown` giờ nhắc trong 12 giờ (trước là 10 phút rồi báo "đã hết" dù app vẫn chết), và dashboard còn sống không che mất app đã chết.
 - **Máy khác sau khi pull:** `docker compose up -d --force-recreate alertmanager watchdog && docker compose restart prometheus`. Đang chạy bản tách thì thêm `docker compose --profile split restart gateway`.
+
+### Đã xong (phiên 2026-12-31, phần 5 — kết thúc sớm hoặc kéo dài đợt đang mở)
+
+Không đo, theo yêu cầu của user. Migration `V26` (thêm một cột, tự chạy khi app khởi động). Tổng 464 test pass.
+
+- `PUT` sẵn có nhận thêm đợt đang mở, nhưng chỉ `endsAt` được khác; giờ đã qua là đóng ngay. Đợt đã đóng thì không mở lại (`409 sale-phase-ended`). Trang ban tổ chức có ô giờ đóng và nút "Kết thúc ngay".
+- v3: bộ đếm giới hạn mỗi người trong Redis hết hạn theo giờ đóng cũ, nên đợt được kéo dài thì người mua sớm nhận 201 cho vé vượt giới hạn rồi bị thu lại sau đó. Giờ từ 70 phút sau giờ đóng cũ,
+  mỗi lần giữ vé hỏi thêm Postgres (ADR-0009 mục 11). Đợt không đổi giờ thì không hỏi. Chi phí của câu hỏi thêm này chưa đo.
+- Trang mua vé đang mở sẵn thì thấy đợt vừa được kéo dài hoặc vừa đóng khi người mua bấm giữ vé. Đã thử bằng Chrome.
+- Còn hở: kết thúc đợt không tắt phòng chờ; người đang mở trang chỉ biết giờ mới khi bấm.
 
 ### Việc tiếp theo
 

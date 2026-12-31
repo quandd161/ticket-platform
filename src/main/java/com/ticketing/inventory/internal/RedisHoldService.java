@@ -38,17 +38,19 @@ class RedisHoldService implements Holds {
     private final InventoryRepository repo;
     private final CampaignApi campaign;
     private final HoldReturns returns;
+    private final QuotaCounter quotas;
     private final InventoryProperties props;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final MeterRegistry meters;
 
-    RedisHoldService(RedisStock stock, InventoryRepository repo, CampaignApi campaign, HoldReturns returns,
+    RedisHoldService(RedisStock stock, InventoryRepository repo, CampaignApi campaign, HoldReturns returns, QuotaCounter quotas,
             InventoryProperties props, TransactionTemplate tx, Clock clock, MeterRegistry meters) {
         this.stock = stock;
         this.repo = repo;
         this.campaign = campaign;
         this.returns = returns;
+        this.quotas = quotas;
         this.props = props;
         this.tx = tx;
         this.clock = clock;
@@ -67,6 +69,13 @@ class RedisHoldService implements Holds {
         } catch (BusinessException notOpen) {
             // Gửi lại request cũ sau giờ đóng bán vẫn phải nhận lại hold cũ.
             UUID old = stock.findReplay(userId, idempotencyKey).orElseThrow(() -> notOpen);
+            return new HoldResult(get(old, userId), true);
+        }
+        if (RedisStock.quotaMayBeForgotten(phase, props.holdTtl(), now) && quotas.wouldExceed(userId, phase, quantity)) {
+            UUID old = stock.findReplay(userId, idempotencyKey).orElseThrow(() -> {
+                count("limit-exceeded");
+                return phase.limitExceeded();
+            });
             return new HoldResult(get(old, userId), true);
         }
         Hold hold = new Hold(Ids.uuidV7(), performanceId, userId, phase.id(), Hold.Status.ACTIVE, idempotencyKey,

@@ -254,7 +254,7 @@ class RedisStock {
         Hold.Item item = h.items().getFirst();
         String ga = item.gaInventoryId().toString();
         long ttlMs = Math.max(0, Duration.between(now, h.expiresAt()).toMillis()) + KEEP_AFTER_EXPIRY.toMillis();
-        long quotaUntilMs = phase.endsAt().toEpochMilli() + ttlMs; // hold cuối của đợt còn trả được quota
+        long quotaUntilMs = quotaUntil(phase.endsAt(), Duration.between(now, h.expiresAt())).toEpochMilli();
         List<?> r = redis.execute(RESERVE,
                 List.of(stockKey(item.gaInventoryId()), holdKey(h.id()), replayKey(h.userId(), h.idempotencyKey()), EVENTS,
                         quotaKey(phase.id(), h.userId())),
@@ -264,6 +264,19 @@ class RedisStock {
                 json.writeValueAsString(HoldEvent.reserved(h, phase.perUserLimit())), Long.toString(phase.id()),
                 Integer.toString(phase.perUserLimit()), Long.toString(quotaUntilMs));
         return new Reservation(Outcome.valueOf((String) r.get(0)), (String) r.get(1));
+    }
+
+    /**
+     * Bộ đếm quota hết hạn theo giờ đóng tại lúc người mua giữ vé. Đợt được kéo dài nhiều hơn {@link #KEEP_AFTER_EXPIRY} thì bộ đếm của người mua sớm
+     * biến mất trong lúc đợt còn mở, và thiếu key được coi là 0. Từ lúc đó phải hỏi thêm Postgres ({@link QuotaCounter#wouldExceed}).
+     */
+    static boolean quotaMayBeForgotten(SalePhase phase, Duration holdTtl, Instant now) {
+        return phase.earliestEnd() != null && !now.isBefore(quotaUntil(phase.earliestEnd(), holdTtl));
+    }
+
+    /** Hold cuối của đợt còn trả được quota. */
+    private static Instant quotaUntil(Instant phaseEnd, Duration holdTtl) {
+        return phaseEnd.plus(holdTtl).plus(KEEP_AFTER_EXPIRY);
     }
 
     /** @param type RELEASED hoặc EXPIRED */
@@ -306,7 +319,7 @@ class RedisStock {
 
     /** Chiếm quota cho một hold ghế sắp ghi vào Postgres. OK → phải gọi tiếp {@link #keepClaim} hoặc {@link #dropClaim}. */
     Claim claimSeatQuota(long userId, String idempotencyKey, UUID holdId, int quantity, SalePhase phase, Duration holdTtl) {
-        long quotaUntilMs = phase.endsAt().plus(holdTtl).plus(KEEP_AFTER_EXPIRY).toEpochMilli();
+        long quotaUntilMs = quotaUntil(phase.endsAt(), holdTtl).toEpochMilli();
         String r = redis.execute(CLAIM, List.of(quotaKey(phase.id(), userId), replayKey(userId, idempotencyKey)),
                 Integer.toString(quantity), Integer.toString(phase.perUserLimit()), Long.toString(quotaUntilMs),
                 holdId.toString(), Long.toString(CLAIM_TTL.toMillis()));

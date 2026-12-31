@@ -8,6 +8,8 @@ import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import com.ticketing.campaign.SalePhase;
+
 /**
  * Bộ đếm vé mỗi user (invariant #2, ADR-0009). Nằm ở inventory vì phải đổi trong cùng transaction với hold và kho (ADR-0016).
  * Giới hạn được chép vào từng dòng, nên không cần đọc bảng sale_phase của campaign.
@@ -51,6 +53,13 @@ class QuotaCounter {
                     per_user_limit = least(up.per_user_limit, excluded.per_user_limit)
                 WHERE up.quantity + excluded.quantity <= least(up.per_user_limit, excluded.per_user_limit)""".formatted(REQUESTED))
                 .params(arrays(quotas)).update() == expected;
+    }
+
+    /** Hỏi trước, không khoá: kết quả có thể cũ ngay sau đó, nên không thay được {@link #tryAcquire}. */
+    boolean wouldExceed(long userId, SalePhase phase, int quantity) {
+        int used = jdbc.sql("SELECT quantity FROM user_purchase WHERE user_id = ? AND sale_phase_id = ?").params(userId, phase.id())
+                .query(Integer.class).optional().orElse(0);
+        return used + quantity > phase.perUserLimit();
     }
 
     /** Trả lại số vé đã chiếm. Gọi trong transaction của bên gọi, <b>trước</b> khi khoá dòng kho. */

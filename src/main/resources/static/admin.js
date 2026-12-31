@@ -12,6 +12,7 @@ const fields = (of) => ({
 });
 const local = (t) => { const d = new Date(t); return new Date(d - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16); };
 const instant = (v) => (v ? new Date(v).toISOString() : null);
+const same = (typed, was) => (typed === local(was) ? was : instant(typed));   // ô nhập chỉ có tới phút: không đụng vào thì giữ nguyên cả giây
 const number = (v) => (v === '' || v == null ? null : Number(v));
 const count = (n) => n.toLocaleString('vi-VN');
 const later = (days) => { const d = new Date(now() + days * 864e5); d.setMinutes(0, 0, 0); return d; };
@@ -137,8 +138,9 @@ async function show(id, page) {
     const drawExtra = (k) => put(extra, k === 'PRESALE' && grid(f.text('Mã mời', 'accessCode')),
       k === 'VERIFIED_FAN' && grid(f.time('Hạn đăng ký', 'registrationEndsAt'), f.number('Số người trúng', 'winnerCount')));
     return [salePhases.length ? table(['Đợt', 'Từ', 'Tới', 'Mỗi người', ''], salePhases.map((p) => [phaseName[p.kind], when(p.startsAt), when(p.endsAt), `${p.perUserLimit} vé`, state(p)])) : h('p', {}, 'Chưa có đợt bán nào nên chưa ai mua được vé.'),
+      salePhases.filter((p) => new Date(p.startsAt) <= now() && now() < new Date(p.endsAt)).map((p) => endPhase(p, load)),
       waiting.map(([p, lottery]) => editPhase(p, lottery, load)),
-      adding('Thêm đợt bán', h('p', { class: 'muted' }, 'Các đợt không được chồng giờ nhau. Sửa hay xoá được cho tới khi đợt mở.'),
+      adding('Thêm đợt bán', h('p', { class: 'muted' }, 'Các đợt không được chồng giờ nhau. Sửa hay xoá được cho tới khi đợt mở; mở rồi thì chỉ đổi được giờ đóng.'),
         form([grid(kind, f.time('Mở bán', 'startsAt', later(1 / 24)), f.time('Đóng bán', 'endsAt', new Date(perf.startsAt) - 36e5), f.number('Số vé mỗi người', 'perUserLimit', { value: '4' })), extra], 'Tạo đợt bán', async (v) => {
           await api('POST', `${root}/sale-phases`, { kind: v.kind, startsAt: instant(v.startsAt), endsAt: instant(v.endsAt), perUserLimit: Number(v.perUserLimit), accessCode: v.accessCode,
             registrationEndsAt: instant(v.registrationEndsAt), winnerCount: number(v.winnerCount) }, { tries: 1 });
@@ -146,9 +148,25 @@ async function show(id, page) {
         }))];
   }
 
+  /** Đợt đang mở chỉ đổi được giờ đóng. */
+  function endPhase(p, load) {
+    const f = fields(`phase-${p.id}`);
+    const endAt = async (endsAt, done) => {
+      await api('PUT', `${root}/sale-phases/${p.id}`, { startsAt: p.startsAt, endsAt, perUserLimit: p.perUserLimit }); toast(done); await load();
+    };
+    return adding(`Kéo dài hoặc kết thúc sớm đợt ${phaseName[p.kind].toLowerCase()} đang mở`,
+      h('p', { class: 'muted' }, 'Ai đang giữ vé vẫn trả tiền được sau giờ đóng. Phòng chờ không tự tắt theo đợt bán.'),
+      form(grid(f.time('Đóng bán', 'endsAt', p.endsAt)), 'Lưu giờ đóng', async (v) => {
+        const at = same(v.endsAt, p.endsAt);
+        if (new Date(at) <= now()) { toast('Giờ này đã qua. Muốn dừng bán ngay thì dùng nút Kết thúc ngay'); return; }
+        await endAt(at, 'Đã đổi giờ đóng bán');
+      }),
+      form(h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'sure', id: `phase-${p.id}-sure`, required: true }), 'Tôi muốn dừng bán ngay, đợt đã đóng thì không mở lại được'), 'Kết thúc ngay',
+        () => endAt(p.startsAt, 'Đã đóng đợt bán')));   // giờ đã qua: server lấy giờ của chính nó, đồng hồ máy này lệch cũng không sao
+  }
+
   function editPhase(p, lottery, load) {
     const f = fields(`phase-${p.id}`), path = `${root}/sale-phases/${p.id}`;
-    const same = (typed, was) => (typed === local(was) ? was : instant(typed));   // ô nhập chỉ có tới phút: không đụng vào thì giữ nguyên cả giây
     return adding(`Sửa hoặc xoá đợt ${phaseName[p.kind].toLowerCase()}, mở ${when(p.startsAt)}`,
       h('p', { class: 'muted' }, 'Ai đã đặt nhắc sẽ được nhắc theo giờ mới. Phòng chờ có giờ mở riêng, nhớ sửa cho khớp.'),
       form(grid(f.time('Mở bán', 'startsAt', p.startsAt), f.time('Đóng bán', 'endsAt', p.endsAt), f.number('Số vé mỗi người', 'perUserLimit', { value: String(p.perUserLimit) }),

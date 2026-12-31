@@ -49,7 +49,7 @@ class CampaignController {
                 });
     }
 
-    /** Loại đợt không đổi được: xoá đi rồi tạo lại. */
+    /** Loại đợt không đổi được: xoá đi rồi tạo lại. Đợt đã mở thì chỉ đổi được {@code endsAt}, giờ đã qua là đóng ngay. */
     @PutMapping("/api/admin/performances/{performanceId}/sale-phases/{salePhaseId}")
     SalePhase update(@PathVariable long performanceId, @PathVariable long salePhaseId, @RequestBody CampaignService.Edit req) {
         if (req.startsAt() == null || req.endsAt() == null) {

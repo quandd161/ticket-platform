@@ -20,7 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.ticketing.SaleFlowTest;
 
-/** Sửa và xoá đợt bán chưa mở. Suất diễn của lớp cha có một đợt GENERAL đang mở, đóng sau một giờ. */
+/** Sửa và xoá đợt bán chưa mở, đổi giờ đóng của đợt đang mở. Suất diễn của lớp cha có một đợt GENERAL đang mở, đóng sau một giờ. */
 @TestPropertySource(properties = "ticketing.campaign.lottery-interval=200ms")
 @SuppressWarnings({ "unchecked", "rawtypes" })
 class SalePhaseEditTests extends SaleFlowTest {
@@ -108,16 +108,80 @@ class SalePhaseEditTests extends SaleFlowTest {
         assertThat(shown()).hasSize(2);
     }
 
-    /** Instance khác còn nhớ lịch cũ 5 giây, nên đợt đang mở hay sắp mở thì đứng yên. */
+    /** Đợt đang mở của lớp cha, đúng như API trả về. */
+    private Map<String, Object> open() {
+        return new HashMap<>(shown().getFirst());
+    }
+
+    private static long id(Map<String, Object> phase) {
+        return ((Number) phase.get("id")).longValue();
+    }
+
+    private static Map<String, Object> with(Map<String, Object> phase, String field, Object value) {
+        var copy = new HashMap<>(phase);
+        copy.put(field, value);
+        return copy;
+    }
+
+    /** Instance khác còn nhớ lịch cũ 5 giây, nên đợt đang mở hay sắp mở chỉ đổi được giờ đóng. */
     @Test
-    void aPhaseThatIsOpenOrAboutToOpenStaysAsItIs() {
-        long open = ((Number) shown().getFirst().get("id")).longValue();
-        assertProblem(edit(open, spec(opens)), 409, "sale-phase-started");
-        assertProblem(delete(open), 409, "sale-phase-started");
-        jdbc.sql("DELETE FROM sale_phase WHERE id = ?").param(open).update();
-        long soon = create(spec(Instant.now().plusSeconds(8)));
-        assertProblem(edit(soon, spec(opens)), 409, "sale-phase-started");
+    void aPhaseThatIsOpenOrAboutToOpenKeepsEverythingButItsEnd() {
+        var open = open();
+        assertProblem(edit(id(open), with(open, "startsAt", opens.toString())), 409, "sale-phase-started");
+        assertProblem(edit(id(open), with(open, "startsAt", Instant.now().minusSeconds(5).toString())), 409, "sale-phase-started");
+        assertProblem(edit(id(open), with(open, "perUserLimit", 9)), 409, "sale-phase-started");
+        assertProblem(delete(id(open)), 409, "sale-phase-started");
+        assertThat(open()).isEqualTo(open);
+        jdbc.sql("DELETE FROM sale_phase WHERE id = ?").param(id(open)).update();
+        var presale = spec("PRESALE", Instant.now().plusSeconds(8), opens);
+        presale.put("accessCode", "old");
+        long soon = create(presale);
+        assertProblem(edit(soon, with(presale, "startsAt", opens.minusSeconds(1).toString())), 409, "sale-phase-started");
+        assertProblem(edit(soon, with(presale, "accessCode", "new")), 409, "sale-phase-started");
+        assertProblem(edit(soon, with(presale, "endsAt", Instant.EPOCH.toString())), 400, "invalid-request"); // chưa mở thì chưa có gì để kết thúc
         assertProblem(delete(soon), 409, "sale-phase-started");
+        ok(edit(soon, with(presale, "endsAt", opens.plusSeconds(60).toString())));
+        assertThat(open()).containsEntry("endsAt", opens.plusSeconds(60).toString());
+    }
+
+    @Test
+    void anOpenPhaseCanBeExtended() {
+        var open = open();
+        long phase = id(open);
+        long next = create(spec(opens));
+        jdbc.sql("UPDATE sale_phase SET ends_at = now() + interval '20 seconds' WHERE id = ?").param(phase).update();
+        var longer = with(open, "endsAt", opens.minusSeconds(60).toString());
+        for (int i = 0; i < 2; i++) {
+            ok(edit(phase, longer));
+        }
+        assertThat(open()).containsEntry("endsAt", longer.get("endsAt")).containsEntry("startsAt", open.get("startsAt"));
+        assertThat(tryHold(1).getStatusCode().value()).isEqualTo(201);
+        assertProblem(edit(phase, with(open, "endsAt", opens.plusSeconds(1).toString())), 409, "sale-phase-overlap");
+        ok(delete(next));
+        ok(edit(phase, with(open, "endsAt", opens.plusSeconds(1).toString())));
+        // Bộ đếm vé trong Redis của người mua sớm sống theo giờ đóng cũ, nên phải nhớ giờ sớm nhất chứ không phải giờ ngay trước.
+        assertThat(jdbc.sql("SELECT earliest_end < now() + interval '1 minute' FROM sale_phase WHERE id = ?").param(phase).query(Boolean.class).single()).isTrue();
+    }
+
+    @Test
+    void endingAPhaseNowStopsNewHoldsOnly() {
+        var open = open();
+        long phase = id(open);
+        var held = tryHold(1);
+        assertThat(held.getStatusCode().value()).isEqualTo(201); // lịch đã vào cache
+        var ended = with(open, "endsAt", open.get("startsAt")); // giờ đã qua
+        ok(edit(phase, ended));
+        var now = open();
+        assertThat(Instant.parse((String) now.get("endsAt"))).isBetween(Instant.now().minusSeconds(30), Instant.now());
+        assertProblem(tryHold(2), 403, "sale-not-open");
+        ok(edit(phase, ended)); // gửi lại: không dời giờ đóng thêm lần nữa
+        assertThat(open()).isEqualTo(now);
+        assertProblem(edit(phase, open), 409, "sale-phase-ended");
+        assertProblem(edit(phase, with(ended, "perUserLimit", 9)), 409, "sale-phase-started");
+
+        var order = checkout(UUID.fromString((String) held.getBody().get("holdId")), 1, UUID.randomUUID().toString());
+        assertThat(order.getStatusCode().value()).as("%s", order.getBody()).isEqualTo(201);
+        create(spec("GENERAL", Instant.now().plusSeconds(1), Instant.now().plusSeconds(60))); // chỗ trống dùng lại được
     }
 
     @Test

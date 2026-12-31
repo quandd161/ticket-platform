@@ -46,8 +46,8 @@ class CampaignRepository {
     /** FOR SHARE chặn {@link #lockPhase} và {@link #lockPhases}, không chặn lẫn nhau. */
     Optional<PhaseOf> sharePhase(long phaseId) {
         return jdbc.sql("""
-                SELECT id, kind, starts_at, ends_at, per_user_limit, performance_id FROM sale_phase WHERE id = ? FOR SHARE""")
-                .param(phaseId).query((rs, i) -> new PhaseOf(rs.getLong(6), phase(rs))).optional();
+                SELECT id, kind, starts_at, ends_at, per_user_limit, earliest_end, performance_id FROM sale_phase WHERE id = ? FOR SHARE""")
+                .param(phaseId).query((rs, i) -> new PhaseOf(rs.getLong(7), phase(rs))).optional();
     }
 
     /** @param drawn đã bốc thăm */
@@ -57,13 +57,12 @@ class CampaignRepository {
     /** Chờ các transaction đang đăng ký, nhập mã, đặt nhắc hoặc bốc thăm trên đợt này xong, rồi chặn cái mới. */
     Optional<Locked> lockPhase(long phaseId) {
         return jdbc.sql("""
-                SELECT id, kind, starts_at, ends_at, per_user_limit, performance_id, access_code_hash, registration_ends_at, winner_count,
-                       lottery_seed, drawn_at IS NOT NULL
+                SELECT id, kind, starts_at, ends_at, per_user_limit, earliest_end, performance_id, access_code_hash, registration_ends_at,
+                       winner_count, lottery_seed, drawn_at IS NOT NULL
                 FROM sale_phase WHERE id = ? FOR UPDATE""")
                 .param(phaseId)
-                .query((rs, i) -> new Locked(rs.getLong(6), phase(rs), new Access(rs.getString(7),
-                        rs.getTimestamp(8) == null ? null : rs.getTimestamp(8).toInstant(), rs.getObject(9, Integer.class), rs.getBytes(10)),
-                        rs.getBoolean(11)))
+                .query((rs, i) -> new Locked(rs.getLong(7), phase(rs), new Access(rs.getString(8), instant(rs.getTimestamp(9)),
+                        rs.getObject(10, Integer.class), rs.getBytes(11)), rs.getBoolean(12)))
                 .optional();
     }
 
@@ -82,6 +81,11 @@ class CampaignRepository {
                 .update();
     }
 
+    /** Đổi giờ đóng của đợt đã mở, và nhớ lại giờ sớm nhất trong các giờ cũ. */
+    void changeEnd(long phaseId, Instant endsAt) {
+        jdbc.sql("UPDATE sale_phase SET earliest_end = least(earliest_end, ends_at), ends_at = ? WHERE id = ?").params(Timestamp.from(endsAt), phaseId).update();
+    }
+
     boolean hasRegistrations(long phaseId) {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM sale_phase_registration WHERE sale_phase_id = ?)").param(phaseId).query(Boolean.class).single();
     }
@@ -93,7 +97,11 @@ class CampaignRepository {
 
     private static SalePhase phase(ResultSet rs) throws SQLException {
         return new SalePhase(rs.getLong(1), SalePhase.Kind.valueOf(rs.getString(2)), rs.getTimestamp(3).toInstant(), rs.getTimestamp(4).toInstant(),
-                rs.getInt(5));
+                rs.getInt(5), instant(rs.getTimestamp(6)));
+    }
+
+    private static Instant instant(Timestamp t) {
+        return t == null ? null : t.toInstant();
     }
 
     void close(long performanceId) {
@@ -107,7 +115,7 @@ class CampaignRepository {
     /** Rỗng khi suất diễn đã đóng bán. */
     List<SalePhase> phases(long performanceId) {
         return jdbc.sql("""
-                SELECT id, kind, starts_at, ends_at, per_user_limit FROM sale_phase s
+                SELECT id, kind, starts_at, ends_at, per_user_limit, earliest_end FROM sale_phase s
                 WHERE performance_id = ? AND NOT EXISTS (SELECT 1 FROM sale_closed c WHERE c.performance_id = s.performance_id)
                 ORDER BY starts_at, id""")
                 .param(performanceId)

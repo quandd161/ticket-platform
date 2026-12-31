@@ -136,6 +136,7 @@ sale_phase   (id BIGSERIAL PK, performance_id FK, kind TEXT CHECK (kind IN ('PRE
               per_user_limit INT CHECK (per_user_limit > 0),
               access_code_hash TEXT NULL,                    -- PRESALE thì bắt buộc
               registration_ends_at NULL, winner_count INT NULL, lottery_seed BYTEA NULL, drawn_at NULL,   -- V8: VERIFIED_FAN
+              earliest_end TIMESTAMPTZ NULL,                 -- V26: giờ đóng sớm nhất từng có từ lúc mở, NULL = chưa đổi (ADR-0009 mục 11)
               CHECK (ends_at > starts_at),
               CHECK (kind <> 'PRESALE' OR access_code_hash IS NOT NULL),
               CHECK (kind <> 'VERIFIED_FAN' OR (registration_ends_at < starts_at AND winner_count IS NOT NULL AND lottery_seed IS NOT NULL)),

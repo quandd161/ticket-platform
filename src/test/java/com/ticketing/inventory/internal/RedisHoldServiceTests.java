@@ -28,6 +28,8 @@ import org.springframework.kafka.core.ConsumerFactory;
 import com.ticketing.RedisKafkaContainers;
 import com.ticketing.SaleFixtures;
 import com.ticketing.TestcontainersConfiguration;
+import com.ticketing.campaign.CampaignApi;
+import com.ticketing.campaign.SalePhase;
 import com.ticketing.shared.BusinessException;
 
 /** v3 đi hết đường ống thật: Redis Lua → stream → Kafka → Postgres. */
@@ -48,6 +50,8 @@ class RedisHoldServiceTests {
     StockReconciler reconciler;
     @Autowired
     InventoryRepository repo;
+    @Autowired
+    CampaignApi campaign;
     @Autowired
     StockAuditor invariants;
     @Autowired
@@ -349,6 +353,56 @@ class RedisHoldServiceTests {
         assertThat(holdRows(perf)).isEqualTo(2);
         assertConsistent(perf, ga, 7);
         assertThatThrownBy(() -> holds.holdGa(1, perf, "q-4", ga, 1)).isInstanceOf(BusinessException.class);
+    }
+
+    /** Đợt được kéo dài: bộ đếm của người mua sớm hết hạn theo giờ đóng cũ, trong lúc đợt còn mở. Giới hạn vẫn phải đúng ngay ở câu trả lời. */
+    @Test
+    void theLimitSurvivesAnExtendedPhase() throws InterruptedException {
+        long perf = 6_025;
+        long phase = SaleFixtures.openSale(jdbc, perf, 2);
+        long ga = repo.insertGa(perf, 1, 1, 10);
+        Hold first = holds.holdGa(1, perf, "ext-1", ga, 2).hold();
+        holds.holdGa(2, perf, "ext-2", ga, 1);
+        awaitSettled(ga);
+        redis.delete(List.of(RedisStock.quotaKey(phase, 1), RedisStock.quotaKey(phase, 2)));
+        jdbc.sql("UPDATE sale_phase SET starts_at = now() - interval '3 hours', earliest_end = now() - interval '2 hours' WHERE id = ?").param(phase).update();
+        Instant deadline = Instant.now().plusSeconds(15);
+        while (campaign.openPhase(perf, 1, Instant.now()).earliestEnd() == null) { // lịch bán được nhớ 5 giây
+            assertThat(Instant.now()).isBefore(deadline);
+            Thread.sleep(100);
+        }
+
+        assertLimited(() -> holds.holdGa(1, perf, "ext-3", ga, 1));
+        assertLimited(() -> holds.holdGa(2, perf, "ext-4", ga, 2));
+        var again = holds.holdGa(1, perf, "ext-1", ga, 2);
+        assertThat(again.replayed()).isTrue();
+        assertThat(again.hold().id()).isEqualTo(first.id());
+        holds.holdGa(2, perf, "ext-5", ga, 1); // còn chỗ thì vẫn mua tiếp được
+        holds.holdGa(3, perf, "ext-6", ga, 2);
+        awaitSettled(ga);
+        assertLimited(() -> holds.holdGa(2, perf, "ext-7", ga, 1)); // bộ đếm mới trong Redis chỉ biết phần sau
+        holds.release(first.id(), 1);
+        awaitSettled(ga);
+        holds.holdGa(1, perf, "ext-8", ga, 2);
+        awaitSettled(ga);
+        assertConsistent(perf, ga, 4);
+    }
+
+    /** Lúc giờ đóng cũ chưa qua đủ lâu thì bộ đếm chắc chắn còn, nên không hỏi Postgres. */
+    @Test
+    void postgresIsAskedOnlyOnceTheOldCountersMayBeGone() {
+        Instant now = Instant.now();
+        Duration ttl = Duration.ofMinutes(10);
+        var phase = new SalePhase(1, SalePhase.Kind.GENERAL, now.minusSeconds(90_000), now.plusSeconds(90_000), 2);
+        assertThat(RedisStock.quotaMayBeForgotten(phase, ttl, now)).isFalse();
+        for (int minutes : new int[] { 0, 69, 70 }) {
+            var extended = new SalePhase(1, SalePhase.Kind.GENERAL, phase.startsAt(), phase.endsAt(), 2, now.minus(Duration.ofMinutes(minutes)));
+            assertThat(RedisStock.quotaMayBeForgotten(extended, ttl, now)).as("%s", minutes).isEqualTo(minutes == 70);
+        }
+    }
+
+    private static void assertLimited(org.assertj.core.api.ThrowableAssert.ThrowingCallable hold) {
+        assertThatThrownBy(hold).isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.type()).isEqualTo("limit-exceeded"));
     }
 
     @Test
