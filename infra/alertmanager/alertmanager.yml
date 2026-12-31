@@ -9,11 +9,16 @@ global:
 
 route:
   receiver: on-call
-  group_by: [alertname]
+  group_by: [alertname, service]
   group_wait: 5s        # Redis đi từ 80% tới đầy trong 30 giây: đợi lâu để gom thư là mất cơ hội
   group_interval: 1m
   repeat_interval: 4h
   routes:
+    - matchers: [alertname="Watchdog"]   # nhịp tim, không phải thư (ADR-0030)
+      receiver: watchdog
+      group_wait: 0s
+      group_interval: 15s
+      repeat_interval: 15s
     - matchers: [severity="critical"]
       receiver: on-call
       group_wait: 0s
@@ -25,8 +30,17 @@ inhibit_rules:
     target_matchers: [alertname=~"RedisFillingUp|RedisAlmostFull"]
   - source_matchers: [alertname="RedisAlmostFull"]
     target_matchers: [alertname="RedisFillingUp"]
+  # Chết hết thì một thư là đủ
+  - source_matchers: [alertname="AppDown"]
+    target_matchers: [alertname=~"ServiceDown|InstanceDown"]
+  - source_matchers: [alertname="ServiceDown"]
+    target_matchers: [alertname="InstanceDown"]
+    equal: [service]
 
 receivers:
+  - name: watchdog
+    webhook_configs:
+      - { url: "http://watchdog:8080/beat", send_resolved: false }
   - name: on-call
     email_configs:
       - to: "@ALERT_EMAIL@"

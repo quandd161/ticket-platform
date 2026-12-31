@@ -446,13 +446,23 @@ Không đo, không có migration. Tổng 459 test pass.
   - v3: đơn 0 đồng thanh toán ngay khi hold chưa vào Postgres thì nhận `503 hold-not-settled`; trang mua vé giờ tự gửi lại.
 - Đã thử bằng Chrome. Còn hở: đợt **đang mở** thì chưa kết thúc sớm hay kéo dài được; giờ mở của phòng chờ phải tự sửa theo; đợt bị xoá thì người đã đặt nhắc không được báo.
 
+### Đã xong (phiên 2026-12-31, phần 4 — cảnh báo khi service hoặc người canh chết)
+
+Không đo hiệu năng, không đổi code Java, không có migration.
+
+- **Từng service chết đều có thư** (ADR-0030): `core`, `inventory`, `queue`, `gateway`, dashboard, một trong nhiều instance, Postgres, Redpanda. Cả bản tách chết thì một thư.
+- **Container mới `watchdog`** (`infra/watchdog/`): Prometheus hoặc Alertmanager chết, hay cảnh báo không đi hết đường, thì gửi thư thẳng qua SMTP. Đặt `HEARTBEAT_URL` để được báo cả khi cả máy chết.
+- `scripts/check-alerts.sh` giết từng thứ ở stack riêng: thư tới sau 21–40 giây, riêng `watchdog` chết 70 giây, mất nhịp tim khoảng 3 phút.
+- Đổi hành vi: `AppDown` giờ nhắc trong 12 giờ (trước là 10 phút rồi báo "đã hết" dù app vẫn chết), và dashboard còn sống không che mất app đã chết.
+- **Máy khác sau khi pull:** `docker compose up -d --force-recreate alertmanager watchdog && docker compose restart prometheus`. Đang chạy bản tách thì thêm `docker compose --profile split restart gateway`.
+
 ### Việc tiếp theo
 
 1. **Các phần chức năng ở §7 đã xong**, kể cả ba phần mở rộng và UI tối giản. Việc hoãn lại là đo: chi phí của tracing khi bật, của luật ghế lẻ và của `ticket_user_idx` lúc phát vé;
    cảnh báo và breaker lúc cổng chết giữa bão. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: Prometheus hoặc Alertmanager chết thì không ai biết; ở bản tách, một service chết mà service khác còn sống thì chưa có cảnh báo; mọi admin thấy mọi sự kiện, chưa có đăng nhập hai lớp; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
+3. Còn hở, chưa làm: hòm thư SMTP hỏng thì không cảnh báo nào tới (ADR-0030); mọi admin thấy mọi sự kiện, chưa có đăng nhập hai lớp; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
 4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; bản nhiều vùng chưa đo đông đúng lúc chuyển vùng, và `app` ở đó chết thì không tự bật lại;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1

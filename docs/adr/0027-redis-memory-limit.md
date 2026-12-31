@@ -52,7 +52,7 @@ khoá của `EventRelay`. Relay mất khoá lúc Redis đầy thì không lấy 
 - **Dung lượng dùng được giảm còn một nửa:** 1.536 MB chứa khoảng 1,5 triệu hold.
 - **Đầy vì hold thì vơi trong khoảng một phút** khi khách trả vé, trước đây là hơn một giờ. Đầy vì hold đang giữ và vé đã bán thì không tự vơi: nới RAM bằng
   `docker update --memory ... --memory-swap ...` rồi `redis-cli config set maxmemory ...`, không cần khởi động lại. Hold đã xong còn tốn ~145 byte (key chống trùng).
-- **Cảnh báo chỉ hiện trên Prometheus và Grafana**, chưa gửi cho ai. Chạy thật cần Alertmanager và một nơi nhận. Đợt bán dừng đột ngột ở trên 50% thì báo thừa khoảng 45 giây.
+- Cảnh báo gửi qua email ([ADR-0030](0030-alert-delivery.md)). Đợt bán dừng đột ngột ở trên 50% thì báo thừa khoảng 45 giây.
 - Rate limit cũng cần ghi, nên Redis đầy thì nó cho qua ([ADR-0015](0015-identity-and-rate-limit.md)). Lúc đó request mới vẫn bị Redis từ chối ở bước giữ vé.
 - Các script `allow-oom` có thể vượt `maxmemory` một chút. Kafka chết lâu trong lúc Redis đầy thì phần vượt là event chờ gửi của các hold đã có.
 - Đổi `mem_limit` lúc đang chạy thì `maxmemory` không tự đổi theo tới lần khởi động sau.

@@ -29,7 +29,7 @@ def info():
     return (int(m["used_memory"]) - int(m["mem_not_counted_for_evict"])) / int(m["maxmemory"])
 def firing():
     a = json.load(urllib.request.urlopen(f"http://localhost:{port}/api/v1/alerts"))["data"]["alerts"]
-    return {x["labels"]["alertname"] for x in a if x["state"] == "firing"}
+    return {x["labels"]["alertname"] for x in a if x["state"] == "firing" and x["labels"]["alertname"].startswith("Redis")}
 t0, stop, r = time.time(), threading.Event(), {"scenario": name, "rate": rate, "firstSeenS": {}, "clearedS": {}, "fullS": None, "rescuedS": None, "refused": 0, "loadStoppedS": None}
 now = lambda: round(time.time() - t0, 1)
 def load():

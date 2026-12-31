@@ -14,12 +14,28 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       # app chạy trong compose (profile app) hoặc chạy trên host bằng ./gradlew bootRun
-      - targets: ["app:8080", "dashboard:8080", "host.docker.internal:8080"]
+      - { targets: ["app:8080", "host.docker.internal:8080"], labels: { service: app } }
+      - { targets: ["dashboard:8080"], labels: { service: dashboard } }
     dns_sd_configs:
-      - { names: [core, queue, inventory], type: A, port: 8080 }   # mỗi instance là một target
+      # Mỗi instance là một target. Container dừng thì DNS mất tên, target biến mất chứ không về up=0: xem luật ServiceDown
+      - { names: [core, queue, inventory], type: A, port: 8080 }
+    relabel_configs:
+      - { source_labels: [__meta_dns_name], regex: (.+), target_label: service }
+  - job_name: gateway
+    static_configs:
+      - { targets: ["gateway:8084"], labels: { service: gateway } }
   - job_name: postgres
     static_configs:
       - targets: ["postgres-exporter:9187"]
   - job_name: redis
     static_configs:
       - targets: ["redis-exporter:9121"]
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs:
+      - targets: ["redpanda:9644"]
+    metric_relabel_configs:   # chỉ cần biết nó còn sống: hơn 2.000 chuỗi số liệu khác thì bỏ
+      - { source_labels: [__name__], regex: redpanda_application_.*, action: keep }
+  - job_name: watchdog
+    static_configs:
+      - targets: ["watchdog:8080"]

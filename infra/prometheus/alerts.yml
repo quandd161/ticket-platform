@@ -62,13 +62,89 @@ groups:
           summary: "{{ $value }} khoản tiền không khớp với sao kê ({{ $labels.kind }})"
           description: "Xem GET /api/admin/payment-issues. Khoản khách đã trả mà ta không có thì duyệt hoàn bằng POST /api/admin/payment-issues/refund (ADR-0025)."
 
+  - name: infra
+    rules:
+      # App vẫn trả lời /actuator/prometheus khi hai thứ này chết, nên phải hỏi thẳng chúng
+      - alert: PostgresUnreachable
+        expr: pg_up == 0 or up{job="postgres"} == 0
+        for: 15s
+        labels: { severity: critical }
+        annotations:
+          summary: "Không kết nối được Postgres"
+          description: "Không ai giữ vé hay trả tiền được. Postgres hoặc postgres-exporter đã chết: docker compose ps postgres postgres-exporter"
+
+      - alert: RedpandaUnreachable
+        expr: up{job="redpanda"} == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "Redpanda (Kafka) không trả lời"
+          description: "Bản tách: tiền đã về mà đơn chưa chốt được. v3: hold chưa vào sổ. Việc dở dang nằm chờ và tự chạy tiếp khi nó sống lại: docker compose ps redpanda"
+
   - name: app
     rules:
-      # Chỉ kêu trong 10 phút sau khi app chết: máy dev thường chạy hạ tầng mà không chạy app. Bản tách mà chỉ chết một service thì luật này không thấy
+      # Container dừng thì số liệu của nó biến mất, không về 0. Nên "đã chết" = 12 giờ qua từng có, giờ không còn. Service chưa từng chạy trên máy này thì không ai báo.
+      - record: service:instances_up:count
+        expr: count by (service) (up{job=~"ticketing-app|gateway"} == 1)
+
       - alert: AppDown
-        expr: max(up{job="ticketing-app"}) == 0 and max(max_over_time(up{job="ticketing-app"}[10m])) == 1
+        expr: >-
+          max(max_over_time(service:instances_up:count{service=~"app|core|inventory|queue"}[12h]))
+          unless max(service:instances_up:count{service=~"app|core|inventory|queue"})
         for: 15s
         labels: { severity: critical }
         annotations:
           summary: "Không còn app nào trả lời"
-          description: "docker compose ps và docker compose logs --tail 100 app. Hết RAM thì docker inspect có OOMKilled=true mà log không ghi gì."
+          description: >-
+            docker compose ps -a và docker compose logs --tail 100 app (bản tách: core inventory queue). Hết RAM thì docker inspect có OOMKilled=true mà log không ghi gì.
+            Chết quá 12 giờ thì thôi báo; thư "đã hết" lúc đó không có nghĩa là đã sống lại.
+
+      # Bản tách. Máy đã chuyển sang chạy monolith thì thôi. Chết hết thì đã có AppDown (alertmanager.yml), nên báo sau nó một nhịp
+      - alert: ServiceDown
+        expr: >-
+          (max_over_time(service:instances_up:count{service=~"core|inventory|queue|gateway"}[12h]) unless service:instances_up:count)
+          unless on () service:instances_up:count{service="app"}
+        for: 20s
+        labels: { severity: critical }
+        annotations:
+          summary: "Không còn {{ $labels.service }} nào trả lời"
+          description: >-
+            {{ if eq $labels.service "gateway" }}Không ai vào được trang.{{ else if eq $labels.service "core" }}Không xem được sự kiện, không checkout và trả tiền được; vẫn giữ được vé của đợt đang mở.{{ else if eq $labels.service "inventory" }}Không ai giữ được vé; đơn đã có vẫn trả tiền được.{{ else }}Suất có phòng chờ thì không ai vào hàng hay lấy lượt được.{{ end }}
+            docker compose ps -a {{ $labels.service }} và docker compose logs --tail 100 {{ $labels.service }}. Hết RAM thì docker inspect có OOMKilled=true.
+            Chết quá 12 giờ thì thôi báo; thư "đã hết" lúc đó không có nghĩa là đã sống lại.
+
+      # Vẫn bán được, chỉ còn ít chỗ hơn. Gồm cả instance treo mà Docker tưởng còn sống
+      - alert: InstanceDown
+        expr: service:instances_up:count < max_over_time(service:instances_up:count[1h])
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} chỉ còn {{ $value }} instance"
+          description: "Trong một giờ qua từng có nhiều hơn. Chủ động giảm bớt thì bỏ qua. docker compose ps -a {{ $labels.service }}; instance treo thì docker compose restart."
+
+      - alert: DashboardDown
+        expr: max_over_time(service:instances_up:count{service="dashboard"}[12h]) unless service:instances_up:count
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Dashboard doanh thu không trả lời"
+          description: "Bán vé không bị ảnh hưởng. Tắt hẳn thì dùng scripts/dashboard.sh down, đừng chỉ dừng container: Debezium dừng mà còn slot thì Postgres phải giữ WAL chờ nó."
+
+  # Người canh (infra/watchdog, ADR-0030)
+  - name: watchdog
+    rules:
+      # Luôn kêu, không phải sự cố: nhịp tim đi hết đường Prometheus → Alertmanager → watchdog. Giờ nằm trong annotation, vì Prometheus chết rồi thì
+      # Alertmanager vẫn gửi lại bản cũ thêm bốn phút.
+      - alert: Watchdog
+        expr: time()
+        annotations:
+          summary: "Nhịp tim của hệ thống cảnh báo"
+          at: '{{ $value | printf "%.0f" }}'
+
+      - alert: WatchdogDown
+        expr: up{job="watchdog"} == 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Không còn ai canh Prometheus và Alertmanager"
+          description: "docker compose up -d watchdog và docker compose logs --tail 50 watchdog"

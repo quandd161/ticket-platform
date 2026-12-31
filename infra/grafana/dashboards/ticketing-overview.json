@@ -621,7 +621,7 @@
         "viewMode": "list",
         "groupMode": "default",
         "datasource": "Prometheus",
-        "alertInstanceLabelFilter": "",
+        "alertInstanceLabelFilter": "{alertname!=\"Watchdog\"}",
         "alertName": "",
         "dashboardAlerts": false,
         "maxItems": 20,

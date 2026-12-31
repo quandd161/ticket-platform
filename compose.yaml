@@ -89,7 +89,7 @@ services:
     restart: unless-stopped
     image: prom/alertmanager:v0.35.1
     entrypoint: ["sh", "/etc/alertmanager/start.sh"]
-    environment:
+    environment: &alert-mail
       ALERT_EMAIL: ${ALERT_EMAIL:-on-call@example.invalid}
       SMTP_HOST: ${SMTP_HOST:-mailpit:1025}
       SMTP_FROM: ${SMTP_FROM:-alerts@example.invalid}
@@ -100,6 +100,19 @@ services:
       - ./infra/alertmanager/alertmanager.yml:/etc/alertmanager/template.yml:ro
       - ./infra/alertmanager/start.sh:/etc/alertmanager/start.sh:ro
     ports: ["127.0.0.1:${ALERTMANAGER_PORT:-59093}:9093"]
+    mem_limit: 64m
+
+  # Prometheus hoặc Alertmanager chết thì gửi thư thẳng qua SMTP (ADR-0030)
+  watchdog:
+    restart: unless-stopped
+    image: python:3.12-alpine
+    command: ["python3", "-B", "/watchdog.py"]
+    init: true
+    environment:
+      <<: *alert-mail
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}   # gọi mỗi phút khi mọi thứ ổn; nơi nhận báo khi không thấy nữa, kể cả lúc cả máy này chết
+    volumes: ["./infra/watchdog/watchdog.py:/watchdog.py:ro"]
+    cpus: 0.25
     mem_limit: 64m
 
   mailpit:   # hộp thư giả: nhận mọi thư gửi qua SMTP rồi giữ lại để xem, không chuyển tiếp cho ai

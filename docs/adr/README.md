@@ -34,3 +34,4 @@ Trạng thái: `Proposed` → `Accepted` → (`Superseded by ADR-xxxx`).
 | [0027](0027-redis-memory-limit.md) | Khi Redis đầy | Accepted |
 | [0028](0028-ticket-transfer.md) | Tặng vé | Accepted |
 | [0029](0029-tracing.md) | Theo vết request (tracing) | Accepted |
+| [0030](0030-alert-delivery.md) | Cảnh báo phải tới nơi, kể cả khi người canh chết | Accepted |

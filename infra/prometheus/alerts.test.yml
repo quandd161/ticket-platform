@@ -23,9 +23,9 @@ tests:
       - { series: 'redis_mem_not_counted_for_eviction_bytes{job="redis"}', values: "0x210" }
       - { series: 'redis_memory_max_bytes{job="redis"}', values: "100x210" }
     promql_expr_test:
-      - { expr: 'count(ALERTS)', eval_time: 5m, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname!="Watchdog"})', eval_time: 5m, exp_samples: [] }
       - { expr: 'redis:memory_used:ratio', eval_time: 17m, exp_samples: [{ labels: 'redis:memory_used:ratio{job="redis"}', value: 0.7 }] }
-      - { expr: 'count(ALERTS)', eval_time: 17m, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname!="Watchdog"})', eval_time: 17m, exp_samples: [] }
 
   - name: AOF buffer lớn không phải là đầy
     interval: 5s
@@ -34,7 +34,7 @@ tests:
       - { series: 'redis_mem_not_counted_for_eviction_bytes{job="redis"}', values: "20x20" }
       - { series: 'redis_memory_max_bytes{job="redis"}', values: "100x20" }
     promql_expr_test:
-      - { expr: 'count(ALERTS)', eval_time: 90s, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname!="Watchdog"})', eval_time: 90s, exp_samples: [] }
 
   - name: Quên đặt maxmemory
     interval: 5s
@@ -76,13 +76,79 @@ tests:
       - { expr: 'ALERTS{alertname="PaymentIssuesOpen", alertstate="firing"}', eval_time: 7m, exp_samples: [{ labels: 'ALERTS{alertname="PaymentIssuesOpen", alertstate="firing", kind="UNKNOWN", severity="warning"}', value: 1 }] }
       - { expr: 'count(ALERTS{alertname="PaymentIssuesOpen"})', eval_time: 13m, exp_samples: [] }
 
-  - name: App chết thì báo; máy chưa từng chạy app, hoặc còn một instance sống, thì không
+  - name: Postgres, Redpanda, người canh chết
+    interval: 5s
+    input_series:
+      - { series: 'pg_up{job="postgres"}', values: "1x5 0x20" }
+      - { series: 'up{job="redpanda"}', values: "1x5 0x20" }
+      - { series: 'up{job="watchdog"}', values: "1x5 0x20" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname!="Watchdog"})', eval_time: 25s, exp_samples: [] }
+      - { expr: 'count by (alertname) (ALERTS{alertname!="Watchdog", alertstate="firing"})', eval_time: 50s, exp_samples: [{ labels: '{alertname="PostgresUnreachable"}', value: 1 }] }
+      - { expr: 'count(ALERTS{alertname=~"PostgresUnreachable|RedpandaUnreachable|WatchdogDown", alertstate="firing"})', eval_time: 95s, exp_samples: [{ labels: "{}", value: 3 }] }
+
+  - name: Nhịp tim luôn có, kể cả khi không có số liệu nào, và mang giờ hiện tại
+    interval: 5s
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: Watchdog
+        exp_alerts: [{ exp_labels: {}, exp_annotations: { summary: "Nhịp tim của hệ thống cảnh báo", at: "600" } }]
+
+  - name: Monolith chết thì báo, và còn báo sau nhiều giờ; dashboard còn sống không che mất nó
     interval: 15s
     input_series:
-      - { series: 'up{job="ticketing-app",instance="app:8080"}', values: "1x10 0x60" }
-      - { series: 'up{job="ticketing-app",instance="host.docker.internal:8080"}', values: "0x5 1x10 0x55" }
-      - { series: 'up{job="ticketing-app",instance="dashboard:8080"}', values: "0x70" }
+      - { series: 'up{job="ticketing-app",service="app",instance="app:8080"}', values: "1x10 0x3000" }
+      - { series: 'up{job="ticketing-app",service="app",instance="host.docker.internal:8080"}', values: "0x5 1x10 0x2995" }
+      - { series: 'up{job="ticketing-app",service="dashboard",instance="dashboard:8080"}', values: "1x3010" }
+      - { series: 'up{job="gateway",service="gateway",instance="gateway:8084"}', values: "0x3010" }
     promql_expr_test:
       - { expr: 'count(ALERTS{alertname="AppDown"})', eval_time: 3m45s, exp_samples: [] }
       - { expr: 'count(ALERTS{alertname="AppDown", alertstate="firing"})', eval_time: 4m30s, exp_samples: [{ labels: "{}", value: 1 }] }
-      - { expr: 'count(ALERTS{alertname="AppDown"})', eval_time: 15m, exp_samples: [] }
+      - { expr: 'count(ALERTS{alertname="AppDown", alertstate="firing"})', eval_time: 11h, exp_samples: [{ labels: "{}", value: 1 }] }
+      - { expr: 'count(ALERTS{alertname="ServiceDown"})', eval_time: 11h, exp_samples: [] }
+
+  - name: Máy chỉ chạy hạ tầng, chưa từng chạy app
+    interval: 15s
+    input_series:
+      - { series: 'up{job="ticketing-app",service="app"}', values: "0x40" }
+      - { series: 'up{job="ticketing-app",service="dashboard"}', values: "0x40" }
+      - { series: 'up{job="gateway",service="gateway"}', values: "0x40" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname!="Watchdog"})', eval_time: 9m, exp_samples: [] }
+
+  # stale: target biến mất, như khi container dừng và DNS mất tên
+  - name: Bản tách - inventory biến mất khỏi DNS thì báo riêng nó, sống lại thì hết
+    interval: 5s
+    input_series:
+      - { series: 'up{job="ticketing-app",service="core",instance="1"}', values: "1x100" }
+      - { series: 'up{job="ticketing-app",service="inventory",instance="2"}', values: "1x12 stale _x34 1x52" }
+      - { series: 'up{job="ticketing-app",service="queue",instance="3"}', values: "1x100" }
+      - { series: 'up{job="gateway",service="gateway"}', values: "1x100" }
+      - { series: 'up{job="ticketing-app",service="app"}', values: "0x100" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname!="Watchdog"})', eval_time: 60s, exp_samples: [] }
+      - { expr: 'ALERTS{alertname!="Watchdog", alertstate="firing"}', eval_time: 100s, exp_samples: [{ labels: 'ALERTS{alertname="ServiceDown", alertstate="firing", service="inventory", severity="critical"}', value: 1 }] }
+      - { expr: 'count(ALERTS{alertname!="Watchdog"})', eval_time: 260s, exp_samples: [] }
+
+  - name: Đổi từ bản tách sang monolith thì không báo service cũ
+    interval: 5s
+    input_series:
+      - { series: 'up{job="ticketing-app",service="core"}', values: "1x12 stale" }
+      - { series: 'up{job="gateway",service="gateway"}', values: "1x12 0x60" }
+      - { series: 'up{job="ticketing-app",service="app"}', values: "0x12 1x60" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname!="Watchdog"})', eval_time: 5m, exp_samples: [] }
+
+  - name: Mất một trong hai instance, treo hay biến mất đều vậy; mất cả hai thì là ServiceDown
+    interval: 5s
+    input_series:
+      - { series: 'up{job="ticketing-app",service="core",instance="1"}', values: "1x100" }
+      - { series: 'up{job="ticketing-app",service="inventory",instance="2"}', values: "1x100" }
+      - { series: 'up{job="ticketing-app",service="inventory",instance="3"}', values: "1x12 0x88" }
+      - { series: 'up{job="ticketing-app",service="queue",instance="4"}', values: "1x12 stale" }
+      - { series: 'up{job="ticketing-app",service="queue",instance="5"}', values: "1x42 stale" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="InstanceDown", alertstate="firing"})', eval_time: 100s, exp_samples: [] }
+      - { expr: 'count by (service) (ALERTS{alertname="InstanceDown", alertstate="firing"})', eval_time: 150s, exp_samples: [{ labels: '{service="inventory"}', value: 1 }, { labels: '{service="queue"}', value: 1 }] }
+      - { expr: 'count(ALERTS{alertname="ServiceDown"})', eval_time: 150s, exp_samples: [] }
+      - { expr: 'count by (alertname, service) (ALERTS{alertname=~"InstanceDown|ServiceDown", alertstate="firing"})', eval_time: 4m30s, exp_samples: [{ labels: '{alertname="InstanceDown", service="inventory"}', value: 1 }, { labels: '{alertname="ServiceDown", service="queue"}', value: 1 }] }

@@ -50,6 +50,8 @@ scripts/bench-redis-headroom.sh   # Redis dùng bao nhiêu phần RAM thì ghi l
 scripts/bench-redis-alert.sh      # cảnh báo Redis sắp đầy đến trước lúc đầy bao lâu (~3,5 phút)
 scripts/bench-redis-release.sh    # Redis đầy vì hold thì bao lâu sau bán lại được (~3 phút)
 docker compose run --rm --no-deps -v ./infra/prometheus:/rules:ro --entrypoint promtool prometheus test rules /rules/alerts.test.yml   # test luật cảnh báo
+python3 -B infra/watchdog/watchdog_test.py   # test người canh Prometheus và Alertmanager
+scripts/check-alerts.sh           # giết từng thứ của bản tách, xem thư cảnh báo nào tới sau bao lâu (~11 phút, stack riêng; PARTS="services watchers all")
 scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 giây mỗi kịch bản, SCENARIOS="v3:redis-failover")
 ```
 
@@ -100,6 +102,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Xác minh email (ADR-0015 mục 6): API mới cho người ta lấy vé thì thêm đường dẫn vào `AccessConfig.VerifiedOnly`. Không áp dụng khi `TRUST_USER_HEADER=true`.
 - Thu hồi token (ADR-0015 mục 7): việc gì làm phiên cũ không còn đúng (đổi quyền, khoá, đổi mật khẩu) thì gọi `AccountSessions.end` trong cùng transaction. Token bị từ chối sau tối đa ~2 giây, qua `EndedSessionCache`; đừng hỏi DB theo từng request.
 - Theo vết (ADR-0029): URL gọi đi dùng tham số mẫu (`/holds/{id}`), không cộng chuỗi. Việc ghi vào DB để luồng khác làm tiếp thì cất `TraceLink.current()` rồi `resume`. Tắt khi benchmark.
+- Cảnh báo (ADR-0030): service mới thì thêm vào `prometheus.yml` với nhãn `service`, và vào luật `ServiceDown`. `Watchdog` luôn kêu, không phải sự cố: chỗ nào đếm cảnh báo thì bỏ nó ra.
 - Trang mua vé (`app.js`) và trang ban tổ chức (`admin.js`) trong `static/`, dùng chung `ui.js` và `api.js`: JS thuần, không có bước build. Dựng DOM bằng `h()`/`put()`, không dùng `innerHTML`; CSP cấm script và style viết thẳng trong HTML. Mã lỗi mới mà người mua gặp được thì thêm câu tiếng Việt vào `api.js`.
 - Giá (ADR-0023): giá của đơn tính theo **lúc giữ vé** (`HeldTickets.heldAt`), hỏi qua `CatalogApi.prices(zones, heldAt)`. Đổi giá chỉ qua `CatalogApi.changePrice`; không sửa
   `price_zone.price` khi đã mở bán và không ghi `price_change` có giờ ở quá khứ. Giá không được nằm trong thứ gì cache lâu hơn 1 giây.
@@ -122,6 +125,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 
 ## Bẫy đã gặp
 
+- Container dừng thì target của nó **biến mất** khỏi Prometheus, không về `up=0`: luật "đã chết" phải so với quá khứ (xem `ServiceDown`). Trong test luật, mô phỏng bằng `stale`, không phải `_`.
 - Sửa `infra/alertmanager/` thì `docker compose up -d --force-recreate alertmanager`. Sửa `infra/prometheus/*.yml` thì phải `docker compose restart prometheus`: file được mount riêng lẻ, và Prometheus chỉ đọc lúc khởi động.
 - **Benchmark chỉ so trong cùng một batch, trên cùng một máy.** Số đo dao động ±20–30% giữa các phiên; mỗi batch có
   `machine.json`. Lần chạy < 15s thì số Prometheus (scrape 5s) không tin được.

@@ -709,8 +709,9 @@ lúc đang bán thì số liệu có thể lệch tạm thời.
 | `scripts/bench-waiting-room.sh` | 500.000 người vào hàng |
 | `scripts/chaos.sh` | Giết từng thứ lúc đang bán |
 
-**Theo dõi lúc chạy:** Grafana ở http://localhost:53000 (dashboard "Ticketing — Overview"), Prometheus ở http://localhost:59090. Prometheus báo khi app chết, Redis sắp đầy, cổng thanh toán
-hỏng hoặc có khoản tiền lệch, và **Alertmanager** gửi thư đi. Mặc định thư vào hộp thư thử Mailpit ở http://localhost:58025; đặt `ALERT_EMAIL` và `SMTP_*` trong `.env` để nhận thật.
+**Theo dõi lúc chạy:** Grafana ở http://localhost:53000 (dashboard "Ticketing — Overview"), Prometheus ở http://localhost:59090. Prometheus báo khi app hay từng service chết, Postgres, Redis hoặc
+Redpanda có chuyện, cổng thanh toán hỏng hoặc có khoản tiền lệch, và **Alertmanager** gửi thư đi. Mặc định thư vào hộp thư thử Mailpit ở http://localhost:58025; đặt `ALERT_EMAIL` và `SMTP_*` trong `.env` để nhận thật.
+Prometheus hoặc Alertmanager chết thì container `watchdog` gửi thư thay. Chủ động tắt service mà không muốn bị báo thì chặn trước ở trang Alertmanager ([ADR-0030](adr/0030-alert-delivery.md)).
 
 ### Đọc số đo cho đúng
 
@@ -791,6 +792,7 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 | Tắt cổng thanh toán và email giả lập | `ticketing.payment.mock-gateway-enabled`, `ticketing.notification.mock-mail-enabled` |
 | `ADMIN_EMAIL` | Tài khoản đầu tiên được làm admin. Đăng ký email này, xác minh, rồi cấp quyền cho người khác ở trang ban tổ chức |
 | `ALERT_EMAIL`, `SMTP_*` | Không đặt thì cảnh báo chỉ nằm trong Mailpit |
+| `HEARTBEAT_URL` | Cả máy chết thì chỉ dịch vụ canh nhịp tim bên ngoài báo được |
 
 ---
 
@@ -803,7 +805,7 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 - **Chuyển sang máy dự phòng là do script hoặc người trực**, chưa có Sentinel hay Patroni.
 - **Với v2b, thêm instance `inventory` chỉ để bền hơn, không nhanh hơn**: trần nằm ở Postgres.
 - **Vết request bị đứt** ở đường ghi sổ của v3 và ở các job nền ([ADR-0029](adr/0029-tracing.md)).
-- **Không ai canh người canh**: Prometheus hoặc Alertmanager chết thì không có thư nào. Ở bản tách, một service chết trong khi service khác còn sống cũng chưa có cảnh báo.
+- **Hòm thư hỏng thì không có cảnh báo nào tới**: mọi thư đi chung một tài khoản SMTP. Cả máy chết thì chỉ được báo nếu đã đặt `HEARTBEAT_URL`.
 - **Admin chưa có đăng nhập hai lớp.**
 
 Danh sách đầy đủ ở [HANDOFF.md §10, "Việc tiếp theo"](../HANDOFF.md).
