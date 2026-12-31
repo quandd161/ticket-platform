@@ -165,9 +165,11 @@ user_account (id BIGINT IDENTITY PK,                         -- V10: bắt đầ
               email_verified_at NULL,                        -- V22: chưa xác minh thì chưa lấy được vé
               role TEXT CHECK (role IN ('USER','ADMIN','ORGANIZER','GATE')), created_at,   -- V13: GATE = máy quét, chỉ gọi được /api/gate/**
               organizer_id FK NULL,                          -- V27: ORGANIZER phải có; GATE có thì chỉ quét vé của ban đó; USER, ADMIN không được có
+              scanner_name TEXT NULL,                        -- V29: có tên = máy quét, email chỉ là tên đăng nhập (ADR-0033)
               session_generation INT, sessions_ended_at NULL,  -- V25: token có gen nhỏ hơn thì hết hiệu lực (ADR-0015 mục 7)
               locked_at NULL)                                -- V25
 password_reset (user_id PK FK, code, sent_at, expires_at)    -- V25: mã đặt lại mật khẩu đang chờ
+staff_invite (id PK, organizer_id FK, email, role, invited_by, created_at, expires_at, UNIQUE (organizer_id, email))   -- V29: lời mời chờ nhận
 two_factor   (user_id PK FK, secret BYTEA NULL,              -- V28 (ADR-0032): khoá của ứng dụng xác thực, đã mã hoá; NULL = đang cài dở
               last_step BIGINT,                              -- mỗi mã dùng một lần: chỉ nhận bước lớn hơn
               pending_secret NULL, pending_until NULL,       -- khoá mới chờ xác nhận

@@ -35,6 +35,7 @@ không giao tài khoản như vậy cho họ được.
 | Báo cáo cổng, bán lại, kiểm tra sổ, dashboard, thu hồi vé | Của mình | Tất cả |
 | Mã giảm giá | Phải ghi rõ một suất của mình | Tất cả, kể cả mã dùng cho mọi suất |
 | Địa điểm | Xem và tạo, dùng chung cho mọi ban | Như vậy |
+| Người và máy quét của ban (ADR-0033) | Của mình | Tất cả |
 | Tài khoản, ban tổ chức, giao sự kiện | Không | Có |
 | Đối chiếu sao kê, duyệt hoàn khoản lệch, duyệt khoản trả người bán lại | Không | Có |
 
@@ -62,7 +63,7 @@ không giao tài khoản như vậy cho họ được.
 - Máy đang chạy dashboard phải `scripts/dashboard.sh down` rồi `up` để connector đọc cột mới. Chỉ `up` thì chưa đủ: Debezium gửi một dòng khi nó đổi, nên sự kiện đã giao trước đó vẫn
   không có chủ ở dashboard. Trong lúc ấy ban tổ chức không thấy suất đó; admin vẫn thấy đủ.
 - Thêm API quản lý mới thì `OrganizerAccessTests` đỏ cho tới khi người viết ghi rõ nó thuộc nhóm nào.
-- Ban tổ chức chưa tự thêm người của mình, phải nhờ admin. Chưa đổi tên hay xoá được ban.
+- Ban tổ chức tự thêm người của mình từ ADR-0033. Chưa đổi tên hay xoá được ban.
 - Địa điểm dùng chung nên ban này thấy địa điểm ban kia tạo. Địa điểm không sửa được sau khi tạo, nên không ai phá được của ai.
 - Bản nhiều vùng: ban và tài khoản thuộc từng cụm, như tài khoản nói chung (ADR-0024). Một ban bán ở hai cụm thì cần tài khoản ở cả hai.
 

@@ -63,6 +63,11 @@ Các API về tài khoản, ban tổ chức, đối chiếu sao kê và `resale/
 | GET | `/api/admin/events` | Các event mình quản lý, mới nhất trước |
 | PUT | `/api/admin/events/{eventId}/organizer` | Chỉ admin. `{ "organizerId" }` giao event cho một ban, `null` là thu lại. Có tác dụng ngay |
 | GET, POST | `/api/admin/organizers` | Chỉ admin. Các ban và người của từng ban; thêm ban `{ "name" }`. `409 organizer-exists` |
+| GET | `/api/admin/organizers/{organizerId}/staff` | Người (`members`), máy quét (`scanners`) và lời mời đang chờ của một ban (ADR-0033) |
+| DELETE | `/api/admin/organizers/{organizerId}/staff/{userId}` | Gỡ một người, hoặc tắt hẳn một máy quét → `204`. `409 own-account` |
+| POST | `/api/admin/organizers/{organizerId}/invites` | Mời `{ "email", "role": "ORGANIZER" \| "GATE" }`, hết hạn sau 7 ngày; mời lại là gia hạn. `409 already-member` |
+| DELETE | `/api/admin/organizers/{organizerId}/invites/{inviteId}` | Rút lời mời → `204` |
+| POST | `/api/admin/organizers/{organizerId}/scanners` | Thêm máy quét `{ "name" }` → `{ "userId", "name", "login", "password" }`; `password` chỉ đọc được lần này |
 | POST | `/api/admin/performances` | Tạo suất, khu giá, gán ghế/khu GA vào khu giá, **khởi tạo inventory** |
 | POST | `/api/admin/performances/{perfId}/sale-phases` | Tạo đợt bán `{kind, startsAt, endsAt, perUserLimit}`. `kind`: `GENERAL` (mặc định), `PRESALE` (thêm `accessCode`), `VERIFIED_FAN` (thêm `registrationEndsAt`, `winnerCount`). `409 sale-phase-overlap` nếu chồng giờ với đợt khác |
 | PUT | `/api/admin/performances/{perfId}/sale-phases/{id}` | Sửa đợt chưa mở, hoặc đổi giờ đóng của đợt đang mở. Cùng các trường trên trừ `kind`; `accessCode`, `registrationEndsAt`, `winnerCount` bỏ trống là giữ nguyên. `409 lottery-drawn`. Từ 10 giây trước giờ mở thì chỉ `endsAt` được khác, còn lại `409 sale-phase-started`; `endsAt` đã qua là đóng ngay; đợt đã đóng thì `409 sale-phase-ended` |
@@ -76,11 +81,13 @@ Các API về tài khoản, ban tổ chức, đối chiếu sao kê và `resale/
 
 | Method | Path | Mô tả |
 |---|---|---|
-| POST | `/api/auth/register`, `/api/auth/login` | `{email, password}` → `{ "userId", "accessToken", "expiresAt", "emailVerified", "role", "twoFactor" }`. Tài khoản bật hai lớp thì `login` cần thêm `code`: thiếu là `403 two-factor-code-required`, sai là `422 wrong-code`, mã vừa dùng rồi là `422 code-already-used`, sai 5 lần là `429 two-factor-blocked`. `403 account-locked`, `409 email-taken`, `401 unauthenticated` |
+| POST | `/api/auth/register`, `/api/auth/login` | `{email, password}` → `{ "userId", "accessToken", "expiresAt", "emailVerified", "role", "twoFactor" }`, thêm `organizerId`, `organizer` nếu thuộc một ban. Tài khoản bật hai lớp thì `login` cần thêm `code`: thiếu là `403 two-factor-code-required`, sai là `422 wrong-code`, mã vừa dùng rồi là `422 code-already-used`, sai 5 lần là `429 two-factor-blocked`. `403 account-locked`, `409 email-taken`, `401 unauthenticated` |
 | POST | `/api/auth/email-code` | Gửi lại mã xác minh → `204`. `429 code-just-sent` |
 | POST | `/api/auth/verify-email` | `{ "code" }` → phiên mới như khi đăng nhập; token cũ vẫn là "chưa xác minh". `422 wrong-code`, `410 code-expired` |
 | POST | `/api/auth/forgot-password` | `{ "email" }` → luôn `204`, có tài khoản thì gửi mã |
 | POST | `/api/auth/reset-password` | `{ "email", "code", "password" }` → phiên mới, email coi như đã xác minh. `422 wrong-code`. Tài khoản bật hai lớp thì mật khẩu **đã đổi** nhưng trả `403 two-factor-code-required`: đăng nhập lại kèm mã |
+| GET | `/api/auth/invites` | Lời mời làm việc gửi tới email của mình: `{ "invites": [{ "id", "organizer", "role", "expiresAt" }] }` |
+| POST, DELETE | `/api/auth/invites/{id}/accept`, `/api/auth/invites/{id}` | Nhận → phiên mới mang quyền mới; từ chối → `204`. `410 invite-gone`, `409 already-staff` |
 | POST | `/api/auth/two-factor/setup` | `{ "password" }`, thêm `code` nếu đang bật → `{ "secret", "uri", "qr" }` (`qr` là SVG), dùng trong 10 phút. Chưa bật cho tới bước sau (ADR-0032) |
 | POST | `/api/auth/two-factor/turn-on` | `{ "code" }` → `{ "recoveryCodes", "session" }`; mọi phiên cũ hết hiệu lực. `410 two-factor-setup-expired` |
 | POST | `/api/auth/two-factor/turn-off` | `{ "code" }` → phiên mới. Admin thì `409 two-factor-mandatory` |

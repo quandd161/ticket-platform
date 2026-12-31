@@ -71,10 +71,22 @@ function account() {
   return h('div', { class: 'band narrow' }, h('h1', {}, 'Tài khoản'), h('p', {}, s.email || '', !s.emailVerified && h('span', {}, ' (chưa xác minh, ', h('a', { href: '#/verify' }, 'nhập mã'), ')')),
     h('div', { class: 'row after' }, button('Đăng xuất', signOut),
       button('Đăng xuất mọi thiết bị', async () => { await api('POST', '/api/auth/logout-everywhere'); signOut(); toast('Đã đăng xuất ở mọi thiết bị'); })),
-    h('h2', { class: 'after' }, 'Đổi mật khẩu'),
+    invitations(s), h('h2', { class: 'after' }, 'Đổi mật khẩu'),
     form([field('Mật khẩu hiện tại', 'currentPassword', { type: 'password', autocomplete: 'current-password' }), newPassword('newPassword', 'Mật khẩu mới')], 'Đổi mật khẩu',
       async (v) => { session.set({ ...await api('POST', '/api/auth/change-password', v, { tries: 1 }), email: s.email }); toast('Đã đổi mật khẩu. Mọi thiết bị khác đã bị đăng xuất'); open(); }),
     (s.twoFactor || ['ADMIN', 'ORGANIZER'].includes(s.role)) && twoFactorPart(s));
+}
+/** Ban tổ chức mời người này làm việc cho họ. */
+function invitations(s) {
+  const box = h('div');
+  const draw = async () => {
+    const { invites } = await api('GET', '/api/auth/invites');
+    put(box, ...invites.map((i) => h('div', { class: 'box after' }, h('p', {}, h('b', {}, i.organizer), i.role === 'GATE' ? ' mời bạn soát vé.' : ' mời bạn cùng quản lý sự kiện của họ.', ' Trả lời trước ', when(i.expiresAt), '.'),
+      h('div', { class: 'row' }, button('Nhận lời', async () => { session.set({ ...await api('POST', `/api/auth/invites/${i.id}/accept`, undefined, { tries: 1 }), email: s.email }); toast(`Bạn đã làm việc cho ${i.organizer}`); open(); }, 'main'),
+        button('Từ chối', async () => { await api('DELETE', `/api/auth/invites/${i.id}`); await draw(); })))));
+  };
+  draw().catch(() => {});   // không có thì thôi, trang vẫn dùng được
+  return box;
 }
 function twoFactorPart(s) {
   return h('div', {}, h('h2', { class: 'after' }, 'Đăng nhập hai lớp'),

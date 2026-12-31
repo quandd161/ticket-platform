@@ -35,6 +35,7 @@ input[type=checkbox] { width: 22px; min-height: 22px; flex: none; margin: 0; }
 .scroll { overflow-x: auto; margin-bottom: 14px; }
 .data { border-collapse: collapse; width: 100%; }
 .data th, .data td { text-align: left; padding: 9px 18px 9px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; vertical-align: top; }
+.data button { white-space: nowrap; padding: 6px 12px; }
 .data th { color: var(--soft); font-weight: 600; white-space: nowrap; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .row > input.qty { flex: none; width: 84px; }

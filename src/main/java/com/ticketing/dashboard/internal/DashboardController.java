@@ -129,6 +129,7 @@ class DashboardController implements OrganizerLookup {
             case EVENT -> reference("event", id, Rows.Event.class).map(Rows.Event::organizerId);
             case PERFORMANCE -> reference("performance", id, Rows.Performance.class).flatMap(p -> organizerOf(Kind.EVENT, p.eventId()));
             case PRICE_ZONE -> Optional.empty();
+            case ORGANIZER -> Optional.of(id);
         };
     }
 

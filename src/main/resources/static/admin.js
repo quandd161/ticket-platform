@@ -342,7 +342,7 @@ async function users() {
   let organizers = [];
   const list = part('Các ban tổ chức', async (load) => {
     ({ organizers } = await api('GET', '/api/admin/organizers'));
-    return [organizers.length ? table(['Tên', 'Người'], organizers.map((o) => [o.name, o.members.map((m) => `${m.email} (${roles[m.role].toLowerCase()})`).join(', ') || 'chưa có ai'])) : h('p', {}, 'Chưa có ban nào. Tạo một ban, rồi giao sự kiện và thêm người cho họ.'),
+    return [organizers.length ? table(['Tên', 'Người'], organizers.map((o) => [h('a', { href: `#/staff/${o.id}` }, o.name), o.members.map((m) => `${m.email} (${roles[m.role].toLowerCase()})`).join(', ') || 'chưa có ai'])) : h('p', {}, 'Chưa có ban nào. Tạo một ban, rồi giao sự kiện và thêm người cho họ.'),
       adding('Thêm ban tổ chức', form(g.text('Tên (người mua sẽ đọc)', 'name', { maxlength: '200' }), 'Thêm', async (v) => { await api('POST', '/api/admin/organizers', v, { tries: 1 }); toast('Đã thêm ban tổ chức'); await load(); }))];
   });
   const card = (u) => put(box, h('div', { class: 'box' }, h('p', {}, h('b', {}, u.email), h('br'), `${roles[u.role] || u.role}${u.organizer ? ` của ${u.organizer}` : ''}, ${u.emailVerified ? 'đã' : 'chưa'} xác minh email, ${u.twoFactor ? 'đã' : 'chưa'} bật đăng nhập hai lớp, tạo ${when(u.createdAt)}`), u.locked && h('p', { class: 'err' }, 'Đang bị khoá: không đăng nhập được.'),
@@ -368,6 +368,32 @@ async function users() {
     h('div', { class: 'band narrow' }, form(f.text('Email', 'email', { type: 'email' }), 'Tìm', async (v) => card(await api('GET', `/api/admin/users?email=${encodeURIComponent(v.email.trim())}`))), h('br'), box), list];
 }
 
+// ---------- nhân sự của một ban ----------
+const jobs = { ORGANIZER: 'Quản lý sự kiện', GATE: 'Soát vé' };
+async function staff(id) {
+  const root = `/api/admin/organizers/${id}`;
+  const { name } = await api('GET', `${root}/staff`);
+  const f = fields('invite'), g = fields('scanner'), key = h('div', { 'aria-live': 'polite' });
+  const people = part('Người', async (load) => {
+    const { members, invites } = await api('GET', `${root}/staff`);
+    const drop = (path, done) => async () => { await api('DELETE', `${root}/${path}`); toast(done); await load(); };
+    return [members.length ? table(['Email', 'Việc', 'Hai lớp', ''], members.map((m) => [m.email, `${jobs[m.role]}${m.locked ? ', đang bị khoá' : ''}`, m.twoFactor ? 'Đã bật' : 'Chưa bật',
+      m.userId === session.get()?.userId ? 'Bạn' : button('Gỡ', drop(`staff/${m.userId}`, `Đã gỡ ${m.email}. Máy quét người này từng tạo vẫn chạy, xem lại danh sách bên dưới`))])) : h('p', {}, 'Chưa có ai.'),
+    invites.length > 0 && [h('h3', {}, 'Đang chờ trả lời'), table(['Email', 'Việc', 'Hết hạn', ''], invites.map((i) => [i.email, jobs[i.role], when(i.expiresAt), button('Rút lại', drop(`invites/${i.id}`, 'Đã rút lời mời'))]))],
+    adding('Mời thêm người', h('p', {}, 'Người quản lý sự kiện làm được mọi việc như bạn, kể cả huỷ suất diễn và mời thêm người. Người soát vé chỉ quét được vé.'),
+      form([grid(f.text('Email', 'email', { type: 'email' }), f.choice('Việc', 'role', Object.entries(jobs).reverse()))], 'Gửi lời mời', async (v) => {
+        await api('POST', `${root}/invites`, v); toast('Đã mời. Người này đăng nhập bằng đúng email đó rồi nhận lời ở trang Tài khoản; chưa có tài khoản thì đăng ký trước'); await load(); }))].flat();
+  });
+  const machines = part('Máy quét', async (load) => {
+    const { scanners } = await api('GET', `${root}/staff`);
+    return [scanners.length ? table(['Tên', 'Tên đăng nhập', ''], scanners.map((x) => [x.name, x.login, button('Tắt', async () => { await api('DELETE', `${root}/staff/${x.userId}`); put(key); toast(`Đã tắt ${x.name}, không bật lại được. Cần thì thêm máy mới`); await load(); })])) : h('p', {}, 'Chưa có máy nào.'), key,
+      adding('Thêm máy quét', h('p', {}, 'Mỗi máy một tài khoản riêng, chỉ quét được vé của ban này. Mất máy nào thì tắt máy đó.'),
+        form(g.text('Tên máy', 'name', { maxlength: '100', placeholder: 'Cổng A' }), 'Thêm máy', async (v) => { const s = await api('POST', `${root}/scanners`, v, { tries: 1 });
+          put(key, h('div', { class: 'box' }, h('p', {}, h('b', {}, s.name), ' đăng nhập bằng:'), h('p', { class: 'codes' }, s.login, h('br'), h('b', {}, s.password)), h('p', {}, 'Khoá chỉ hiện lần này. Nhập vào máy rồi hãy rời trang.'))); await load(); }))];
+  });
+  return [hero('Nhân sự', `Ai và máy nào làm việc cho ${name}.`), people, machines];
+}
+
 const guarded = (page) => (id, p) => (signedIn() ? page(id, p) : null);
-start(Object.fromEntries(Object.entries({ '': home, event, show, venues, vouchers, money: money_, users }).map(([name, page]) => [name, guarded(page)])),
-  () => [['#/', 'Sự kiện'], ['#/venues', 'Địa điểm'], ['#/vouchers', 'Mã giảm giá'], ...(limited() ? [] : [['#/money', 'Đối soát'], ['#/users', 'Tài khoản']]), ['/#/', 'Trang bán vé']].map(([href, label]) => h('a', { href }, label)));
+start(Object.fromEntries(Object.entries({ '': home, event, show, venues, vouchers, money: money_, users, staff }).map(([name, page]) => [name, guarded(page)])),
+  () => [['#/', 'Sự kiện'], ['#/venues', 'Địa điểm'], ['#/vouchers', 'Mã giảm giá'], ...(limited() ? (session.get().organizerId ? [[`#/staff/${session.get().organizerId}`, 'Nhân sự']] : []) : [['#/money', 'Đối soát'], ['#/users', 'Tài khoản']]), ['/#/', 'Trang bán vé']].map(([href, label]) => h('a', { href }, label)));

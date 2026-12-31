@@ -69,7 +69,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
   chung vòng đời qua `Holds`. Ở v3, code đụng hold phải xét `hold.seated()` trước khi gọi `RedisStock`.
 - Tách service (ADR-0016): một image, vai chọn bằng profile (`core`, `inventory`, `queue`, `dashboard`; mặc định `monolith`). Module mới phải khai báo trong
   `DeploymentFilter`. `inventory` và `waitingroom` không được gọi thẳng bean của core: đi qua interface có bản HTTP/Kafka trong `remote`.
-- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V29.
+- Migration: bảng của core vào `db/core`, của inventory vào `db/inventory`; `db/migration` đã đóng (V1–V10). Số thứ tự dùng chung, tiếp theo là V30.
 - Không gọi service khác trong transaction (trừ API admin tạo suất diễn). Việc bắt buộc phải xảy ra ở inventory thì đi qua `InventorySteps` (outbox), không gọi HTTP.
 - Thu hồi hold: lấy `now` **trước** khi hỏi `HoldExpiryGuard` và dùng đúng `now` đó để dọn. Tên topic luôn đi qua `shared/Topics`.
 - Quota mỗi user (bộ đếm ở `inventory`, luật ở `campaign`, ADR-0009): thứ tự khoá luôn là **quota → kho**, cả khi giữ lẫn khi trả vé (dùng `HoldReturns`).
@@ -101,8 +101,9 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Ghế lẻ (ADR-0012 mục 9): test và script giữ ghế rải rác thì tắt bằng `SEAT_AVOID_ORPHANS=false`, nếu không nhận `422 orphan-seat`.
 - Xác minh email (ADR-0015 mục 6): API mới cho người ta lấy vé thì thêm đường dẫn vào `AccessConfig.VerifiedOnly`. Không áp dụng khi `TRUST_USER_HEADER=true`.
 - Thu hồi token (ADR-0015 mục 7): việc gì làm phiên cũ không còn đúng (đổi quyền, khoá, đổi mật khẩu) thì gọi `AccountSessions.end` trong cùng transaction. Token bị từ chối sau tối đa ~2 giây, qua `EndedSessionCache`; đừng hỏi DB theo từng request.
-- Phân quyền theo ban tổ chức (ADR-0031): API dưới `/api/admin/` mặc định chỉ `ADMIN`. Cho ban tổ chức gọi thì gắn `@ForOrganizers` và đặt tên biến đường dẫn là `eventId`, `performanceId` hoặc `priceZoneId`; không có biến nào như vậy thì nhận tham số `OrganizerScope` và tự lọc. Đừng nhớ đệm chủ của sự kiện.
+- Phân quyền theo ban tổ chức (ADR-0031): API dưới `/api/admin/` mặc định chỉ `ADMIN`. Cho ban tổ chức gọi thì gắn `@ForOrganizers` và đặt tên biến đường dẫn là `eventId`, `performanceId`, `priceZoneId` hoặc `organizerId`; không có biến nào như vậy thì nhận tham số `OrganizerScope` và tự lọc. Đừng nhớ đệm chủ của sự kiện.
 - Đăng nhập hai lớp (ADR-0032): mọi token cấp ở `AccountSessions.open`, chỉ truyền `passedTwoFactor = true` khi vừa gõ đúng mã hoặc đổi từ phiên đã qua. `TwoFactor.check` gọi ngoài transaction. Test cần token admin thì đặt `twoFactor = true` trong `Tokens.Identity`.
+- Nhân sự của ban (ADR-0033): thêm người chỉ qua lời mời mà người đó tự nhận. Máy quét là dòng `user_account` có `scanner_name`: không có hộp thư, không xoá mà khoá; chỗ nào liệt kê người thì bỏ nó ra.
 - Theo vết (ADR-0029): URL gọi đi dùng tham số mẫu (`/holds/{id}`), không cộng chuỗi. Việc ghi vào DB để luồng khác làm tiếp thì cất `TraceLink.current()` rồi `resume`. Tắt khi benchmark.
 - Cảnh báo (ADR-0030): service mới thì thêm vào `prometheus.yml` với nhãn `service`, và vào luật `ServiceDown`. `Watchdog` luôn kêu, không phải sự cố: chỗ nào đếm cảnh báo thì bỏ nó ra.
 - Trang mua vé (`app.js`) và trang ban tổ chức (`admin.js`) trong `static/`, dùng chung `ui.js` và `api.js`: JS thuần, không có bước build. Dựng DOM bằng `h()`/`put()`, không dùng `innerHTML`; CSP cấm script và style viết thẳng trong HTML. Mã lỗi mới mà người mua gặp được thì thêm câu tiếng Việt vào `api.js`.

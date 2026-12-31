@@ -96,8 +96,9 @@ class AccountDirectory implements UserDirectory {
         return jdbc.sql("SELECT id FROM user_account WHERE email = ? AND email_verified_at IS NOT NULL").param(email).query(Long.class).optional();
     }
 
+    /** Máy quét không có hộp thư (ADR-0033). */
     Map<Long, String> registeredHere(Collection<Long> ids) {
-        return jdbc.sql("SELECT id, email FROM user_account WHERE id = ANY(?)").param(new SqlArrayValue("bigint", ids.toArray()))
+        return jdbc.sql("SELECT id, email FROM user_account WHERE id = ANY(?) AND scanner_name IS NULL").param(new SqlArrayValue("bigint", ids.toArray()))
                 .query((rs, i) -> Map.entry(rs.getLong(1), rs.getString(2))).list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 }

@@ -6,7 +6,9 @@ import java.util.Optional;
 public interface OrganizerLookup {
 
     enum Kind {
-        EVENT, PERFORMANCE, PRICE_ZONE
+        EVENT, PERFORMANCE, PRICE_ZONE,
+        /** Chính ban tổ chức đó. */
+        ORGANIZER
     }
 
     /** @return rỗng nếu không có thứ này, hoặc sự kiện chưa giao cho ban tổ chức nào */

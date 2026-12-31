@@ -25,10 +25,11 @@ class AccountSessions implements EndedSessions {
     /**
      * @param emailVerified chưa thì gọi {@code verify-email} rồi dùng token mới: token này không giữ được vé
      * @param twoFactor     đăng nhập hai lớp đang bật. Admin mà chưa bật thì token này không gọi được API quản lý
+     * @param organizerId   ban tổ chức của người này
      * @param organizer     tên ban tổ chức của người này
      */
     record Session(long userId, String accessToken, Instant expiresAt, boolean emailVerified, String role, boolean twoFactor,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String organizer) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long organizerId, @JsonInclude(JsonInclude.Include.NON_NULL) String organizer) {
     }
 
     private record Row(String role, boolean verified, int generation, boolean locked, Long organizerId, String organizer, boolean twoFactor) {
@@ -67,7 +68,7 @@ class AccountSessions implements EndedSessions {
             throw TwoFactor.codeRequired();
         }
         var token = tokens.issue(new Tokens.Identity(userId, a.role(), a.verified(), a.generation(), a.organizerId(), a.twoFactor()));
-        return new Session(userId, token.accessToken(), token.expiresAt(), a.verified(), a.role(), a.twoFactor(), a.organizer());
+        return new Session(userId, token.accessToken(), token.expiresAt(), a.verified(), a.role(), a.twoFactor(), a.organizerId(), a.organizer());
     }
 
     /** Hệ thống mới chưa có admin nào để cấp quyền cho ai: chủ của {@code ADMIN_EMAIL} là người đầu tiên. */

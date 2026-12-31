@@ -773,7 +773,7 @@ Quy ước đầy đủ nằm ở [CLAUDE.md](../CLAUDE.md). Những điều d�
 
 | Muốn | Làm |
 |---|---|
-| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V29. `db/migration` đã đóng |
+| Thêm bảng hoặc cột | Migration mới trong `db/core` hoặc `db/inventory`, số tiếp theo là V30. `db/migration` đã đóng |
 | Thêm API quản lý (`/api/admin/...`) | Mặc định chỉ admin gọi được. Ban tổ chức cũng cần thì gắn `@ForOrganizers`; test liệt kê mọi API loại này sẽ đỏ cho tới khi bạn ghi rõ nó thuộc nhóm nào |
 | Thêm module | Tạo package dưới `com.ticketing`, khai báo trong `DeploymentFilter`. Quên thì app không khởi động |
 | Thêm API cho `inventory` hoặc `queue` | Thêm đường dẫn vào [nginx.conf](../infra/gateway/nginx.conf) để bản tách service gửi đúng nơi |
@@ -795,7 +795,7 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 | `TICKET_PRIVATE_KEY`, `TICKET_PUBLIC_KEY` | Ai có khoá riêng thì in được vé |
 | `INTERNAL_TOKEN` (bản tách), `REGION_TOKEN` (nhiều vùng) | Như trên |
 | Tắt cổng thanh toán và email giả lập | `ticketing.payment.mock-gateway-enabled`, `ticketing.notification.mock-mail-enabled` |
-| `ADMIN_EMAIL` | Tài khoản đầu tiên được làm admin. Đăng ký email này, xác minh, bật đăng nhập hai lớp, rồi vào trang ban tổ chức, mục Tài khoản: thêm từng ban, cấp quyền cho người của ban đó |
+| `ADMIN_EMAIL` | Tài khoản đầu tiên được làm admin. Đăng ký email này, xác minh, bật đăng nhập hai lớp, rồi vào trang ban tổ chức, mục Tài khoản: thêm từng ban, cấp quyền cho người đầu tiên của ban đó. Họ tự mời những người còn lại và thêm máy quét ở mục Nhân sự |
 | `ALERT_EMAIL`, `SMTP_*` | Không đặt thì cảnh báo chỉ nằm trong Mailpit |
 | `HEARTBEAT_URL` | Cả máy chết thì chỉ dịch vụ canh nhịp tim bên ngoài báo được |
 
@@ -811,7 +811,7 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 - **Với v2b, thêm instance `inventory` chỉ để bền hơn, không nhanh hơn**: trần nằm ở Postgres.
 - **Vết request bị đứt** ở đường ghi sổ của v3 và ở các job nền ([ADR-0029](adr/0029-tracing.md)).
 - **Hòm thư hỏng thì không có cảnh báo nào tới**: mọi thư đi chung một tài khoản SMTP. Cả máy chết thì chỉ được báo nếu đã đặt `HEARTBEAT_URL`.
-- **Ban tổ chức muốn thêm người thì phải nhờ admin.**
+- **Chưa có ứng dụng soát vé**: cổng chỉ có API ([ADR-0018](adr/0018-qr-tickets-and-gate.md)).
 
 Danh sách đầy đủ ở [HANDOFF.md §10, "Việc tiếp theo"](../HANDOFF.md).
 

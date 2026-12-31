@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import com.ticketing.identity.EmailCodeIssued;
 import com.ticketing.identity.PasswordChanged;
 import com.ticketing.identity.PasswordResetRequested;
+import com.ticketing.identity.StaffInvited;
 import com.ticketing.identity.TwoFactorChanged;
 import com.ticketing.notification.Notifications;
 import com.ticketing.notification.Notifications.Message;
@@ -42,6 +43,14 @@ class AccountMailer {
     void send(PasswordChanged e) {
         notifications.enqueue(List.of(new Message(e.userId(), Priority.HIGH, "password-changed:" + e.userId() + ":" + e.at().toEpochMilli(), "Mật khẩu đã được đổi",
                 "Mật khẩu của bạn vừa được đổi lúc %s, và mọi thiết bị đã bị đăng xuất. Không phải bạn thì hãy đặt lại mật khẩu ngay.".formatted(LocalTimes.format(e.at())), e.at(), null)));
+    }
+
+    @EventListener
+    void send(StaffInvited e) {
+        notifications.enqueue(List.of(new Message(e.userId(), Priority.HIGH, "staff-invite:" + e.inviteId() + ":" + e.at().toEpochMilli(),
+                "%s mời bạn %s".formatted(e.organizer(), e.manager() ? "cùng quản lý sự kiện" : "soát vé"),
+                "Đăng nhập rồi mở trang Tài khoản để nhận hoặc từ chối, trước %s. Nhận thì các thiết bị khác của bạn sẽ phải đăng nhập lại. Không quen họ thì cứ từ chối.".formatted(LocalTimes.format(e.expiresAt())),
+                e.at(), e.expiresAt())));
     }
 
     @EventListener

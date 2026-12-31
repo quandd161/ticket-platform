@@ -34,7 +34,7 @@ import com.ticketing.identity.ForOrganizers;
 class OrganizerAccessTests {
 
     /** Một sự kiện đủ thứ để đụng vào. */
-    private record Show(long event, long performance, long zone, UUID ticket) {
+    private record Show(long organizer, long event, long performance, long zone, UUID ticket) {
     }
 
     @LocalServerPort
@@ -66,8 +66,8 @@ class OrganizerAccessTests {
         them = token("ORGANIZER", theirs);
         venue = id(ok(call(HttpMethod.POST, "/api/admin/venues", us, Map.of("name", "Hall", "city", "HN", "sections",
                 List.of(Map.of("code", "GA", "name", "Standing", "kind", "GA", "capacity", 10))))));
-        mine = show(us);
-        others = show(them);
+        mine = show(us, ours);
+        others = show(them, theirs);
     }
 
     private String token(String role, Long organizer) {
@@ -102,7 +102,7 @@ class OrganizerAccessTests {
                 List.of(Map.of("code", "Z", "name", "Standing", "price", 1000, "sectionCodes", List.of("GA"))));
     }
 
-    private Show show(String as) {
+    private Show show(String as, long organizer) {
         long event = id(ok(call(HttpMethod.POST, "/api/admin/events", as, Map.of("name", "Night", "organizer", "Someone famous"))));
         Map p = ok(call(HttpMethod.POST, "/api/admin/performances", as, performance(event)));
         long zone = id(((List<Map>) p.get("priceZones")).getFirst());
@@ -116,7 +116,7 @@ class OrganizerAccessTests {
         jdbc.sql("""
                 INSERT INTO ticket (id, order_id, order_item_id, serial, user_id, performance_id, price_zone_id, qr, status)
                 VALUES (?, ?, ?, 1, 8, ?, ?, 'x', 'ISSUED')""").params(ticket, order, item, id(p), zone).update();
-        return new Show(event, id(p), zone, ticket);
+        return new Show(organizer, event, id(p), zone, ticket);
     }
 
     private record Api(HttpMethod method, String path, boolean forOrganizers) {
@@ -126,7 +126,7 @@ class OrganizerAccessTests {
         }
 
         String on(Show show) {
-            return path.replace("{eventId}", "" + show.event()).replace("{performanceId}", "" + show.performance()).replace("{priceZoneId}", "" + show.zone())
+            return path.replace("{organizerId}", "" + show.organizer()).replace("{eventId}", "" + show.event()).replace("{performanceId}", "" + show.performance()).replace("{priceZoneId}", "" + show.zone())
                     .replace("{ticketId}", show.ticket().toString()).replaceAll("\\{(orderId)}", UUID.randomUUID().toString()).replaceAll("\\{\\w+}", "1");
         }
     }

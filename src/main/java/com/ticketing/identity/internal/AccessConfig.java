@@ -31,9 +31,9 @@ import jakarta.servlet.http.HttpServletResponse;
 @Configuration(proxyBeanMethods = false)
 class AccessConfig implements WebMvcConfigurer {
 
-    /** POST tới đây là lấy vé, hoặc lấy một chỗ trong hàng chờ vé. */
+    /** POST tới đây là lấy vé, lấy một chỗ trong hàng chờ vé, hoặc nhận việc theo lời mời gửi tới email. */
     private static final String[] TAKES_TICKETS = { "/api/performances/*/holds", "/api/performances/*/queue", "/api/sale-phases/*/access",
-            "/api/sale-phases/*/registration", "/api/resale/listings/*/orders", "/api/performances/*/resale/orders", "/api/transfers/*/accept" };
+            "/api/sale-phases/*/registration", "/api/resale/listings/*/orders", "/api/performances/*/resale/orders", "/api/transfers/*/accept", "/api/auth/invites/*/accept" };
 
     private final IdentityProperties props;
     private final RateLimiter limiter;

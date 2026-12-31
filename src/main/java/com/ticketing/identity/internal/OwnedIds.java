@@ -12,7 +12,8 @@ import com.ticketing.identity.OrganizerScope;
 /** Tìm trên đường dẫn id của thứ có chủ. */
 final class OwnedIds {
 
-    static final Map<String, Kind> PATH_VARIABLES = Map.of("eventId", Kind.EVENT, "performanceId", Kind.PERFORMANCE, "priceZoneId", Kind.PRICE_ZONE);
+    static final Map<String, Kind> PATH_VARIABLES = Map.of("eventId", Kind.EVENT, "performanceId", Kind.PERFORMANCE, "priceZoneId", Kind.PRICE_ZONE,
+            "organizerId", Kind.ORGANIZER);
 
     private OwnedIds() {
     }

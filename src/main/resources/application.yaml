@@ -177,6 +177,9 @@ ticketing:
       - { endpoint: "POST /api/auth/login", by: IP, burst: 30, per-second: 1 }
       - { endpoint: "POST /api/auth/verify-email", by: USER, burst: 10, per-second: 0.2 }
       - { endpoint: "POST /api/auth/change-password", by: USER, burst: 5, per-second: 0.05 }
+      # Cũng gửi thư cho người khác
+      - { endpoint: "POST /api/admin/organizers/{organizerId}/invites", by: USER, burst: 20, per-second: 0.05 }
+      - { endpoint: "POST /api/admin/organizers/{organizerId}/scanners", by: USER, burst: 20, per-second: 0.05 }
       - { endpoint: "POST /api/auth/two-factor/setup", by: USER, burst: 5, per-second: 0.05 }
       - { endpoint: "POST /api/auth/two-factor/turn-on", by: USER, burst: 10, per-second: 0.2 }
       - { endpoint: "POST /api/auth/two-factor/turn-off", by: USER, burst: 10, per-second: 0.2 }

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ticketing.identity.Organizers;
 import com.ticketing.shared.BusinessException;
 
-/** Tạo ban tổ chức và xem ai đang làm việc cho họ (ADR-0031). Thêm hay bớt người thì qua {@link AccountAdmin}. */
+/** Tạo ban tổ chức và xem ai đang làm việc cho họ (ADR-0031). Thêm hay bớt người thì qua {@link AccountAdmin} hoặc {@link StaffController}. */
 @RestController
 class OrganizerAdmin implements Organizers {
 
@@ -51,7 +51,7 @@ class OrganizerAdmin implements Organizers {
     OrganizerList all() {
         var found = new LinkedHashMap<Long, Organizer>();
         jdbc.sql("""
-                SELECT o.id, o.name, o.created_at, u.id, u.email, u.role FROM organizer o LEFT JOIN user_account u ON u.organizer_id = o.id
+                SELECT o.id, o.name, o.created_at, u.id, u.email, u.role FROM organizer o LEFT JOIN user_account u ON u.organizer_id = o.id AND u.scanner_name IS NULL
                 ORDER BY lower(o.name), u.email""")
                 .query(rs -> {
                     long id = rs.getLong(1);

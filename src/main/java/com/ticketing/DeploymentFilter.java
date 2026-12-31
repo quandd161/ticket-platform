@@ -38,6 +38,7 @@ class DeploymentFilter implements TypeFilter, EnvironmentAware {
             Map.entry("identity.internal.OrganizerAdmin", CORE),
             Map.entry("identity.internal.EmailVerification", CORE),
             Map.entry("identity.internal.Passwords", CORE),
+            Map.entry("identity.internal.StaffController", CORE),
             Map.entry("identity.internal.TwoFactor", CORE),
             Map.entry("identity.internal.TwoFactorController", CORE),
             Map.entry("identity.internal.PasswordReset", CORE),

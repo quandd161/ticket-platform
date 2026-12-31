@@ -84,10 +84,7 @@ class AuthController {
     @PostMapping("/api/auth/register")
     @ResponseStatus(HttpStatus.CREATED)
     Session register(@RequestBody Credentials req) {
-        String email = email(req.email());
-        if (!email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+") || email.length() > 254) {
-            throw BusinessException.invalid("email is not valid");
-        }
+        String email = validEmail(req.email());
         String hash = passwords.hash(req.password());
         try {
             long created = tx.execute(status -> {
@@ -202,6 +199,14 @@ class AuthController {
         jdbc.sql("UPDATE user_account SET password_hash = ? WHERE id = ?").params(hash, userId).update();
         sessions.end(userId);
         events.publishEvent(new PasswordChanged(userId, clock.instant()));
+    }
+
+    static String validEmail(String given) {
+        String email = email(given);
+        if (!email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+") || email.length() > 254) {
+            throw BusinessException.invalid("email is not valid");
+        }
+        return email;
     }
 
     private static String email(String given) {
