@@ -52,7 +52,7 @@ scripts/bench-redis-alert.sh      # cảnh báo Redis sắp đầy đến trư�
 scripts/bench-redis-release.sh    # Redis đầy vì hold thì bao lâu sau bán lại được (~3 phút)
 docker compose run --rm --no-deps -v ./infra/prometheus:/rules:ro --entrypoint promtool prometheus test rules /rules/alerts.test.yml   # test luật cảnh báo
 python3 -B infra/watchdog/watchdog_test.py   # test người canh Prometheus và Alertmanager
-scripts/check-alerts.sh           # giết từng thứ của bản tách, xem thư cảnh báo nào tới sau bao lâu (~11 phút, stack riêng; PARTS="services watchers all")
+scripts/check-alerts.sh           # giết từng thứ của bản tách, xem cảnh báo nào tới sau bao lâu (~15 phút, stack riêng; PARTS="services watchers mail all")
 scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 giây mỗi kịch bản, SCENARIOS="v3:redis-failover")
 ```
 
@@ -106,7 +106,7 @@ scripts/chaos.sh                  # giết từng thứ lúc đang bán (~80 gi�
 - Đăng nhập hai lớp (ADR-0032): mọi token cấp ở `AccountSessions.open`, chỉ truyền `passedTwoFactor = true` khi vừa gõ đúng mã hoặc đổi từ phiên đã qua. `TwoFactor.check` gọi ngoài transaction. Test cần token admin thì đặt `twoFactor = true` trong `Tokens.Identity`.
 - Nhân sự của ban (ADR-0033): thêm người chỉ qua lời mời mà người đó tự nhận. Máy quét là dòng `user_account` có `scanner_name`: không có hộp thư, không xoá mà khoá; chỗ nào liệt kê người thì bỏ nó ra.
 - Theo vết (ADR-0029): URL gọi đi dùng tham số mẫu (`/holds/{id}`), không cộng chuỗi. Việc ghi vào DB để luồng khác làm tiếp thì cất `TraceLink.current()` rồi `resume`. Tắt khi benchmark.
-- Cảnh báo (ADR-0030): service mới thì thêm vào `prometheus.yml` với nhãn `service`, và vào luật `ServiceDown`. `Watchdog` luôn kêu, không phải sự cố: chỗ nào đếm cảnh báo thì bỏ nó ra.
+- Cảnh báo (ADR-0030): service mới thì thêm vào `prometheus.yml` với nhãn `service`, và vào luật `ServiceDown`. `Watchdog` luôn kêu, không phải sự cố: chỗ nào đếm cảnh báo thì bỏ nó ra. Cảnh báo đi hai kênh, thư và `ALERT_CHAT_URL` (không bắt buộc): tắt hay thêm kênh thì sửa cả `alertmanager.yml` lẫn `watchdog.py`.
 - Trang mua vé (`app.js`), trang ban tổ chức (`admin.js`) và trang soát vé (`gate.js`) trong `static/`, dùng chung `ui.js` và `api.js`: JS thuần, không có bước build. Dựng DOM bằng `h()`/`put()`, không dùng `innerHTML`; CSP cấm script và style viết thẳng trong HTML. Mã lỗi mới mà người mua gặp được thì thêm câu tiếng Việt vào `api.js`.
 - Trang soát vé (ADR-0034) phải mở được khi mất mạng: file mới mà nó dùng thì thêm vào `FILES` trong `gate-sw.js` (`GatePageTests` kiểm tra). Sửa trang xong thì phải mở hai lần mới thấy bản mới, vì service worker trả bản đã lưu trước.
   Máy quét hỏi phần mới theo `ticket.closed_in` (trigger ghi khi vé rời `ISSUED`). Không dùng giờ quét làm mốc: lượt offline gửi về muộn mang giờ cũ.

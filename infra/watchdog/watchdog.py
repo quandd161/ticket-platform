@@ -1,4 +1,4 @@
-"""Canh Prometheus và Alertmanager (ADR-0030). Chúng chết thì không cảnh báo nào đi được nữa, nên thư ở đây gửi thẳng qua SMTP.
+"""Canh Prometheus và Alertmanager (ADR-0030). Chúng chết thì không cảnh báo nào đi được nữa, nên ở đây gửi thẳng: qua SMTP, và vào kênh chat nếu có ALERT_CHAT_URL.
 
 Hai cách nhìn:
 - hỏi /-/healthy của từng bên: thấy nhanh bên nào chết;
@@ -84,23 +84,36 @@ def answers(url, timeout=3):
 
 
 def send(subject, text):
+    """Tới được một kênh là đủ. Luôn thử cả hai: không biết trước kênh nào đang hỏng."""
+    ways = [("mail", send_mail)] + ([("chat", send_chat)] if os.environ.get("ALERT_CHAT_URL") else [])
+    arrived = False
+    for name, way in ways:
+        try:
+            way(subject, text)
+            print(f"sent by {name}:", subject, flush=True)
+            arrived = True
+        except (OSError, ValueError, smtplib.SMTPException) as e:   # không in địa chỉ chat: ai có nó thì gửi được vào kênh
+            print(f"cannot send by {name}:", subject, "-", repr(e), flush=True)
+    return arrived
+
+
+def send_chat(subject, text):
+    body = json.dumps({"text": f"{subject}\n{text}"}).encode()   # dạng của Slack
+    urllib.request.urlopen(urllib.request.Request(os.environ["ALERT_CHAT_URL"], body, {"Content-Type": "application/json"}), timeout=10).close()
+
+
+def send_mail(subject, text):
     env = os.environ
     mail = EmailMessage()
     mail["Subject"], mail["From"], mail["To"] = subject, env["SMTP_FROM"], env["ALERT_EMAIL"]
     mail.set_content(text)
     host, port = env["SMTP_HOST"].rsplit(":", 1)
-    try:
-        with (smtplib.SMTP_SSL if port == "465" else smtplib.SMTP)(host, int(port), timeout=10) as smtp:
-            if port != "465" and env.get("SMTP_TLS") == "true":
-                smtp.starttls()
-            if env.get("SMTP_USER"):
-                smtp.login(env["SMTP_USER"], env.get("SMTP_PASSWORD", ""))
-            smtp.send_message(mail)
-        print("sent:", subject, flush=True)
-        return True
-    except (OSError, smtplib.SMTPException) as e:
-        print("cannot send:", subject, "-", repr(e), flush=True)
-        return False
+    with (smtplib.SMTP_SSL if port == "465" else smtplib.SMTP)(host, int(port), timeout=10) as smtp:
+        if port != "465" and env.get("SMTP_TLS") == "true":
+            smtp.starttls()
+        if env.get("SMTP_USER"):
+            smtp.login(env["SMTP_USER"], env.get("SMTP_PASSWORD", ""))
+        smtp.send_message(mail)
 
 
 def beats(payload):

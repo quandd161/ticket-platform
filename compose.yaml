@@ -96,13 +96,14 @@ services:
       SMTP_TLS: ${SMTP_TLS:-false}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      ALERT_CHAT_URL: ${ALERT_CHAT_URL:-}   # kênh thứ hai, để hòm thư hỏng không làm mọi cảnh báo im lặng
     volumes:
       - ./infra/alertmanager/alertmanager.yml:/etc/alertmanager/template.yml:ro
       - ./infra/alertmanager/start.sh:/etc/alertmanager/start.sh:ro
     ports: ["127.0.0.1:${ALERTMANAGER_PORT:-59093}:9093"]
     mem_limit: 64m
 
-  # Prometheus hoặc Alertmanager chết thì gửi thư thẳng qua SMTP (ADR-0030)
+  # Prometheus hoặc Alertmanager chết thì gửi thẳng, không qua Alertmanager (ADR-0030)
   watchdog:
     restart: unless-stopped
     image: python:3.12-alpine

@@ -844,6 +844,7 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 | Tắt cổng thanh toán và email giả lập | `ticketing.payment.mock-gateway-enabled`, `ticketing.notification.mock-mail-enabled` |
 | `ADMIN_EMAIL` | Tài khoản đầu tiên được làm admin. Đăng ký email này, xác minh, bật đăng nhập hai lớp, rồi vào trang ban tổ chức, mục Tài khoản: thêm từng ban, cấp quyền cho người đầu tiên của ban đó. Họ tự mời những người còn lại và thêm máy quét ở mục Nhân sự |
 | `ALERT_EMAIL`, `SMTP_*` | Không đặt thì cảnh báo chỉ nằm trong Mailpit |
+| `ALERT_CHAT_URL` | Kênh cảnh báo thứ hai (webhook của Slack hoặc Discord), để hòm thư hỏng thì vẫn nhận được |
 | `HEARTBEAT_URL` | Cả máy chết thì chỉ dịch vụ canh nhịp tim bên ngoài báo được |
 
 ---
@@ -857,7 +858,7 @@ Giá trị mặc định trong repo chỉ dành cho dev. Tối thiểu phải đ
 - **Chuyển sang máy dự phòng là do script hoặc người trực**, chưa có Sentinel hay Patroni.
 - **Với v2b, thêm instance `inventory` chỉ để bền hơn, không nhanh hơn**: trần nằm ở Postgres.
 - **Vết request bị đứt** ở đường ghi sổ của v3 và ở các job nền ([ADR-0029](adr/0029-tracing.md)).
-- **Hòm thư hỏng thì không có cảnh báo nào tới**: mọi thư đi chung một tài khoản SMTP. Cả máy chết thì chỉ được báo nếu đã đặt `HEARTBEAT_URL`.
+- Chưa đặt `ALERT_CHAT_URL` mà hòm thư hỏng thì không có cảnh báo nào tới: mọi thư đi chung một tài khoản SMTP. Cả máy chết thì chỉ được báo nếu đã đặt `HEARTBEAT_URL`.
 - **Trang soát vé chưa thử trên điện thoại thật**, chỉ mới thử bằng Chrome trên máy tính với camera giả lập ([ADR-0034](adr/0034-gate-page.md)).
 
 Danh sách đầy đủ ở [HANDOFF.md §10, "Việc tiếp theo"](../HANDOFF.md).

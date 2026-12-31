@@ -41,6 +41,11 @@ scrape_configs:
       - targets: ["redpanda:9644"]
     metric_relabel_configs:   # chỉ cần biết nó còn sống: hơn 2.000 chuỗi số liệu khác thì bỏ
       - { source_labels: [__name__], regex: redpanda_application_.*, action: keep }
+  - job_name: alertmanager   # nó chết thì watchdog báo; ở đây chỉ để biết nó có gửi đi được không
+    static_configs:
+      - targets: ["alertmanager:9093"]
+    metric_relabel_configs:
+      - { source_labels: [__name__], regex: alertmanager_notifications_.*, action: keep }
   - job_name: watchdog
     static_configs:
       - targets: ["watchdog:8080"]

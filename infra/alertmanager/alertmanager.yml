@@ -1,5 +1,6 @@
 # Gửi cảnh báo của Prometheus đi. Các chỗ @...@ do start.sh điền từ biến môi trường (compose.yaml, .env).
-# Mặc định thư vào Mailpit (http://localhost:58025), không ra ngoài. Muốn nhận thật thì đặt SMTP_* và ALERT_EMAIL trong .env.
+# Mặc định thư vào Mailpit (http://localhost:58025), không ra ngoài. Muốn nhận thật thì đặt SMTP_* và ALERT_EMAIL trong .env,
+# và ALERT_CHAT_URL để hòm thư hỏng thì vẫn còn một đường khác.
 global:
   smtp_smarthost: "@SMTP_HOST@"
   smtp_from: "@SMTP_FROM@"
@@ -56,3 +57,9 @@ receivers:
           Hết lúc: {{ .EndsAt | tz "Asia/Ho_Chi_Minh" | date "15:04:05 02/01/2006" }}{{ end }}
           {{ end }}
         html: ""
+    # chat: start.sh bỏ đoạn từ đây khi không đặt ALERT_CHAT_URL
+    slack_configs:
+      - api_url_file: /tmp/chat-url
+        send_resolved: true
+        title: '{{ if eq .Status "firing" }}[{{ .CommonLabels.severity }}]{{ else }}[đã hết]{{ end }} {{ (index .Alerts 0).Annotations.summary }}'
+        text: "{{ range .Alerts }}{{ .Annotations.description }}\n{{ end }}"

@@ -173,3 +173,15 @@ tests:
       - { expr: 'count(ALERTS{alertname="HttpsDown", alertstate="firing"})', eval_time: 2m, exp_samples: [] }
       - { expr: 'count(ALERTS{alertname="HttpsDown", alertstate="firing"})', eval_time: 3m30s, exp_samples: [{ labels: "{}", value: 1 }] }
       - { expr: 'count by (alertname) (ALERTS{alertname!="Watchdog", alertstate="firing"})', eval_time: 7m, exp_samples: [{ labels: '{alertname="ServiceDown"}', value: 1 }] }
+
+  - name: Hòm thư hỏng thì báo, còn hỏng thì chưa tắt; webhook là nhịp tim của watchdog, không tính
+    interval: 1m
+    input_series:
+      - { series: 'alertmanager_notifications_failed_total{integration="email",reason="other"}', values: "0x10 1x30 2x100" }
+      - { series: 'alertmanager_notifications_failed_total{integration="slack",reason="other"}', values: "0x140" }
+      - { series: 'alertmanager_notifications_failed_total{integration="webhook",reason="other"}', values: "0+1x140" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname!="Watchdog"})', eval_time: 10m, exp_samples: [] }
+      - { expr: 'ALERTS{alertname!="Watchdog"}', eval_time: 12m, exp_samples: [{ labels: 'ALERTS{alertname="AlertsNotDelivered", alertstate="firing", integration="email", severity="critical"}', value: 1 }] }
+      - { expr: 'count(ALERTS{alertname="AlertsNotDelivered"})', eval_time: 80m, exp_samples: [{ labels: "{}", value: 1 }] }
+      - { expr: 'count(ALERTS{alertname!="Watchdog"})', eval_time: 110m, exp_samples: [] }

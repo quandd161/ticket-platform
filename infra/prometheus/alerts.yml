@@ -165,3 +165,13 @@ groups:
         annotations:
           summary: "Không còn ai canh Prometheus và Alertmanager"
           description: "docker compose up -d watchdog và docker compose logs --tail 50 watchdog"
+
+      # Đi cả hai kênh, nên kênh còn sống sẽ nói kênh nào hỏng. Một giờ: dài hơn khoảng nhắc lại (30 phút), để còn hỏng thì cảnh báo không tự tắt
+      - alert: AlertsNotDelivered
+        expr: sum by (integration) (increase(alertmanager_notifications_failed_total{integration!="webhook"}[1h])) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "Cảnh báo không gửi được qua {{ if eq $labels.integration \"email\" }}email{{ else }}kênh chat{{ end }}"
+          description: >-
+            {{ if eq $labels.integration "email" }}Kiểm tra SMTP_* và ALERT_EMAIL{{ else }}Kiểm tra ALERT_CHAT_URL{{ end }} trong .env; lý do nằm ở docker compose logs --tail 50 alertmanager.
+            Sửa xong thì docker compose up -d alertmanager watchdog. Thư "đã hết" tới sau lần gửi hỏng cuối cùng một giờ.

@@ -531,13 +531,22 @@ Không đo, theo yêu cầu của user. ADR-0034 mục 10, migration `V30`. Tổ
 - Xem thử một suất 40.000 vé đã vào (không phải bài đo): lần đầu tải 2,1 MB, trang mở sau 1,8 giây bằng Chrome cùng máy; các lần sau khoảng 240 byte.
 - Đã thử bằng Chrome với hai cổng, tắt server giữa chừng. Còn lọt: vé vào ở cổng khác sau lúc máy mất mạng, chỉ biết khi đồng bộ.
 
+### Đã xong (phiên 2026-12-31, phần 12 — kênh cảnh báo thứ hai)
+
+ADR-0030 mục 9–10. Không đổi code Java, không có migration.
+
+- Đặt `ALERT_CHAT_URL` (webhook của Slack, hoặc của Discord thêm `/slack`) thì mọi cảnh báo đi cả thư lẫn kênh chat. Luật mới `AlertsNotDelivered` báo kênh nào không gửi được. Không đặt thì như cũ.
+- Đã thử bằng `PARTS=mail scripts/check-alerts.sh` (kênh chat giả lập): giết hòm thư cùng inventory, hai tin tới kênh chat sau 35 và 99 giây. **Chưa thử với Slack hay Discord thật.**
+- Các phần cũ của `check-alerts.sh` chạy lại vẫn đúng, trừ một ý chưa thấy kết quả vì bị dừng giữa chừng: nhịp tim bị chặn trong lúc cả bản tách chết (phần `all`).
+- **Máy khác sau khi pull:** `docker compose up -d alertmanager watchdog && docker compose restart prometheus`. Máy chính cũng chưa làm.
+
 ### Việc tiếp theo
 
 1. **Các phần chức năng ở §7 đã xong**, kể cả ba phần mở rộng và UI tối giản. Việc hoãn lại là đo: chi phí của tracing khi bật, của luật ghế lẻ và của `ticket_user_idx` lúc phát vé;
    cảnh báo và breaker lúc cổng chết giữa bão. Việc tiếp theo do user chọn; dưới đây là thí nghiệm tuỳ chọn và những chỗ còn hở.
 2. Thí nghiệm tuỳ chọn (không làm mặc định): `synchronous_commit=off` để thấy sàn fsync; `POSTGRES_CPUS=4` để tìm nguyên nhân −37% của `campaign` trên v2b
    (P5 đã bỏ khoá ngoại `user_purchase → sale_phase`, một trong các nghi phạm).
-3. Còn hở, chưa làm: hòm thư SMTP hỏng thì không cảnh báo nào tới (ADR-0030); trang soát vé và việc cài CA chưa thử trên điện thoại thật (ADR-0034, 0035); chưa xin chứng chỉ ở Let's Encrypt thật; monolith và bản nhiều vùng chưa có HTTPS; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
+3. Còn hở, chưa làm: trang soát vé và việc cài CA chưa thử trên điện thoại thật (ADR-0034, 0035); chưa xin chứng chỉ ở Let's Encrypt thật; monolith và bản nhiều vùng chưa có HTTPS; chưa biết vì sao có lượt `redis-failover-kafka-down` event không qua Kafka suốt 90 giây (xem trên).
 4. Còn hở từ P5: nhiều instance thì chưa đo ghế ngồi, và chưa biết máy thứ ba giúp thêm bao nhiêu so với hai; bản nhiều vùng chưa đo đông đúng lúc chuyển vùng, và `app` ở đó chết thì không tự bật lại;
    ghế và v2c vẫn giữ khoá trong lúc chờ client gửi `COMMIT`; chưa đo 5.000 người xem SSE trên inventory 640 MB; thời gian hồi phục mới
    đo khi service được bật lại với 2 CPU; chưa rõ vì sao vòng 1

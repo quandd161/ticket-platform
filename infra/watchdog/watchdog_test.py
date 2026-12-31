@@ -1,6 +1,8 @@
 """python3 -B infra/watchdog/watchdog_test.py"""
 import unittest
+from unittest import mock
 
+import watchdog
 from watchdog import CHAIN_AFTER, DEAD_AFTER, REPEAT_AFTER, RETRY_AFTER, Watch, beats
 
 UP = {"prometheus": True, "alertmanager": True}
@@ -87,6 +89,18 @@ class WatchTest(unittest.TestCase):
             self.watch.beat(old)
             self.run_for(5)
         self.assertEqual(1, len(self.mail))
+
+    def test_one_working_channel_is_enough(self):
+        def go(mail, chat, url="http://chat/x"):
+            with mock.patch.dict("os.environ", {"ALERT_CHAT_URL": url}), mock.patch("builtins.print"), \
+                    mock.patch.object(watchdog, "send_mail", side_effect=mail) as m, mock.patch.object(watchdog, "send_chat", side_effect=chat) as c:
+                return watchdog.send("a", "b"), m.call_count, c.call_count
+        down = OSError("down")
+        self.assertEqual((True, 1, 1), go(None, None))
+        self.assertEqual((True, 1, 1), go(down, None))
+        self.assertEqual((True, 1, 1), go(None, down))
+        self.assertEqual((False, 1, 1), go(down, down))
+        self.assertEqual((False, 1, 0), go(down, None, url=""))   # không đặt thì chỉ có thư
 
 
 if __name__ == "__main__":
