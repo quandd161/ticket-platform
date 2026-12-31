@@ -4,6 +4,8 @@
 //   docker compose --profile loadtest run --rm k6 run /scripts/oversell-ga.js
 //   docker compose --profile loadtest run --rm -e TICKETS=1000 -e REQUESTS=5000 -e VUS=200 k6 run /scripts/oversell-ga.js
 import http from 'k6/http';
+import crypto from 'k6/crypto';
+import encoding from 'k6/encoding';
 import { check } from 'k6';
 import { Counter } from 'k6/metrics';
 import exec from 'k6/execution';
@@ -17,6 +19,16 @@ const VUS = parseInt(__ENV.VUS || '200');
 const STRATEGY = __ENV.STRATEGY || 'unknown'; // chỉ để ghi nhãn kết quả; chiến lược thật cấu hình ở app
 const OUT = __ENV.OUT || `oversell-ga-${STRATEGY}-${Date.now()}.json`; // tên file trong /results
 const SAVE = (__ENV.SAVE || '1') !== '0'; // SAVE=0 cho lượt warm-up
+
+// JWT_SECRET: người mua gửi token thật thay cho X-User-Id, để đo cả phần kiểm tra token (cần cùng khoá với app)
+const JWT_SECRET = __ENV.JWT_SECRET || '';
+const b64 = (o) => encoding.b64encode(JSON.stringify(o), 'rawurl');
+function identity(userId) {
+  if (!JWT_SECRET) return { 'X-User-Id': `${userId}` };
+  const now = Math.floor(Date.now() / 1000);
+  const body = `${b64({ alg: 'HS256' })}.${b64({ sub: `${userId}`, role: 'USER', verified: true, gen: 0, iat: now, exp: now + 3600 })}`;
+  return { Authorization: `Bearer ${body}.${crypto.hmac('sha256', JWT_SECRET, body, 'base64rawurl')}` };
+}
 
 const holdsCreated = new Counter('holds_created');
 const holdsSoldOut = new Counter('holds_sold_out');
@@ -49,7 +61,7 @@ export default function (data) {
     `${BASE_URL}/api/performances/${data.performanceId}/holds`,
     JSON.stringify({ gaInventoryId: data.gaInventoryId, quantity: 1 }),
     {
-      headers: { 'Content-Type': 'application/json', 'X-User-Id': `${userId}`, 'Idempotency-Key': `${data.runId}-${userId}` },
+      headers: { 'Content-Type': 'application/json', ...identity(userId), 'Idempotency-Key': `${data.runId}-${userId}` },
       tags: { name: 'POST /holds' },
     },
   );

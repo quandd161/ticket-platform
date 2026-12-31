@@ -540,6 +540,12 @@ ADR-0030 mục 9–10. Không đổi code Java, không có migration.
 - Các phần cũ của `check-alerts.sh` chạy lại vẫn đúng, trừ một ý chưa thấy kết quả vì bị dừng giữa chừng: nhịp tim bị chặn trong lúc cả bản tách chết (phần `all`).
 - **Máy khác sau khi pull:** `docker compose up -d alertmanager watchdog && docker compose restart prometheus`. Máy chính cũng chưa làm.
 
+### Đang dở (phiên 2026-12-31 — đo lại đường chính)
+
+- User đã đồng ý đo lại, rồi cho dừng trước khi đo. Chưa có số nào.
+- `OLD=ea78156 scripts/bench-versions.sh` so bản đang có với bản được đo lần cuối, chạy xen kẽ: giữ vé (token thật), tranh ghế, trả tiền, giờ mở cổng, vào phòng chờ. **Script mới viết, chưa chạy lần nào**: thử `ROUNDS=1` trước.
+- Còn lại của §8 là chaos: `scripts/chaos.sh` (~20 phút).
+
 ### Việc tiếp theo
 
 1. **Các phần chức năng ở §7 đã xong**, kể cả ba phần mở rộng và UI tối giản. Việc hoãn lại là đo: chi phí của tracing khi bật, của luật ghế lẻ và của `ticket_user_idx` lúc phát vé;
